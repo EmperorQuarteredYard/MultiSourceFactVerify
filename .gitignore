@@ -1,0 +1,26 @@
+# 环境与密钥
+server/.env
+.env.local
+*.key
+*.pem
+
+# 构建产物
+/server/bin/
+/server/api
+/server/worker
+/server/contractgen
+*.exe
+
+# 生成文件（由 contractgen 产出，不手改）
+/server/testdata/generated/
+
+# 依赖
+node_modules/
+vendor/
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+CLAUDE.md
