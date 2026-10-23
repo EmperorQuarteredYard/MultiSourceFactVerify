@@ -1,0 +1,13 @@
+{
+  "id": "parse.invalid.authority_null",
+  "doc": "04 §4.4、04 §4.5、B3",
+  "notes": "authority = null → 按 false 处理并记质量指标（不失败）；不存在第三态",
+  "rigor": "full",
+  "claim": "任意陈述",
+  "model_output": "{\"adoption_status\":\"采纳\",\"rewritten_claim\":\"\",\"illusion\":{\"head\":\"h\",\"content\":[{\"fact_point\":\"y\",\"verification_note\":{\"head\":\"\",\"content\":[{\"link\":\"https://a.example\",\"argument\":\"z\",\"raw_key_text\":[\"q\"],\"authority\":null}],\"tail\":\"\"}}],\"tail\":\"\"}}",
+  "expected": {
+    "status": "success_with_defect",
+    "body": { "adoption_status": "adopt", "authority": false, "authority_basis": "default" },
+    "assertions": ["authority 落库为 0/false", "不产生第三态", "记质量指标"]
+  }
+}

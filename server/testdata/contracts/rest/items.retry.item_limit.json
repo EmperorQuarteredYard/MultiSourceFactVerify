@@ -1,0 +1,24 @@
+{
+  "id": "rest.items.retry.item_limit",
+  "doc": "06 §2.3、09 §3.2、B6",
+  "notes": "条目级重试额度耗尽 → E_RETRY_LIMIT + scope=item",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/items/<item_id>/retry",
+    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-retry-item-001" }
+  },
+  "fixtures": {
+    "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],
+    "items": [{ "task_id": "208272", "fact_id": "N0021", "status": "failed", "manual_retry_count": 3 }]
+  },
+  "expected": {
+    "status": 409,
+    "body": {
+      "code": "E_RETRY_LIMIT",
+      "message": "该条目的重试次数已用完",
+      "trace_id": "<trace_id>",
+      "scope": "item"
+    },
+    "assertions": ["body.scope == 'item'", "条目的 manual_retry_count 不再增加"]
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "id": "parse.lite.flat",
+  "doc": "02 §1.2、07 §1.2",
+  "notes": "lite 扁平结构归一化为单子事实点条目，fact_point 取输入陈述",
+  "rigor": "lite",
+  "claim": "某型号出货量为 5000 余台",
+  "model_output": "{\n  \"adoption_status\": \"采纳\",\n  \"rewritten_claim\": \"\",\n  \"head\": \"陈述与公开资料一致。\",\n  \"content\": [\n    { \"link\": \"https://example.com/report\", \"argument\": \"行业报告显示出货量约 5000 余台。\", \"raw_key_text\": [\"5000余\"], \"authority\": false }\n  ],\n  \"tail\": \"\"\n}",
+  "expected": {
+    "status": "success",
+    "body": {
+      "adoption_status": "adopt",
+      "content_ids": ["ct_1_01"],
+      "fact_point": "某型号出货量为 5000 余台",
+      "explanation_contains": ["陈述与公开资料一致", "5000 余台"]
+    },
+    "assertions": ["输出为单子事实点结构", "fact_point 等于输入陈述"]
+  }
+}

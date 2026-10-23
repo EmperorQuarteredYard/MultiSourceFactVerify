@@ -1,0 +1,22 @@
+{
+  "id": "ws.hello.bad_key",
+  "doc": "06 §3.5",
+  "notes": "无效 key：先返回 error{E_KEY_INVALID}，随后关闭连接",
+  "request": {
+    "type": "ws",
+    "send": {
+      "v": 1,
+      "type": "hello",
+      "payload": { "app_key": "ak_live_invalid", "client_version": "1.0.0", "last_event_id": 0 }
+    }
+  },
+  "expected": {
+    "status": "error",
+    "body": {
+      "v": 1,
+      "type": "error",
+      "payload": { "code": "E_KEY_INVALID", "message": "凭证无效，请重新填入 key" }
+    },
+    "assertions": ["收到 error 后连接被关闭", "payload 中不存在 detail 字段"]
+  }
+}

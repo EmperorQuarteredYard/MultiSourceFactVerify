@@ -1,0 +1,42 @@
+{
+  "id": "rest.upload.xlsx.partial",
+  "doc": "06 §2.3",
+  "notes": "部分行被拒（fact_id 为空 / claim 超长），其余照常接受；rejected_rows 不进导出",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/upload/xlsx",
+    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-upload-002", "Content-Type": "application/json" },
+    "body": {
+      "query_id": "Q-2026-001",
+      "column_mapping": {
+        "factId": "Fact ID",
+        "claim": "陈述",
+        "adoptionStatus": "采纳情况",
+        "explanation": "查证说明",
+        "rewrittenClaim": "改写后陈述",
+        "evidenceLinks": "证据链接",
+        "workflow": "作业流程"
+      },
+      "rows": [
+        { "row_seq": 1, "fact_id": "N0001", "claim": "公司成立于 1999 年" },
+        { "row_seq": 2, "fact_id": "", "claim": "缺少 fact_id 的行" },
+        { "row_seq": 3, "fact_id": "N0003", "claim": "" }
+      ]
+    }
+  },
+  "fixtures": { "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }], "credits": 100 },
+  "expected": {
+    "status": 202,
+    "body": {
+      "task_id": "Q-2026-001",
+      "internal_task_id": "<task_id>",
+      "accepted_rows": 2,
+      "skipped_rows": 1,
+      "rejected_rows": [{ "row_seq": 2, "reason": "E_VALIDATION", "field": "fact_id" }]
+    },
+    "assertions": [
+      "accepted_rows == rows 总数 - rejected_rows 数（含 skipped）",
+      "skipped_rows 中的空陈述行仍生成条目且不调模型、不计费"
+    ]
+  }
+}

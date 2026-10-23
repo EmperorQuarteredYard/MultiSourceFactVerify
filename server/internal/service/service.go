@@ -1,0 +1,451 @@
+// Package service holds use-case orchestration for tasks, items, uploads, and
+// feedback reassembly. Transport calls into this package; it never imports
+// transport (04 §1 layering).
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/enum"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/item"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/events"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/idgen"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/store"
+)
+
+// Publisher enqueues item ids for the worker.
+type Publisher interface {
+	Push(ctx context.Context, itemID int64) error
+}
+
+// noopPublisher keeps the API usable when no queue is wired (tests, read-only
+// deployments). Items stay queued in the database and the worker's crash
+// recovery picks them up once a queue exists.
+type noopPublisher struct{ logger *slog.Logger }
+
+func (p noopPublisher) Push(ctx context.Context, itemID int64) error {
+	if p.logger != nil {
+		p.logger.Warn("queue not configured; item left queued", "item_id", itemID)
+	}
+	return nil
+}
+
+// Service coordinates task and item lifecycle.
+type Service struct {
+	DB     *store.DB
+	Bus    *events.Bus
+	Queue  Publisher
+	Logger *slog.Logger
+
+	MaxClaimLen   int
+	MaxRows       int
+	DefaultRigor  string
+	PromptVersion string
+	Now           func() time.Time
+}
+
+func New(db *store.DB, bus *events.Bus, q Publisher, logger *slog.Logger) *Service {
+	if q == nil {
+		q = noopPublisher{logger: logger}
+	}
+	return &Service{DB: db, Bus: bus, Queue: q, Logger: logger, Now: func() time.Time { return time.Now().UTC() }}
+}
+
+// ClaimInput is one submitted claim (WS claim.submit or xlsx row).
+type ClaimInput struct {
+	TaskID   string `json:"task_id"`
+	FactID   string `json:"fact_id"`
+	Text     string `json:"text"`
+	Rigor    string `json:"rigor"`
+	RowSeq   int    `json:"row_seq"`
+	Workflow string `json:"workflow_raw"`
+}
+
+// ClaimOutcome reports what happened for one claim.
+type ClaimOutcome struct {
+	Item      *store.Item
+	Created   bool
+	Error     *apperr.Error
+	FactID    string
+	TaskPubID string
+}
+
+// EnsureTask resolves or creates the implicit page-mode task (02 §1.6).
+func (s *Service) EnsureTask(ctx context.Context, userID int64, externalTaskID, rigor string) (*store.Task, bool, error) {
+	task := &store.Task{
+		PublicID:       idgen.TaskID(),
+		UserID:         userID,
+		Source:         enum.SourcePage,
+		ExternalTaskID: externalTaskID,
+		Status:         enum.TaskRunning,
+		Rigor:          rigor,
+		PromptVersion:  s.PromptVersion,
+	}
+	return s.DB.GetOrCreateTask(ctx, task)
+}
+
+// SubmitClaims creates items for a claim batch. Each claim is handled
+// independently: one failure never rolls back the others (06 §3.3).
+func (s *Service) SubmitClaims(ctx context.Context, userID int64, source, rigor string, claims []ClaimInput) []ClaimOutcome {
+	out := make([]ClaimOutcome, 0, len(claims))
+	for _, c := range claims {
+		task, _, err := s.ensureTaskFor(ctx, userID, source, c.TaskID, chooseRigor(c.Rigor, rigor, s.DefaultRigor))
+		if err != nil {
+			out = append(out, ClaimOutcome{FactID: c.FactID, Error: apperr.Internal(err)})
+			continue
+		}
+		out = append(out, s.submitOne(ctx, task, c))
+	}
+	return out
+}
+
+func chooseRigor(claimRigor, batchRigor, def string) string {
+	if claimRigor != "" {
+		return claimRigor
+	}
+	if batchRigor != "" {
+		return batchRigor
+	}
+	if def != "" {
+		return def
+	}
+	return enum.RigorFull
+}
+
+func (s *Service) ensureTaskFor(ctx context.Context, userID int64, source, externalID, rigor string) (*store.Task, bool, error) {
+	task := &store.Task{
+		PublicID:       idgen.TaskID(),
+		UserID:         userID,
+		Source:         source,
+		ExternalTaskID: externalID,
+		Status:         enum.TaskRunning,
+		Rigor:          rigor,
+		PromptVersion:  s.PromptVersion,
+	}
+	return s.DB.GetOrCreateTask(ctx, task)
+}
+
+// submitOne resolves idempotency and creates or returns the item.
+func (s *Service) submitOne(ctx context.Context, task *store.Task, c ClaimInput) ClaimOutcome {
+	res := ClaimOutcome{FactID: c.FactID, TaskPubID: task.ExternalTaskID}
+
+	if existing, err := s.DB.ItemByUserFact(ctx, task.UserID, task.ID, c.FactID); err == nil {
+		// Idempotent hit: return the current snapshot, do not create or charge.
+		res.Item = existing
+		return res
+	}
+	if len([]rune(c.Text)) > s.MaxClaimLen {
+		res.Error = apperr.Validation("陈述长度超过上限")
+		return res
+	}
+
+	workflow := c.Workflow
+	if workflow == "" {
+		workflow = "pending"
+	}
+	rowSeq := c.RowSeq
+	if rowSeq == 0 {
+		start := time.Date(s.Now().Year(), s.Now().Month(), s.Now().Day(), 0, 0, 0, 0, time.UTC)
+		seq, err := s.DB.NextRowSeq(ctx, task.ID, task.Source == enum.SourcePage, start, start.AddDate(0, 0, 1))
+		if err != nil {
+			res.Error = apperr.Internal(err)
+			return res
+		}
+		rowSeq = seq
+	}
+
+	it := &store.Item{
+		PublicID:      idgen.ItemID(task.ExternalTaskID, c.FactID, 1),
+		UserID:        task.UserID,
+		TaskID:        task.ID,
+		FactID:        c.FactID,
+		Attempt:       1,
+		RowSeq:        rowSeq,
+		ClaimText:     c.Text,
+		Workflow:      workflow,
+		Status:        enum.ItemQueued,
+		PromptVersion: s.PromptVersion,
+		Rigor:         task.Rigor,
+		Version:       1,
+	}
+	// An empty claim is accepted as no_need: it is still an item, occupies an
+	// export position, and is never billed (06 §2.3).
+	if isBlank(c.Text) {
+		it.Status = enum.ItemReady
+		it.AdoptionStatus = enum.NoNeed
+	}
+
+	if err := s.DB.CreateItem(ctx, it); err != nil {
+		// Lost the race on the unique key: return the existing row.
+		if existing, e2 := s.DB.ItemByUserFact(ctx, task.UserID, task.ID, c.FactID); e2 == nil {
+			res.Item = existing
+			return res
+		}
+		res.Error = apperr.Internal(err)
+		return res
+	}
+	_ = s.DB.IncrementTaskItems(ctx, task.ID, 1)
+	res.Item = it
+	res.Created = true
+
+	if it.Status == enum.ItemQueued {
+		if err := s.Queue.Push(ctx, it.ID); err != nil {
+			s.Logger.Error("enqueue failed", "item_id", it.ID, "err", err)
+		}
+	}
+	return res
+}
+
+func isBlank(s string) bool {
+	for _, r := range s {
+		if r != ' ' && r != '\t' && r != '\n' && r != '\r' && r != '　' {
+			return false
+		}
+	}
+	return true
+}
+
+// RetryItem applies the two-layer retry limit and requeues (09 §3.2).
+func (s *Service) RetryItem(ctx context.Context, userID int64, publicItemID string) error {
+	it, err := s.DB.ItemByPublicID(ctx, publicItemID)
+	if err != nil || it.UserID != userID {
+		return apperr.NotFound()
+	}
+	switch it.Status {
+	case enum.ItemFailed, enum.ItemReady, enum.ItemArchived, enum.ItemBlocked, enum.ItemRetryWait, enum.ItemQueued:
+	default:
+		return apperr.Conflict("当前状态不支持重试")
+	}
+	return s.RetryItemWithQuota(ctx, it, 3, 0.5, 10, 3)
+}
+
+// RetryItemWithQuota is the configurable variant used by the worker and tests.
+func (s *Service) RetryItemWithQuota(ctx context.Context, it *store.Item, maxManual int, ratio float64, base, days int) error {
+	if err := s.DB.CheckAndConsumeRetryQuota(ctx, it.UserID, it, maxManual, ratio, base, days, s.Now()); err != nil {
+		return err
+	}
+	if err := s.Queue.Push(ctx, it.ID); err != nil {
+		s.Logger.Error("retry enqueue failed", "item_id", it.ID, "err", err)
+	}
+	return nil
+}
+
+// RecheckItem creates a new attempt and bills it separately (09 §2).
+func (s *Service) RecheckItem(ctx context.Context, userID int64, publicItemID string) (*store.Item, error) {
+	old, err := s.DB.ItemByPublicID(ctx, publicItemID)
+	if err != nil || old.UserID != userID {
+		return nil, apperr.NotFound()
+	}
+	next := old.Attempt + 1
+	it := &store.Item{
+		PublicID:      idgen.ItemID(old.FactID, old.FactID, next), // rewritten below
+		UserID:        old.UserID,
+		TaskID:        old.TaskID,
+		FactID:        old.FactID,
+		Attempt:       next,
+		RowSeq:        old.RowSeq,
+		ClaimText:     old.ClaimText,
+		Workflow:      old.Workflow,
+		Status:        enum.ItemQueued,
+		PromptVersion: s.PromptVersion,
+		Rigor:         old.Rigor,
+		Version:       1,
+	}
+	task, err := s.DB.TaskByID(ctx, old.TaskID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	it.PublicID = idgen.ItemID(task.ExternalTaskID, old.FactID, next)
+	if err := s.DB.CreateItem(ctx, it); err != nil {
+		return nil, apperr.Conflict("重新核查条目已存在")
+	}
+	_ = s.DB.UpdateItemState(ctx, old.ID, enum.ItemArchived, "", "")
+	if err := s.Queue.Push(ctx, it.ID); err != nil {
+		s.Logger.Error("recheck enqueue failed", "item_id", it.ID, "err", err)
+	}
+	return it, nil
+}
+
+// RepublishItem recomputes the user-visible explanation after feedback changes
+// and emits item.updated with a bumped version. No model call, no charge.
+func (s *Service) RepublishItem(ctx context.Context, it *store.Item) error {
+	fresh, err := s.DB.ItemByID(ctx, it.ID)
+	if err != nil {
+		return err
+	}
+	var ill item.Illusion
+	if fresh.IllusionJSON != "" {
+		if err := json.Unmarshal([]byte(fresh.IllusionJSON), &ill); err != nil {
+			return err
+		}
+	}
+	rows, err := s.DB.ListEvidence(ctx, fresh.ID)
+	if err != nil {
+		return err
+	}
+	unrelated := map[string]bool{}
+	for _, r := range rows {
+		if r.Feedback == enum.FeedbackUnrelated {
+			unrelated[r.ContentID] = true
+		}
+	}
+	explanation := item.BuildExplanation(&ill, func(contentID, link string) bool { return unrelated[contentID] })
+	if err := s.DB.UpdateExplanation(ctx, fresh.ID, explanation); err != nil {
+		return err
+	}
+	view, err := s.UserView(ctx, fresh)
+	if err != nil {
+		return err
+	}
+	view.Explanation = explanation
+	view.Version = fresh.Version + 1
+	_, _ = s.Bus.Publish(ctx, fresh.UserID, "item.updated", map[string]any{"item": view})
+	return nil
+}
+
+// UserView projects an item for the client (02 §1.3).
+func (s *Service) UserView(ctx context.Context, it *store.Item) (*item.UserView, error) {
+	var ill item.Illusion
+	if it.IllusionJSON != "" {
+		_ = json.Unmarshal([]byte(it.IllusionJSON), &ill)
+	}
+	rows, err := s.DB.ListEvidence(ctx, it.ID)
+	if err != nil {
+		return nil, err
+	}
+	unrelated := map[string]bool{}
+	for _, r := range rows {
+		if r.Feedback == enum.FeedbackUnrelated {
+			unrelated[r.ContentID] = true
+		}
+	}
+	var taskExternal string
+	if t, err := s.DB.TaskByID(ctx, it.TaskID); err == nil {
+		taskExternal = t.ExternalTaskID
+	}
+	return &item.UserView{
+		ItemID:         it.PublicID,
+		TaskID:         taskExternal,
+		FactID:         it.FactID,
+		Status:         it.Status,
+		AdoptionStatus: it.AdoptionStatus,
+		RewrittenClaim: it.RewrittenClaim,
+		Illusion:       item.ProjectIllusion(&ill),
+		Explanation:    it.Explanation,
+		EvidenceLinks:  item.FlattenLinks(&ill, func(cid, link string) bool { return unrelated[cid] }),
+		Version:        it.Version,
+		UpdatedAt:      it.UpdatedAt.UTC().Format(time.RFC3339),
+	}, nil
+}
+
+// UploadRow is one validated xlsx row.
+type UploadRow struct {
+	RowSeq   int    `json:"row_seq"`
+	FactID   string `json:"fact_id"`
+	Claim    string `json:"claim"`
+	Workflow string `json:"workflow_raw"`
+}
+
+// RejectRow describes a row rejected at validation.
+type RejectRow struct {
+	RowSeq int    `json:"row_seq"`
+	Reason string `json:"reason"`
+	Field  string `json:"field"`
+}
+
+// UploadResult is the response to POST /upload/xlsx.
+type UploadResult struct {
+	TaskID         string      `json:"task_id"`
+	InternalTaskID string      `json:"internal_task_id"`
+	AcceptedRows   int         `json:"accepted_rows"`
+	SkippedRows    int         `json:"skipped_rows"`
+	RejectedRows   []RejectRow `json:"rejected_rows"`
+}
+
+// Upload adapts UploadXlsx to the transport interface, converting row DTOs.
+func (s *Service) Upload(ctx context.Context, userID int64, queryID, rigor string, mapping map[string]string, rows []UploadRowDTO) (*UploadResult, error) {
+	in := make([]UploadRow, 0, len(rows))
+	for _, r := range rows {
+		in = append(in, UploadRow{RowSeq: r.RowSeq, FactID: r.FactID, Claim: r.Claim, Workflow: r.Workflow})
+	}
+	return s.UploadXlsx(ctx, userID, queryID, rigor, mapping, in)
+}
+
+// UploadRowDTO is the transport-level row shape.
+type UploadRowDTO struct {
+	RowSeq   int    `json:"row_seq"`
+	FactID   string `json:"fact_id"`
+	Claim    string `json:"claim"`
+	Workflow string `json:"workflow_raw"`
+}
+
+// UploadXlsx validates and creates a batch task (06 §2.3).
+func (s *Service) UploadXlsx(ctx context.Context, userID int64, queryID, rigor string, mapping map[string]string, rows []UploadRow) (*UploadResult, error) {
+	if queryID == "" {
+		return nil, apperr.Validation("query_id 必填")
+	}
+	if len(mapping) != 7 {
+		return nil, apperr.Validation("column_mapping 必须包含七个键")
+	}
+	for _, k := range []string{"factId", "claim", "adoptionStatus", "explanation", "rewrittenClaim", "evidenceLinks", "workflow"} {
+		if _, ok := mapping[k]; !ok {
+			return nil, apperr.Validation("column_mapping 缺少键：" + k)
+		}
+	}
+	if len(rows) > s.MaxRows {
+		return nil, apperr.Validation(fmt.Sprintf("行数超过上限（%d）", s.MaxRows))
+	}
+	// row_seq continuity is checked at the boundary, not deferred to export.
+	for i, r := range rows {
+		if r.RowSeq != i+1 {
+			return nil, apperr.Validation("row_seq 必须从 1 开始连续")
+		}
+	}
+
+	task, _, err := s.ensureTaskFor(ctx, userID, enum.SourceXlsx, queryID, chooseRigor(rigor, "", s.DefaultRigor))
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+
+	seen := map[string]bool{}
+	rejected := []RejectRow{}
+	accepted, skipped := 0, 0
+	for _, r := range rows {
+		if r.FactID == "" {
+			rejected = append(rejected, RejectRow{RowSeq: r.RowSeq, Reason: apperr.CodeValidation, Field: "fact_id"})
+			continue
+		}
+		if seen[r.FactID] {
+			rejected = append(rejected, RejectRow{RowSeq: r.RowSeq, Reason: apperr.CodeValidation, Field: "fact_id"})
+			continue
+		}
+		seen[r.FactID] = true
+		if len([]rune(r.Claim)) > s.MaxClaimLen {
+			rejected = append(rejected, RejectRow{RowSeq: r.RowSeq, Reason: apperr.CodeValidation, Field: "claim"})
+			continue
+		}
+		out := s.submitOne(ctx, task, ClaimInput{
+			TaskID: queryID, FactID: r.FactID, Text: r.Claim, RowSeq: r.RowSeq, Workflow: r.Workflow,
+		})
+		if out.Error != nil {
+			rejected = append(rejected, RejectRow{RowSeq: r.RowSeq, Reason: out.Error.Code, Field: "claim"})
+			continue
+		}
+		accepted++
+		if isBlank(r.Claim) {
+			skipped++
+		}
+	}
+	return &UploadResult{
+		TaskID:         task.ExternalTaskID,
+		InternalTaskID: task.PublicID,
+		AcceptedRows:   accepted,
+		SkippedRows:    skipped,
+		RejectedRows:   rejected,
+	}, nil
+}

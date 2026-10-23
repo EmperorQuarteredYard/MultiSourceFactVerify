@@ -1,0 +1,53 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: msfv-mysql
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --default-time-zone=+00:00
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-msfv_root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-msfv}
+      MYSQL_USER: ${MYSQL_USER:-msfv}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-msfv_pass}
+    ports:
+      - "${MYSQL_PORT:-13306}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD:-msfv_root}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7
+    container_name: msfv-redis
+    command: ["redis-server", "--appendonly", "no"]
+    ports:
+      - "${REDIS_PORT:-16379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # 可选：对象存储，MVP 默认走本地目录实现，需要时再启用
+  minio:
+    image: minio/minio:latest
+    container_name: msfv-minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-msfv}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-msfv_secret}
+    ports:
+      - "${S3_PORT:-19000}:9000"
+      - "${S3_CONSOLE_PORT:-19001}:9001"
+    volumes:
+      - minio-data:/data
+    profiles: ["objectstore"]
+
+volumes:
+  mysql-data:
+  minio-data:

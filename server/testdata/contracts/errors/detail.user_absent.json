@@ -1,0 +1,12 @@
+{
+  "id": "errors.detail.user_absent",
+  "doc": "06 §1、04 §5.1",
+  "notes": "用户端响应中不存在 detail 键（不是返回空值）",
+  "request": { "method": "GET", "path": "/api/v1/items/it_missing_000", "headers": { "X-Api-Key": "<api_key>" } },
+  "fixtures": { "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }] },
+  "expected": {
+    "status": 404,
+    "body": { "code": "E_NOT_FOUND", "message": "资源不存在", "trace_id": "<trace_id>" },
+    "assertions": ["响应 JSON 的顶层键集合中不包含 'detail'"]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "rest.items.retry.user_limit",
+  "doc": "06 §2.3、09 §3.2、B6",
+  "notes": "用户级滚动配额耗尽 → E_RETRY_LIMIT + scope=user；配额为 floor(0.5 × 近3天条目数) + 10",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/items/<item_id>/retry",
+    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-retry-user-001" }
+  },
+  "fixtures": {
+    "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],
+    "items": [{ "task_id": "208272", "fact_id": "N0021", "status": "failed", "manual_retry_count": 0 }],
+    "recent_items_3d": 20,
+    "retry_quota_used_today": 20
+  },
+  "expected": {
+    "status": 409,
+    "body": {
+      "code": "E_RETRY_LIMIT",
+      "message": "今日重试额度已用完，可明日再试",
+      "trace_id": "<trace_id>",
+      "scope": "user"
+    },
+    "assertions": ["body.scope == 'user'", "该条目 manual_retry_count 不变（两层互不共享计数）"]
+  }
+}

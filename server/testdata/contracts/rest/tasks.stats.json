@@ -1,0 +1,29 @@
+{
+  "id": "rest.tasks.stats",
+  "doc": "06 §2.3、01 §1.2",
+  "notes": "按 task_id + 日期统计当日提交与完成数；跨用户隔离，他人任务返回 E_NOT_FOUND",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/tasks/<task_id>/stats",
+    "headers": { "X-Api-Key": "<api_key>" }
+  },
+  "fixtures": {
+    "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],
+    "tasks": [{ "external_task_id": "208272", "source": "page", "items": 3 }]
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "task_id": "<task_id>",
+      "date": "<date>",
+      "submitted_today": 3,
+      "completed_today": 0,
+      "total_items": 3
+    },
+    "assertions": [
+      "body.submitted_today == 3",
+      "date 超出最近 30 天时返回 400 E_VALIDATION",
+      "用他人 key 查询返回 404 E_NOT_FOUND"
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "id": "rest.keys.list",
+  "doc": "06 §2.2",
+  "notes": "列表不返回完整 key，只返回前缀加掩码",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/keys",
+    "headers": { "Authorization": "Bearer <jwt>" }
+  },
+  "fixtures": { "users": [{ "email": "invitee@example.com", "password": "Passw0rd!2026", "authority": "cobuilder", "keys": 1 }] },
+  "expected": {
+    "status": 200,
+    "body": {
+      "keys": [
+        {
+          "id": "<key_id>",
+          "key_prefix": "<key_prefix_masked>",
+          "note": "工作机",
+          "status": "active",
+          "created_at": "<iso8601>"
+        }
+      ]
+    },
+    "assertions": ["响应中任一元素都不存在 key 字段"]
+  }
+}

@@ -1,0 +1,88 @@
+// Package httpapi — route table (06 §2).
+package httpapi
+
+import (
+	"net/http"
+)
+
+// Routes builds the mux. Paths are under /api/v1; health checks are unversioned.
+func (s *Server) Routes() http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /healthz", s.handleHealthz)
+	mux.HandleFunc("GET /readyz", s.handleReadyz)
+
+	// Auth (public).
+	mux.HandleFunc("POST /api/v1/auth/register", s.handleRegister)
+	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/v1/auth/refresh", s.handleRefresh)
+	mux.HandleFunc("GET /api/v1/auth/signup-policy", s.handleSignupPolicy)
+
+	// Account.
+	mux.HandleFunc("GET /api/v1/me", s.requireUser(s.handleMe))
+	mux.HandleFunc("POST /api/v1/me/invite-upgrade", s.requireUser(s.handleInviteUpgrade))
+
+	// Keys.
+	mux.HandleFunc("GET /api/v1/keys", s.requireUser(s.handleKeysList))
+	mux.HandleFunc("POST /api/v1/keys", s.requireUser(s.handleKeysCreate))
+	mux.HandleFunc("DELETE /api/v1/keys/{id}", s.requireUser(s.handleKeysDisable))
+
+	// Credits.
+	mux.HandleFunc("GET /api/v1/credits/balance", s.requireUser(s.handleBalance))
+	mux.HandleFunc("GET /api/v1/credits/ledger", s.requireUser(s.handleLedger))
+	mux.HandleFunc("POST /api/v1/credits/recharge", s.requireUser(s.idempotent(s.handleRecharge)))
+
+	// Tasks.
+	mux.HandleFunc("POST /api/v1/tasks", s.requireUser(s.idempotent(s.handleCreateTask)))
+	mux.HandleFunc("GET /api/v1/tasks", s.requireUser(s.handleListTasks))
+	mux.HandleFunc("GET /api/v1/tasks/{id}", s.requireUser(s.handleGetTask))
+	mux.HandleFunc("GET /api/v1/tasks/{id}/items", s.requireUser(s.handleTaskItems))
+	mux.HandleFunc("GET /api/v1/tasks/{id}/stats", s.requireUser(s.handleTaskStats))
+	mux.HandleFunc("GET /api/v1/tasks/{id}/export-data", s.requireUser(s.handleExportData))
+	mux.HandleFunc("POST /api/v1/upload/xlsx", s.requireUser(s.idempotent(s.handleUploadXlsx)))
+
+	// Items.
+	mux.HandleFunc("GET /api/v1/items/{id}", s.requireUser(s.handleGetItem))
+	mux.HandleFunc("PATCH /api/v1/items/{id}", s.requireUser(s.handlePatchItem))
+	mux.HandleFunc("DELETE /api/v1/items/{id}", s.requireUser(s.handleDeleteItem))
+	mux.HandleFunc("POST /api/v1/items/{id}/retry", s.requireUser(s.idempotent(s.handleRetryItem)))
+	mux.HandleFunc("POST /api/v1/items/{id}/recheck", s.requireUser(s.idempotent(s.handleRecheckItem)))
+
+	// Feedback.
+	mux.HandleFunc("POST /api/v1/feedback", s.requireUser(s.idempotent(s.handleFeedback)))
+
+	var h http.Handler = mux
+	h = s.withTrace(h)
+	h = s.withRecovery(h)
+	return h
+}
+
+// idempotent wraps a write handler with the Idempotency-Key contract.
+func (s *Server) idempotent(next http.HandlerFunc) http.HandlerFunc {
+	if s.Idempotency == nil {
+		return next
+	}
+	return s.Idempotency.Middleware(next)
+}
+
+func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version})
+}
+
+func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	dbErr := s.DB.PingContext(ctx)
+	ready := dbErr == nil
+	if s.ReadyCheck != nil && !s.ReadyCheck(ctx) {
+		ready = false
+	}
+	status := http.StatusOK
+	if !ready {
+		status = http.StatusServiceUnavailable
+	}
+	body := map[string]any{"ready": ready, "database": dbErr == nil}
+	if dbErr != nil {
+		body["database_error"] = "unavailable"
+	}
+	writeJSON(w, status, body)
+}

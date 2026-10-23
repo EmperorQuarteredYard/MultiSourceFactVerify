@@ -1,0 +1,24 @@
+{
+  "id": "rest.items.recheck",
+  "doc": "06 §2.3、09 §2",
+  "notes": "重新核查生成 attempt+1 的新条目，单独计费；原条目归档保留",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/items/it_208272_N0021/recheck",
+    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-recheck-001" }
+  },
+  "fixtures": {
+    "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],
+    "items": [{ "task_id": "208272", "fact_id": "N0021", "status": "ready", "attempt": 1 }],
+    "credits": 100
+  },
+  "expected": {
+    "status": 202,
+    "body": { "item_id": "it_208272_N0021_a2", "fact_id": "N0021", "attempt": 2, "status": "queued" },
+    "assertions": [
+      "body.attempt == 2",
+      "原条目 status 变为 archived",
+      "新条目使用创建时生效的 prompt_version"
+    ]
+  }
+}

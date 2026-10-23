@@ -1,0 +1,33 @@
+{
+  "id": "rest.auth.register.invite",
+  "doc": "06 §2.1",
+  "notes": "邀请码注册；冷启动模式下邀请码必填，成功后 authority=cobuilder",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/register",
+    "headers": { "Content-Type": "application/json" },
+    "body": { "email": "invitee@example.com", "password": "Passw0rd!2026", "invite_code": "INV-TEST-001" }
+  },
+  "fixtures": {
+    "invite_codes": [{ "code": "INV-TEST-001", "max_uses": 5 }],
+    "public_signup_enabled": false
+  },
+  "expected": {
+    "status": 201,
+    "body": {
+      "user_id": "<user_id>",
+      "email": "invitee@example.com",
+      "authority": "cobuilder",
+      "registered_via": "invite",
+      "rigors": ["full", "norm", "lite"],
+      "access_token": "<jwt>",
+      "refresh_token": "<refresh_token>",
+      "expires_in": 900
+    },
+    "assertions": [
+      "body.authority == 'cobuilder'",
+      "body.rigors 包含 'lite'",
+      "响应中不存在 password_hash 字段"
+    ]
+  }
+}

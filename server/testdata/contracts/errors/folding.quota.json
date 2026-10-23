@@ -1,0 +1,12 @@
+{
+  "id": "errors.folding.quota",
+  "doc": "04 §5.1、06 §4、B2",
+  "notes": "E_QUOTA_EXCEEDED 原样返回，绝不折叠为 E_INTERNAL",
+  "request": { "method": "POST", "path": "/api/v1/tasks", "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-quota-001" }, "body": { "source": "page", "external_task_id": "209999" } },
+  "fixtures": { "users": [{ "email": "invitee@example.com", "authority": "cobuilder", "credits": 0 }], "simulate_error": "E_QUOTA_EXCEEDED" },
+  "expected": {
+    "status": 402,
+    "body": { "code": "E_QUOTA_EXCEEDED", "message": "积分不足，请充值后继续", "trace_id": "<trace_id>" },
+    "assertions": ["body.code == 'E_QUOTA_EXCEEDED'（不是 E_INTERNAL）"]
+  }
+}

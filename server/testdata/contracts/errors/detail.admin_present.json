@@ -1,0 +1,13 @@
+{
+  "id": "errors.detail.admin_present",
+  "doc": "06 §2.6、04 §5.1",
+  "notes": "管理端响应中存在 detail 键；MVP 暂未实现管理路由，此样本标记为待实现",
+  "request": { "method": "GET", "path": "/api/v1/admin/metrics", "headers": { "Authorization": "Bearer <admin_token>" } },
+  "expected": {
+    "status": 200,
+    "body": { "detail": "<string>" },
+    "assertions": ["管理端响应中存在 detail 键（用户端不存在）"]
+  },
+  "status": "pending",
+  "pending_reason": "管理端路由属于 MVP 之外，P8 之后补"
+}

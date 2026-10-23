@@ -1,0 +1,13 @@
+{
+  "id": "parse.invalid.bad_enum",
+  "doc": "04 §4.4、02 §5.2",
+  "notes": "adoption_status 非法 → E_PARSE_FAILED（未知中文值视为解析失败，不默认）",
+  "rigor": "full",
+  "claim": "任意陈述",
+  "model_output": "{\"adoption_status\":\"结论不明\",\"rewritten_claim\":\"\",\"illusion\":{\"head\":\"x\",\"content\":[],\"tail\":\"\"}}",
+  "expected": {
+    "status": "error",
+    "body": { "code": "E_PARSE_FAILED", "class": "model" },
+    "assertions": ["返回 E_PARSE_FAILED", "对外折叠为 E_INTERNAL"]
+  }
+}

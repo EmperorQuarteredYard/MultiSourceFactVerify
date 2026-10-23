@@ -1,0 +1,11 @@
+{
+  "id": "billing.insufficient",
+  "doc": "04 §8、09 §4",
+  "notes": "余额低于单价：条目转 blocked、任务转 paused，且不发起模型调用",
+  "fixtures": { "users": [{ "credits": 4 }], "items": [{ "status": "queued", "rigor": "full" }] },
+  "expected": {
+    "status": "blocked",
+    "body": { "item_status": "blocked", "task_status": "paused", "error_code": "E_QUOTA_EXCEEDED", "model_calls": 0 },
+    "assertions": ["不发起任何模型调用", "错误码原样返回，不折叠"]
+  }
+}

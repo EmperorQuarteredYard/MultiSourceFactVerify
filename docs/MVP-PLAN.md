@@ -1,8 +1,8 @@
 # MVP 开发计划
 
-**目标**：跑通「提交陈述 → 核查 → 拿到结果」的完整链路，page 与 xlsx 双模式可用，接口行为可由 Cherry Studio 与自动化脚本双重验证。
+**目标**：跑通「提交陈述 → 核查 → 拿到结果」的完整链路，page 与 xlsx 双模式可用，接口行为可由 Apifox 与自动化脚本双重验证。
 
-**依据**：`manual/多源事实核验项目文档-v0.0.5/`。本文只排期与切分，不重复设计细节。
+**依据**：`manual/design/`（v0.0.5，12 份）。本文只排期与切分，不重复设计细节。
 
 ---
 
@@ -20,13 +20,13 @@
 | 计费 | 积分扣减、余额检查前置、消费流水 |
 | 导出 | `GET /tasks/{id}/export-data` 分页数据（客户端组装） |
 | WS | hello、claim.submit、item.created/updated、task.state、error、重连补发 |
-| 测试 | 契约样本集 + 生成器 + 自动化测试 + Cherry Studio 助手文件 |
+| 测试 | 契约样本集 + 生成器 + 自动化测试 + Apifox 导入文件（测试用例） |
 
 ### 不做（后期补）
 
 xlsx 列映射 UI、作业流程转换、转写节点、提示词灰度、域名规则治理、额度自动降并发、管理站前端、用户站前端、norm / lite 档、支付回调。
 
-> 不做 ≠ 不设计。这些在 v0.0.5 里都有定论，只是 MVP 不实现。**接口预留位置，不要堵死。**
+> 不做 ≠ 不设计。这些在 design 里都有定论，只是 MVP 不实现。**接口预留位置，不要堵死。**
 
 ---
 
@@ -64,10 +64,10 @@ P0 骨架 ──► P1 数据层 ──► P2 契约样本 ──► P3 账号 �
 ### P2 · 契约样本（1 天，**先于实现**）
 
 - `testdata/contracts/` 按 12 §4 的覆盖清单写 JSON
-- `cmd/contractgen`：contracts → Cherry Studio 助手文件 + `.http` 集合
+- `cmd/contractgen`：contracts → Apifox 导入文件（测试用例）+ `.http` 集合
 - 测试框架：读契约 → 发请求 → 断言
 
-**验收**：`go run ./cmd/contractgen` 产出两份文件；Cherry Studio 能导入助手 JSON。
+**验收**：`go run ./cmd/contractgen` 产出两份文件；Apifox 能批量导入测试用例。
 
 **为什么排在这里**：契约先定，后面的实现才有对齐目标。后写契约一定会写成「记录当前行为」而非「规定应有行为」。
 
@@ -141,7 +141,7 @@ P0 骨架 ──► P1 数据层 ──► P2 契约样本 ──► P3 账号 �
 
 ### P8 · 验收（1 天）
 
-- Cherry Studio 导入助手文件，按场景人工验证
+- Apifox 导入测试用例，按场景人工验证
 - 全量契约测试通过
 - 真实 key 跑 20 条样本，记录成本与延迟
 
@@ -154,8 +154,8 @@ P0 骨架 ──► P1 数据层 ──► P2 契约样本 ──► P3 账号 �
 | `server/go.mod`、`cmd/*`、`internal/*` | P0 |
 | `compose/docker-compose.yml`、`.env.example` | P0 |
 | `server/migrations/0001_init.sql` | P1 |
-| `server/testdata/contracts/**`（约 45 个 JSON） | P2 |
-| `server/testdata/generated/cherry-studio-assistants.json` | P2 |
+| `server/testdata/contracts/**`（44 个 JSON，与 12 §4 覆盖清单对应；其中 4 项尚无样本，见 `feat.md` 缺口 20） | P2 |
+| `server/testdata/generated/apifox-test-cases.json` | P2 |
 | `server/testdata/generated/requests.http` | P2 |
 | `server/prompts/*.md` | P5b |
 | `extension/src/export.js` | P7 |
@@ -168,7 +168,7 @@ P0 骨架 ──► P1 数据层 ──► P2 契约样本 ──► P3 账号 �
 MVP 完成的判定（全部满足）：
 
 1. **契约测试**：12 §4 覆盖清单全部样本通过，无跳过
-2. **Cherry Studio**：助手文件可导入；至少 3 个场景人工验证通过（注册、提交陈述、查询结果）
+2. **Apifox**：测试用例可批量导入；至少 3 个场景人工验证通过（注册、提交陈述、查询结果）
 3. **page 模式**：提交一条真实陈述，条目落库，`GET /tasks/{id}/stats` 返回正确计数
 4. **xlsx 模式**：上传 100 行（含 3 行非法），`accepted_rows = 97`，导出数据结构完整
 5. **信息边界**：响应中**不存在** `argument`、`provider`、`prompt_version`、`detail`（用户端）

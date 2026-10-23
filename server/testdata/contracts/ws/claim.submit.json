@@ -1,0 +1,33 @@
+{
+  "id": "ws.claim.submit.new",
+  "doc": "06 §3.3、02 §1.6",
+  "notes": "首次提交 claim 隐式建任务与条目，服务端发 item.created",
+  "request": {
+    "type": "ws",
+    "send": {
+      "v": 1,
+      "type": "claim.submit",
+      "payload": {
+        "client_msg_id": "cm_1700000000_ab12",
+        "source": "page",
+        "page": { "url": "https://platform.example.com/task/1", "title": "标注工作台" },
+        "claims": [{ "task_id": "208272", "fact_id": "N0021", "text": "公司于 1999 年成立于深圳", "rigor": "full" }]
+      }
+    }
+  },
+  "fixtures": { "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }], "credits": 100 },
+  "expected": {
+    "status": "item.created",
+    "body": {
+      "v": 1,
+      "type": "item.created",
+      "event_id": "<event_id>",
+      "ts": "<iso8601>",
+      "payload": { "item": { "item_id": "it_208272_N0021", "fact_id": "N0021", "status": "queued" } }
+    },
+    "assertions": [
+      "payload.item 中不存在 'argument' 字段",
+      "page 模式下任务被隐式创建且 row_seq 为当日序号"
+    ]
+  }
+}

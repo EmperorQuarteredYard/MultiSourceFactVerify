@@ -1,0 +1,163 @@
+// Package enum holds the single bidirectional mapping between stored English
+// enums and model/UI Chinese values (02 §5.2). All modules must use this package;
+// no module may re-implement the mapping.
+package enum
+
+import "strings"
+
+// AdoptionStatus values.
+const (
+	Adopt        = "adopt"
+	Rewrite      = "rewrite"
+	Undetermined = "undetermined"
+	NoNeed       = "no_need"
+	Ambiguous    = "ambiguous"
+)
+
+var adoptionZh = map[string]string{
+	Adopt:        "采纳",
+	Rewrite:      "改写",
+	Undetermined: "无法确定",
+	NoNeed:       "无需查证",
+	Ambiguous:    "语义不明",
+}
+
+var adoptionEn = map[string]string{
+	"采纳":   Adopt,
+	"改写":   Rewrite,
+	"无法确定": Undetermined,
+	"无需查证": NoNeed,
+	"语义不明": Ambiguous,
+}
+
+// AdoptionFromModel converts a model-provided Chinese value to storage enum.
+// Unknown values are rejected (parse failure) — never defaulted.
+func AdoptionFromModel(v string) (string, bool) {
+	v = strings.TrimSpace(v)
+	if e, ok := adoptionEn[v]; ok {
+		return e, true
+	}
+	// Tolerate models that echo the English enum despite instructions.
+	if _, ok := adoptionZh[v]; ok {
+		return v, true
+	}
+	return "", false
+}
+
+// AdoptionDisplay converts storage enum to the Chinese UI/platform value.
+func AdoptionDisplay(v string) string { return adoptionZh[v] }
+
+// IsAdoption reports whether v is a valid storage enum.
+func IsAdoption(v string) bool {
+	_, ok := adoptionZh[v]
+	return ok
+}
+
+// Feedback values.
+const (
+	FeedbackRelated    = "related"
+	FeedbackUnrelated  = "unrelated"
+	FeedbackUnreviewed = "unreviewed"
+)
+
+var feedbackZh = map[string]string{
+	FeedbackRelated:   "相关",
+	FeedbackUnrelated: "无关",
+}
+
+// FeedbackDisplay converts storage enum to Chinese.
+func FeedbackDisplay(v string) string { return feedbackZh[v] }
+
+// IsFeedback reports whether v is a valid feedback value.
+func IsFeedback(v string) bool {
+	switch v {
+	case FeedbackRelated, FeedbackUnrelated, FeedbackUnreviewed:
+		return true
+	}
+	return false
+}
+
+// Rigor values.
+const (
+	RigorFull = "full"
+	RigorNorm = "norm"
+	RigorLite = "lite"
+)
+
+// IsRigor reports whether v is a valid rigor.
+func IsRigor(v string) bool {
+	switch v {
+	case RigorFull, RigorNorm, RigorLite:
+		return true
+	}
+	return false
+}
+
+// Task status values (02 §5.1).
+const (
+	TaskCreated    = "created"
+	TaskRunning    = "running"
+	TaskPaused     = "paused"
+	TaskCancelling = "cancelling"
+	TaskCancelled  = "cancelled"
+	TaskCompleted  = "completed"
+)
+
+// Item status values (02 §5.1).
+const (
+	ItemQueued    = "queued"
+	ItemVerifying = "verifying"
+	ItemRetryWait = "retry_wait"
+	ItemBlocked   = "blocked"
+	ItemFailed    = "failed"
+	ItemReady     = "ready"
+	ItemEditing   = "editing"
+	ItemConfirmed = "confirmed"
+	ItemSubmitted = "submitted"
+	ItemArchived  = "archived"
+)
+
+// UserStatus values.
+const (
+	UserActive   = "active"
+	UserDisabled = "disabled"
+)
+
+// Authority values.
+const (
+	AuthorityCobuilder = "cobuilder"
+	AuthorityBasic     = "basic"
+)
+
+// RegisteredVia values.
+const (
+	ViaInvite = "invite"
+	ViaPublic = "public"
+)
+
+// Task source values.
+const (
+	SourcePage = "page"
+	SourceXlsx = "xlsx"
+)
+
+// AuthorityBasis values (02 §5.1 — no "unknown" state, B3).
+const (
+	BasisModel     = "model"
+	BasisWhitelist = "whitelist"
+	BasisDefault   = "default"
+)
+
+// Evidence runtime states.
+const (
+	PageUnchecked = "unchecked"
+	HitNA         = "n/a"
+)
+
+// RigorsFor returns the allowed rigors for an authority level.
+func RigorsFor(authority string, liteAllowed bool) []string {
+	if liteAllowed {
+		return []string{RigorFull, RigorNorm, RigorLite}
+	}
+	return []string{RigorFull, RigorNorm}
+}

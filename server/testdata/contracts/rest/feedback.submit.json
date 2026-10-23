@@ -1,0 +1,28 @@
+{
+  "id": "rest.feedback.submit",
+  "doc": "06 §2.4、04 §7",
+  "notes": "批量反馈逐条返回结果；unrelated 证据从说明与链接中剔除，不调用模型、不计费",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/feedback",
+    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-feedback-001", "Content-Type": "application/json" },
+    "body": {
+      "items": [
+        { "item_id": "it_208272_N0021", "content_id": "ct_1_01", "feedback": "unrelated", "reason": "manual" }
+      ]
+    }
+  },
+  "fixtures": {
+    "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],
+    "items": [{ "task_id": "208272", "fact_id": "N0021", "status": "ready", "evidence": 1 }]
+  },
+  "expected": {
+    "status": 200,
+    "body": { "results": [{ "item_id": "it_208272_N0021", "content_id": "ct_1_01", "ok": true }] },
+    "assertions": [
+      "条目 version 递增 1",
+      "该证据不再出现在 evidence_links 与 explanation 中",
+      "不产生 consume_records"
+    ]
+  }
+}
