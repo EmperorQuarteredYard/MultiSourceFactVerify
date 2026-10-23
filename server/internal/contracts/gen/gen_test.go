@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/contracts"
@@ -122,5 +123,101 @@ func TestGenerateRejectsHTTPWithoutPath(t *testing.T) {
 	}
 	if _, err := Generate(dir); err == nil {
 		t.Fatal("expected an error for an http request without method/path")
+	}
+}
+
+// TestNativeApifoxShape pins the verified native format (see
+// internal/contracts/apifox): the top-level keys and the shape of one api with
+// its case. If Apifox changes its export, this test is the first to notice.
+func TestNativeApifoxShape(t *testing.T) {
+	files, err := Generate(contracts.Dir())
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	raw, ok := files[ApifoxNativeFile]
+	if !ok || len(raw) == 0 {
+		t.Fatalf("%s missing", ApifoxNativeFile)
+	}
+
+	var doc map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("native file is not JSON: %v", err)
+	}
+	required := []string{
+		"apifoxProject", "info", "apiCollection", "socketCollection", "docCollection",
+		"schemaCollection", "apiTestCaseCollection", "apiTestSuiteCollection",
+		"environments", "commonScripts", "databaseConnections", "globalVariables",
+		"projectSetting",
+	}
+	for _, k := range required {
+		if _, ok := doc[k]; !ok {
+			t.Errorf("native file missing top-level key %q", k)
+		}
+	}
+
+	var version string
+	if err := json.Unmarshal(doc["apifoxProject"], &version); err != nil || version == "" {
+		t.Errorf("apifoxProject = %q, want a version string", version)
+	}
+
+	var folders []struct {
+		Name  string `json:"name"`
+		Items []struct {
+			Name string `json:"name"`
+			API  struct {
+				ID     string `json:"id"`
+				Method string `json:"method"`
+				Path   string `json:"path"`
+				Status string `json:"status"`
+				Cases  []struct {
+					ID   string `json:"id"`
+					Name string `json:"name"`
+				} `json:"cases"`
+				RequestBody struct {
+					Type       string `json:"type"`
+					JSONSchema any    `json:"jsonSchema"`
+				} `json:"requestBody"`
+			} `json:"api"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(doc["apiCollection"], &folders); err != nil {
+		t.Fatalf("apiCollection: %v", err)
+	}
+	if len(folders) == 0 {
+		t.Fatal("apiCollection is empty")
+	}
+
+	apis := 0
+	withBody := 0
+	for _, f := range folders {
+		for _, it := range f.Items {
+			apis++
+			if it.API.ID == "" || it.API.Method == "" || it.API.Path == "" {
+				t.Errorf("%s: api lacks id/method/path", it.Name)
+			}
+			if it.API.Method != strings.ToLower(it.API.Method) {
+				t.Errorf("%s: method %q must be lowercase in Apifox exports", it.Name, it.API.Method)
+			}
+			if len(it.API.Cases) == 0 {
+				t.Errorf("%s: api has no cases", it.Name)
+			}
+			for _, c := range it.API.Cases {
+				if c.ID == "" || c.Name == "" {
+					t.Errorf("%s: case lacks id or name", it.Name)
+				}
+			}
+			if it.API.RequestBody.Type != "none" {
+				withBody++
+				if it.API.RequestBody.JSONSchema == nil {
+					t.Errorf("%s: request body without jsonSchema", it.Name)
+				}
+			}
+		}
+	}
+	if apis == 0 {
+		t.Fatal("no APIs generated")
+	}
+	if withBody == 0 {
+		t.Error("no API carries a request body; body conversion may be broken")
 	}
 }

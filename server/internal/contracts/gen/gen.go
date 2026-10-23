@@ -17,11 +17,15 @@ import (
 	"strings"
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/contracts"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/contracts/apifox"
 )
 
 const (
 	ApifoxFile = "apifox-test-cases.json"
-	HTTPFile   = "requests.http"
+	// ApifoxNativeFile is the real Apifox import format (.apifox.json), built
+	// from a verified export shape. Import this one in the Apifox console.
+	ApifoxNativeFile = "msfv.apifox.json"
+	HTTPFile         = "requests.http"
 	// SourceDir is the canonical fixture location written into the bundle. It is
 	// a constant so output does not depend on how the caller spells the path.
 	SourceDir = "testdata/contracts"
@@ -148,6 +152,11 @@ func Generate(contractDir string) (map[string][]byte, error) {
 		return nil, err
 	}
 
+	native, err := buildNative(bundle.Cases)
+	if err != nil {
+		return nil, err
+	}
+
 	http := "### 由 cmd/contractgen 从 testdata/contracts 生成，请勿手改。\n" +
 		"### 变量在 HTTP Client 环境中设置；占位符 <name> 已转成 {{name}}。\n" +
 		"@baseUrl = http://localhost:18080\n" +
@@ -158,8 +167,9 @@ func Generate(contractDir string) (map[string][]byte, error) {
 		strings.Join(httpBlocks, "\n\n") + "\n"
 
 	return map[string][]byte{
-		ApifoxFile: bundleJSON,
-		HTTPFile:   []byte(http),
+		ApifoxFile:       bundleJSON,
+		ApifoxNativeFile: native,
+		HTTPFile:         []byte(http),
 	}, nil
 }
 
@@ -264,4 +274,29 @@ func substitute(v any) any {
 	default:
 		return v
 	}
+}
+
+// buildNative renders the verified Apifox import file. HTTP cases become
+// interfaces with one default case each; WS cases are skipped because the
+// native format's WebSocket support is a separate collection shape that we have
+// not verified (12 §5.1).
+func buildNative(cases []Case) ([]byte, error) {
+	specs := make([]apifox.CaseSpec, 0, len(cases))
+	for _, c := range cases {
+		if c.RequestType != "http" {
+			continue
+		}
+		status := 200
+		if n, ok := c.ExpectedStatus.(float64); ok {
+			status = int(n)
+		}
+		specs = append(specs, apifox.CaseSpec{
+			ContractID: c.ContractID, Group: c.Group, Name: c.Name,
+			Description: c.Description, Method: c.Method, Path: c.Path,
+			Headers: c.Headers, Body: c.Body, ExpectedStatus: status,
+			Assertions: c.Assertions, Pending: c.Pending,
+		})
+	}
+	proj := apifox.Build("MultiSourceFactVerify", "http://localhost:18080", specs)
+	return apifox.Marshal(proj)
 }

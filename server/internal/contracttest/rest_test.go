@@ -31,10 +31,8 @@ func TestRESTContracts(t *testing.T) {
 			if err := c.Decode(&shape); err != nil {
 				t.Fatalf("decode fixture: %v", err)
 			}
-			if shape.Fixtures.SimulateError != "" {
-				t.Skipf("fixture injects %s; the public API has no fault-injection seam (covered by apperr unit tests)",
-					shape.Fixtures.SimulateError)
-			}
+			// `simulate_error` fixtures are filtered out by RestContracts; they
+			// are driven through real paths in folding_test.go (D2).
 			reqDef, err := c.ParseRequest()
 			if err != nil {
 				t.Fatalf("parse request: %v", err)
@@ -65,9 +63,14 @@ func TestRESTContracts(t *testing.T) {
 				}
 			}
 			var boundary []string
-			match.ForbiddenKeys(actual, forbiddenInUserResponses, "body", &boundary)
-			for _, f := range boundary {
-				t.Errorf("information boundary: %s", f)
+			// The information boundary applies to user-facing responses only.
+			// Admin endpoints are expected to expose argument/provider/
+			// prompt_version/detail (ADR-039, 05 §2.9).
+			if !strings.HasPrefix(reqDef.Path, "/admin/") {
+				match.ForbiddenKeys(actual, forbiddenInUserResponses, "body", &boundary)
+				for _, f := range boundary {
+					t.Errorf("information boundary: %s", f)
+				}
 			}
 			for _, a := range shape.Expected.Assertions {
 				// Assertions are human-readable by design (12 §3.1); surface them

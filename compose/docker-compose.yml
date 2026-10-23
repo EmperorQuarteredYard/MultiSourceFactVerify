@@ -13,6 +13,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-msfv_pass}
     ports:
       - "${MYSQL_PORT:-13306}:3306"
+
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
@@ -48,6 +49,65 @@ services:
       - minio-data:/data
     profiles: ["objectstore"]
 
+  migrate:
+    build:
+      context: ../server
+    image: msfv-server:dev
+    container_name: msfv-migrate
+    entrypoint: ["/app/api", "migrate"]
+    env_file: ../server/.env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-msfv:msfv_pass@tcp(mysql:3306)/msfv?charset=utf8mb4&parseTime=true&loc=UTC}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: msfv-server:dev
+    container_name: msfv-api
+    entrypoint: ["/app/api"]
+    env_file: ../server/.env
+    environment:
+      HTTP_ADDR: ":18080"
+      DATABASE_URL: ${DATABASE_URL:-msfv:msfv_pass@tcp(mysql:3306)/msfv?charset=utf8mb4&parseTime=true&loc=UTC}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    ports:
+      - "${API_PORT:-18080}:18080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # /healthz does not touch the database; /readyz does.
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:18080/readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  worker:
+    image: msfv-server:dev
+    container_name: msfv-worker
+    # The image entry point is /app/api; override it rather than appending an
+    # argument, otherwise the api binary receives "/app/worker" as its argv[1].
+    entrypoint: ["/app/worker"]
+    env_file: ../server/.env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-msfv:msfv_pass@tcp(mysql:3306)/msfv?charset=utf8mb4&parseTime=true&loc=UTC}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
 volumes:
   mysql-data:
   minio-data:
+
+  # ---- 服务端 ----
+  # 镜像只有一个，入口点不同（见 server/Dockerfile）。migrate 是一次性任务，
+  # api / worker 依赖它成功退出后才启动。

@@ -1,14 +1,14 @@
 # 交接文档
 
-**交接时间**：2026-10-23 10:43
-**交接状态**：设计完成；服务端 P0–P6 主体 + P8 验收测试已落地，**进度以 `docs/feat.md` 为准**
+**交接时间**：2026-10-23 12:40
+**交接状态**：设计完成；服务端 P0–P6 主体 + P7 客户端导出 + P8 验收测试已落地，**进度以 `docs/feat.md` 为准**
 **下一位接手者**：请按本文末尾「第一天做什么」开始
 
 ---
 
 ## 1. 一句话现状
 
-设计文档已定稿到 v0.0.5 并通过一轮评审；**服务端代码已开工**，`server/` 下约有 9,000 行实现 + 3,400 行测试，`go build` / `go vet` / `go test ./...` 全部通过（契约集成测试 REST+errors 27 通过 / 5 跳过，WS 6 通过，P8 验收场景 6 条通过）。逐项进度与缺口见 `docs/feat.md`。**未完成**：扩展端（`extension/` 只有一个 SheetJS 库）、page 模式 DOM、Apifox 实际导入、真实样本批量回放。
+设计文档已定稿到 v0.0.5 并通过一轮评审；**服务端代码已开工**，`server/` 下约 9,000 行实现 + 3,500 行测试，`go build` / `go vet` / `go test ./...` 全部通过（契约集成 REST+errors 24 通过 / 5 跳过，WS 7 通过，P8 验收场景 6 条通过）。**P7 客户端导出已落地**（`extension/src/export.js`，20 条 Node 测试 + 真实服务端端到端验证）。逐项进度与缺口见 `docs/feat.md`。**未完成**：扩展端其余部分（`manifest.json` / sidepanel / page 适配器）、page 模式 DOM、Apifox 实际导入、真实样本批量回放。
 
 **上一轮为何中止**（2026-10-23 09:26）：不是代码问题 —— 主会话上下文过大（约 348k token），auto 权限模式的 Bash 安全分类器连续超时，最后一次模型请求无响应。工作区无半成品，10:30 已从零复核全绿。**长会话要勤 `/clear`**；常用命令建议加进 `permissions.allow` 以免走分类器。
 
@@ -26,13 +26,16 @@ Muti-sourceFactVerify/
 ├── manual/
 │   ├── design/   ← 唯一有效设计文档（12 份）
 │   ├── external/          外部接口已核实事实
-│   ├── example.csv        120 条真实事实点 + 人工参考回答（GB18030）
-│   ├── 评审回执-v0.0.5.md  B1–B10 的采纳说明与否决理由
-│   ├── revise recommand.md B1–B10 拍板输入
-│   ├── discussion.md      v0.0.4 的评审记录（历史）
-│   └── 互联网项目架构设计-v0.0.{1,2}.md（历史，勿用）
+│   ├── ValidateRules/     事实核验 Agent 提示词（head / full / tail 三份）；已统一为 raw_key_text，与本项目 07 的合并方式待定，见 discussion.md D14
+│   ├── discussion.md      **待讨论事项 D1–D16**（2026-10-23 重建，见文档头说明）
+│   ├── example.xlsx       **样本唯一来源**：100 条真实事实点 + 人工参考回答
+│   ├── example.csv        旧导出，有 20 条空填充行且丢失 ®/™/©；仅追溯，勿用
+│   └── example.inspect.json 旧 CSV 的解析快照（历史）
 ├── extension/
-│   └── lib/xlsx.full.min.js   客户端导出依赖（导出逻辑尚未实现）
+│   ├── src/export.js      客户端导出（已完成，见缺口 22：尚无 sidepanel 入口）
+│   ├── test/export.test.js  20 条（`cd extension && npm test`，无依赖）
+│   ├── package.json       仅定义 test 脚本，无第三方依赖
+│   └── lib/xlsx.full.min.js   客户端导出依赖
 ├── compose/
 │   └── docker-compose.yml     MySQL 8 + Redis 7（13306 / 16379）
 ├── server/
@@ -40,9 +43,9 @@ Muti-sourceFactVerify/
 │   ├── cmd/{api,worker,contractgen}/
 │   ├── internal/          Go 代码（实现 ~9,000 行、测试 ~3,400 行）
 │   ├── migrations/        0001_init.sql（23 张表）
-│   ├── prompts/           **不存在**（提示词硬编码在 domain/prompt/defaults.go）
+│   ├── internal/domain/prompt/blocks/  提示词默认区块（8 个 md，编译时嵌入）
 │   └── testdata/
-│       ├── contracts/     契约样本 44 个
+│       ├── contracts/     契约样本 48 个
 │       ├── samples/       样本集说明（README）
 │       └── generated/     contractgen 产物，勿手改（已 gitignore）
 └── .gitignore             已排除 .env 与 generated/
@@ -52,18 +55,18 @@ Muti-sourceFactVerify/
 
 **已是 git 仓库**（分支 `main`）。`.gitignore` 已排除 `.env` 与 `generated/`；提交前确认 `.env` 未入库。
 
-**未提交的状态**（截至 2026-10-23 10:43）：`server/`、`compose/`、`docs/feat.md`、`CLAUDE.md`、`manual/example.csv` 全部处于 untracked / modified，**尚未 commit**。仓库里只有两次历史提交（`first commit`、删旧文档）。要保存进度就得提交一次；提交前跑 `git status` 确认 `.env` 不在列表里。
+**未提交的状态**：截至 2026-10-23 12:40，`server/`、`compose/`、`docs/`、`CLAUDE.md`、`manual/`、`extension/src`、`extension/test` 均处于 untracked / modified，**尚未 commit**。仓库里只有三次历史提交（`first commit`、删旧文档、P1–P7 主体）。要保存进度就得提交一次；提交前跑 `git status` 确认 `.env` 不在列表里。
 
 ### 2.1 代码地图（接手时先看这几处）
 
 | 你要改的 | 去这里 |
 |---|---|
 | 路由 / 鉴权 / 幂等中间件 | `server/internal/transport/httpapi/routes.go`、`middleware*.go` |
-| REST 处理器 | `server/internal/transport/httpapi/*_handlers.go`（27 条路由） |
+| REST 处理器 | `server/internal/transport/httpapi/*_handlers.go`（27 条路由；`GET /tasks` 与 `GET /tasks/{id}/items` 的游标见 06 §1/§2.3） |
 | WS 网关（hello / claim.submit / 补发） | `server/internal/transport/ws/gateway.go` |
 | 核查编排（状态机、工具循环、预算、扣费） | `server/internal/orchestrator/orchestrator.go` |
-| 提示词（**未拆文件**，硬编码） | `server/internal/domain/prompt/defaults.go` |
-| 模型适配（OpenAI / Anthropic 协议） | `server/internal/model/{openai,anthropic,router,model}.go` |
+| 提示词 | 区块文件 `server/internal/domain/prompt/blocks/*.md`；拼装 `internal/domain/prompt/prompt.go`；加载 `defaults.go` |
+| 模型适配（OpenAI / Anthropic 协议） | `server/internal/model/{openai,anthropic,stub,model}.go`（无 `router.go`，路由逻辑在 `model.go`） |
 | 模型错误 → 业务码分类 | `orchestrator.go` 的 `classifyModelErr` |
 | search / fetch | `server/internal/tools/` |
 | 解析与结构校验 | `server/internal/domain/parse/` |
@@ -75,14 +78,15 @@ Muti-sourceFactVerify/
 | 数据访问 | `server/internal/store/`（58 个 DAO 方法） |
 | 延迟重试队列 | `server/internal/queue/` + `server/internal/worker/` |
 | 样本集加载 | `server/internal/samples/` |
-| 契约加载 / 断言比对 / 生成 | `server/internal/contracts/{,match,gen}/` |
+| 扩展端导出 | `extension/src/export.js`（拉取 → 校验 → 双 sheet → 切片；`applyWrapStyle` 是 SheetJS 社区版不写样式的补丁） |
+| 契约加载 / 断言比对 / 生成 | `server/internal/contracts/{,match,gen}/`（`match` 支持 `<number>` 类型占位符；WS 多事件样本用 `expected.events[]`，见 `contracttest/ws_test.go` 的 `checkEventSet`） |
 | 集成测试与服务夹具 | `server/internal/contracttest/`（`env_test.go` 里是起服务和 seed 的完整逻辑） |
 
 ---
 
 ## 3. 关键决策（不要重开）
 
-这些都经过评审并有记录，理由见 `manual/评审回执-v0.0.5.md`。摘要：
+这些都经过评审并有记录，理由见 `manual/design/11-设计决策记录.md` 的对应 ADR。摘要：
 
 | 编号 | 结论 | 最容易被误做成的样子 |
 |---|---|---|
@@ -108,10 +112,10 @@ Muti-sourceFactVerify/
 | 场景 | 以谁为准 |
 |---|---|
 | 行为语义 | design 对应章节 |
-| 接口具体值 | `server/testdata/contracts/`（44 个） |
+| 接口具体值 | `server/testdata/contracts/`（48 个） |
 | 上游接口事实 | `manual/external/` |
 | 决策理由 | `11-设计决策记录.md` |
-| v0.0.1–v0.0.4、`discussion.md` | **仅追溯，不实现** |
+| **待拍板的问题** | `manual/discussion.md`（D1–D16）。它**不是**设计依据；在拍板前，实现按 `manual/design/` 走 |
 
 冲突时：先确认哪个对，再同时改，不允许只改一边。
 
@@ -188,10 +192,10 @@ Authorization: Bearer <key>
 | 位置 | 内容 |
 |---|---|
 | 03 §2.2 | 选择器表来源标注为旧代码，需在真实页面上重新确认 |
-| 07 §1.1 | `prompts/` 的区块文件尚未产出（现硬编码在 `domain/prompt/defaults.go`） |
+| 07 §1.1 | ~~区块文件尚未产出~~ 已于 2026-10-23 17:30 拆为 `internal/domain/prompt/blocks/*.md` |
 | 04 §9.2 | `/v1/usage` 的价格表需在 P5b 实测后校准权重 |
-| 12 §2 | 目录树中的样本文件名与实际不符（如写 `tasks.create.json`，实际 `tasks.create.page.json`；写 `folding.json`，实际拆成 `folding.{transient,model,quota,retry_limit}.json`） |
-| 12 §4 | 清单中 `tasks.list`、`tasks.items`、`upload.xlsx.ok`、`ws.claim.submit.partial_fail` **尚无样本**，对应测试也未覆盖（见 `feat.md` 缺口 20） |
+| 12 §2 | ~~目录树中的样本文件名与实际不符~~ | 12:20 已补 `tasks.list` / `tasks.items` / `upload.xlsx.ok` / `claim.submit.partial_fail`，目录树同步 |
+| 12 §4 | ~~清单中 4 项尚无样本~~ | 12:20 全部补齐并接入自动化；12 §4 清单复核仍是最小集 |
 
 ---
 
@@ -208,10 +212,9 @@ Authorization: Bearer <key>
    ```
    预期全绿；不绿先查环境（GOROOT、容器、两个库），不要直接改代码
 4. 剩余工作按此顺序（都不需要设计决策）：
-   - **P7**：`extension/src/export.js` —— 拉 `export-data` → 校验 `seq_ok` → SheetJS 组装。`extension/` 现在只有库文件，这是唯一完全空白的功能
-   - **契约补样本**：`feat.md` 缺口 20 的 4 项（`tasks.list`、`tasks.items`、`upload.xlsx.ok`、`ws.claim.submit.partial_fail`）。**先确认 12 §4 清单仍成立，再同时改文档与样本**
+   - **扩展端外壳**：`manifest.json` + `sidepanel.html/js`，把 `export.js` 的 `exportTask()` 接到下载按钮上（缺口 22）。`save` 参数可注入，浏览器里用 `downloadSaver`
    - **Apifox 实测**：缺口 11，导入一次 `generated/apifox-test-cases.json`，按实际字段回改生成器
-   - **P8 成本观测**：缺口 21，把 `manual/example.csv` 跑真实模型，记录成本与延迟
+   - **P8 成本观测**：缺口 21，把 `manual/example.xlsx`（100 条）跑真实模型，记录成本与延迟
 5. page 模式 DOM（缺口 13）**需要外部输入**：要真实作业平台页面。没有它不要动前端适配器
 6. 每完成一项就按 `CLAUDE.md` 的规则往 `feat.md` 末尾追加带时间戳的记录
 
@@ -231,7 +234,7 @@ Authorization: Bearer <key>
 | 扣费还是不计费 | 09 §3.3 |
 | 该调几次 search | 04 §4.2、08 §1 |
 | 为什么这么设计 | `11-设计决策记录.md` 对应 ADR |
-| 为什么否决了某个方案 | `评审回执-v0.0.5.md` §二 |
+| 为什么否决了某个方案 | `11-设计决策记录.md` 对应 ADR（「背景」「明确不做的」两段） |
 
 ---
 
@@ -257,13 +260,23 @@ MSFV_CONTRACT_DSN='msfv:msfv_pass@tcp(127.0.0.1:13306)/msfv_contract?charset=utf
 MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
 go test ./internal/contracttest -count=1
 
-# 4. 起服务（可选；真实模型需 MODEL_PROVIDER=live）
+# 4. 起服务（可选）——两种方式任选
+#    a) 容器（README 默认路径）：
+docker compose -f compose/docker-compose.yml up -d
+#       migrate 是一次性任务，跑完 api/worker 才启动；配置读 server/.env
+#    b) 本机（调试用；真实模型需 MODEL_PROVIDER=live）：
 GOROOT="C:/Program Files/Go" go run ./cmd/api        # :18080
 GOROOT="C:/Program Files/Go" go run ./cmd/worker     # 消费核查队列
 ```
 
-**基线数字**（2026-10-23 10:30 实测，偏离即为回归）：
-`contracttest` REST+errors 27 通过 / 5 跳过、WS 6 通过、验收场景 6 条通过；`samples` 4 条通过；`model` 3 条通过；`gen` 5 条通过。
+> **容器与测试互不影响**：`contracttest` 用 `httptest` 在进程内起服务，不走 18080，也不依赖 `cmd/api`。容器只用于「对着真实 HTTP 服务跑」的场景。
+>
+> **Git Bash 的坑**：`docker exec <容器> /app/api ...` 会被路径转换毁掉，需加前缀 `MSYS_NO_PATHCONV=1`。
+
+**基线数字**（2026-10-23 12:30 实测，偏离即为回归）：
+`contracttest` REST+errors 24 通过 / 5 跳过、WS 7 通过、验收场景 6 条通过；`samples` 4 条、`model` 3 条、`gen` 5 条、`match` 8 条通过；扩展端 `node --test extension/test/export.test.js` 20 条通过。
+
+> **勘误**：旧文档的「REST+errors 27 通过 / 5 跳过」应更正为「21 通过 / 5 跳过」（当时 26 个样本）。27 是路由条数，不是样本数。以 `-v` 逐条结果为准。
 
 **几个容易踩的坑**：
 
@@ -274,4 +287,4 @@ GOROOT="C:/Program Files/Go" go run ./cmd/worker     # 消费核查队列
 | 契约测试拒绝启动 | 库名不含 `contract`/`test`，或 Redis 用的是 0 号库 | 安全护栏，故意的，别绕过 |
 | `gen` 包测试失败说产物被改 | 手改过 `testdata/generated/` | 重跑 `go run ./cmd/contractgen` |
 | `E_SESSION_ID_MISSING` | 调 OpenCode 时 `SessionID` 为空 | 检查 `orchestrator` 是否传了 `it.PublicID` |
-| 中文 CSV 读成乱码 | `manual/example.csv` 是 GB18030 | 用 `internal/samples.Load`，别直接按 UTF-8 读 |
+| 样本读成乱码 / 行数对不上 | `manual/example.csv` 是旧的 GB18030 导出，含 20 条空填充行且丢失 ®/™/© | 一律用 `internal/samples.Load` 读 `manual/example.xlsx`；CSV 不要再用 |

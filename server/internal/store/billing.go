@@ -273,17 +273,28 @@ func (d *DB) CheckAndConsumeRetryQuota(ctx context.Context, userID int64, item *
 }
 
 // LogModelCall appends a model_call_logs row.
+// TokenCounts is the per-call token split. CacheHit/CacheMiss exist because
+// DeepSeek prices cached input two orders of magnitude below a miss; without
+// the split the recorded cost is wrong by a large factor.
+type TokenCounts struct {
+	In        int
+	Out       int
+	CacheHit  int
+	CacheMiss int
+}
+
 func (d *DB) LogModelCall(ctx context.Context, traceID string, itemID int64, provider, model, promptVersion, serverVersion string,
-	statusCode, latencyMs, tokensIn, tokensOut, retryCount int, code, digest string) {
+	statusCode, latencyMs int, tok TokenCounts, retryCount int, code, digest string) {
 	var itemArg any
 	if itemID > 0 {
 		itemArg = itemID
 	}
 	_, _ = d.ExecContext(ctx,
 		`INSERT INTO model_call_logs (trace_id, item_id, provider, model, prompt_version, server_version,
-		 status_code, latency_ms, tokens_in, tokens_out, retry_count, error_code, response_digest)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		traceID, itemArg, provider, model, promptVersion, serverVersion, statusCode, latencyMs, tokensIn, tokensOut, retryCount, code, digest)
+		 status_code, latency_ms, tokens_in, cache_hit_tokens, cache_miss_tokens, tokens_out, retry_count, error_code, response_digest)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		traceID, itemArg, provider, model, promptVersion, serverVersion, statusCode, latencyMs,
+		tok.In, tok.CacheHit, tok.CacheMiss, tok.Out, retryCount, code, digest)
 }
 
 // LogErrorEvent appends an error_events row for internal diagnosis.

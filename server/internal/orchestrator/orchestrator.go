@@ -76,6 +76,18 @@ func (o *Orchestrator) ProcessItem(ctx context.Context, itemID int64) error {
 		return nil
 	}
 
+	// task.stop means "schedule nothing new" (D9). Items already running are
+	// allowed to finish so no half-charged work is left behind; this check is
+	// what makes the stop take effect for everything still queued.
+	task, err := o.opts.DB.TaskByID(ctx, it.TaskID)
+	if err != nil {
+		return err
+	}
+	if task.Status == enum.TaskCancelled || task.Status == enum.TaskCancelling ||
+		task.Status == enum.TaskPaused || task.Status == enum.TaskCompleted {
+		return nil
+	}
+
 	// Precondition: balance must cover the unit price before any model call (09 §4).
 	price := o.opts.Prices.Price(it.Rigor)
 	balance, err := o.opts.DB.Balance(ctx, it.UserID)
@@ -190,6 +202,12 @@ func (o *Orchestrator) verify(ctx context.Context, it *store.Item) (*parse.Resul
 
 	parsed, err := parse.Parse(lastText, it.Rigor, it.ClaimText)
 	if err != nil {
+		// The digest in model_call_logs is capped at 200 chars, which is not
+		// enough to diagnose a parse failure. Log the whole text (to the
+		// process log only, never to storage) so the cause is visible.
+		o.opts.Logger.Warn("parse failed",
+			"item_id", it.PublicID, "rigor", it.Rigor,
+			"err", err.Error(), "text", lastText)
 		return nil, meter, provider, tokensIn, tokensOut, err
 	}
 	return parsed, meter, provider, tokensIn, tokensOut, nil
@@ -360,7 +378,19 @@ func (o *Orchestrator) setTaskPaused(ctx context.Context, taskID int64) {
 }
 
 func (o *Orchestrator) publishResult(ctx context.Context, it *store.Item) {
-	o.publishItemUpdate(ctx, it)
+	fresh, err := o.opts.DB.ItemByID(ctx, it.ID)
+	if err != nil {
+		return
+	}
+	view, err := o.userView(ctx, fresh)
+	if err != nil {
+		return
+	}
+	// item.result is the semantic "this item produced a result" event; the
+	// subsequent item.updated may also be triggered by feedback reordering,
+	// which is a different thing entirely (06 §3.3, D6).
+	_, _ = o.opts.Bus.Publish(ctx, fresh.UserID, "item.result", map[string]any{"item": view})
+	o.publishItemUpdate(ctx, fresh)
 }
 
 func (o *Orchestrator) publishItemUpdate(ctx context.Context, it *store.Item) {
@@ -397,6 +427,11 @@ func (o *Orchestrator) publishTaskState(ctx context.Context, taskID int64) {
 	if err != nil {
 		return
 	}
+	// Every item has reached a terminal state → the task is done (02 §2.1).
+	if counts.Total > 0 && allTerminal(counts) {
+		o.finishTask(ctx, task, counts)
+	}
+
 	progress := 0.0
 	if counts.Total > 0 {
 		progress = float64(counts.Submitted+counts.Archived) / float64(counts.Total)
@@ -409,6 +444,34 @@ func (o *Orchestrator) publishTaskState(ctx context.Context, taskID int64) {
 			"total": counts.Total, "queued": counts.Queued, "verifying": counts.Verifying,
 			"ready": counts.Ready, "blocked": counts.Blocked, "failed": counts.Failed,
 			"submitted": counts.Submitted, "archived": counts.Archived,
+		},
+	})
+}
+
+// allTerminal reports whether no item is still actionable. `ready` and
+// `blocked` both wait on the user, so they keep the task open (02 §2.1).
+func allTerminal(c *store.TaskCounts) bool {
+	return c.Queued+c.Verifying+c.Ready+c.Blocked == 0
+}
+
+// finishTask moves a running task to completed and emits task.done once.
+// It is idempotent: SetTaskStatusIfRunning only matches a running task, so a
+// duplicate call from a concurrent worker is a no-op and emits nothing.
+func (o *Orchestrator) finishTask(ctx context.Context, task *store.Task, counts *store.TaskCounts) {
+	if task.Status != enum.TaskRunning {
+		return
+	}
+	if err := o.opts.DB.SetTaskStatusIfRunning(ctx, task.ID, enum.TaskCompleted); err != nil {
+		return
+	}
+	task.Status = enum.TaskCompleted
+	_, _ = o.opts.Bus.Publish(ctx, task.UserID, "task.done", map[string]any{
+		"task_id": task.PublicID,
+		"summary": map[string]int{
+			"total":     counts.Total,
+			"failed":    counts.Failed,
+			"submitted": counts.Submitted,
+			"archived":  counts.Archived,
 		},
 	})
 }
@@ -450,15 +513,18 @@ func (o *Orchestrator) logCall(ctx context.Context, it *store.Item, provider, mo
 		ae := toAppError(err)
 		code = ae.Code
 	}
-	tokensIn, tokensOut := 0, 0
+	tok := store.TokenCounts{}
 	digest := ""
 	if resp != nil {
-		tokensIn, tokensOut = resp.Usage.InputTokens, resp.Usage.OutputTokens
+		tok.In = resp.Usage.InputTokens
+		tok.Out = resp.Usage.OutputTokens
+		tok.CacheHit = resp.Usage.CacheHitTokens
+		tok.CacheMiss = resp.Usage.CacheMissTokens
 		// Only a digest is stored; full responses never enter the log (04 §5.3).
 		digest = truncate([]rune(resp.Text), 200)
 	}
 	o.opts.DB.LogModelCall(ctx, it.PublicID, it.ID, provider, modelName, it.PromptVersion, o.opts.ServerVersion,
-		statusCode(err), latency, tokensIn, tokensOut, it.RetryCount, code, digest)
+		statusCode(err), latency, tok, it.RetryCount, code, digest)
 }
 
 func truncate(r []rune, n int) string {

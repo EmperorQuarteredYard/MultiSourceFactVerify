@@ -18,6 +18,15 @@ type wsExpected struct {
 	Status     string          `json:"status"`
 	Body       json.RawMessage `json:"body"`
 	Assertions []string        `json:"assertions"`
+	// Events describes a multi-event fixture (12 §4.2). Order is not fixed:
+	// the gateway fans out bus events and direct replies on separate channels,
+	// so each expected event is matched by type, not by arrival position.
+	Events []wsExpectedEvent `json:"events"`
+}
+
+type wsExpectedEvent struct {
+	Type string          `json:"type"`
+	Body json.RawMessage `json:"body"`
 }
 
 type wsShape struct {
@@ -88,6 +97,12 @@ func TestWSContracts(t *testing.T) {
 
 			sendWS(t, ctx, seed, conn, reqDef.Send)
 			lastID := lastEventID(reqDef.Send)
+
+			// A multi-event fixture describes every frame the batch produces.
+			if len(shape.Expected.Events) > 0 {
+				checkEventSet(t, c, shape, ctx, conn)
+				return
+			}
 
 			expectedType := shape.Expected.Status
 			if expectedType == "error" {
@@ -160,6 +175,71 @@ func readEvent(t *testing.T, ctx context.Context, conn *websocket.Conn) map[stri
 		t.Fatalf("frame is not JSON: %v (%s)", err, data)
 	}
 	return actual
+}
+
+// checkEventSet matches a multi-event fixture. The gateway writes bus events
+// (item.created/updated) and direct replies (error) through separate channels,
+// so ordering between them is not guaranteed and each expected event is matched
+// by type instead. When a batch produces several events of the same type (e.g.
+// two `error` frames), the first candidate whose body matches wins.
+func checkEventSet(t *testing.T, c contracts.Contract, shape wsShape, ctx context.Context, conn *websocket.Conn) {
+	t.Helper()
+	pending := make([]wsExpectedEvent, len(shape.Expected.Events))
+	copy(pending, shape.Expected.Events)
+
+	for len(pending) > 0 {
+		actual := readEvent(t, ctx, conn)
+		typ, _ := actual["type"].(string)
+
+		var firstFailures []string
+		matched := -1
+		for i, exp := range pending {
+			if exp.Type != typ {
+				continue
+			}
+			var expected any
+			if err := json.Unmarshal(exp.Body, &expected); err != nil {
+				t.Fatalf("decode expected event: %v", err)
+			}
+			var failures []string
+			match.Compare("event", expected, actual, &failures)
+			if len(failures) == 0 {
+				matched = i
+				break
+			}
+			if firstFailures == nil {
+				firstFailures = failures
+			}
+		}
+		if matched < 0 {
+			if firstFailures != nil {
+				for _, f := range firstFailures {
+					t.Errorf("event mismatch: %s", f)
+				}
+			} else {
+				t.Errorf("unexpected event %q, still waiting for %v", typ, expectedTypes(pending))
+			}
+			return
+		}
+
+		var boundary []string
+		match.ForbiddenKeys(actual, forbiddenInUserResponses, "event", &boundary)
+		for _, f := range boundary {
+			t.Errorf("information boundary: %s", f)
+		}
+		pending = append(pending[:matched], pending[matched+1:]...)
+	}
+	for _, a := range shape.Expected.Assertions {
+		t.Logf("contract assertion (manual): %s", a)
+	}
+}
+
+func expectedTypes(evs []wsExpectedEvent) []string {
+	out := make([]string, 0, len(evs))
+	for _, e := range evs {
+		out = append(out, e.Type)
+	}
+	return out
 }
 
 func checkEvent(t *testing.T, c contracts.Contract, shape wsShape, actual map[string]any) {

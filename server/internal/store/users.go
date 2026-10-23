@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -19,6 +20,7 @@ type User struct {
 	PasswordHash  string
 	Authority     string
 	Status        string
+	Role          string
 	CreditBalance int
 	RegisteredVia string
 	UpgradedAt    *time.Time
@@ -27,15 +29,28 @@ type User struct {
 
 // CreateUser inserts a user and returns it with its generated ids.
 func (d *DB) CreateUser(ctx context.Context, u *User) error {
+	if u.Role == "" {
+		u.Role = "user"
+	}
 	res, err := d.ExecContext(ctx,
-		`INSERT INTO users (public_id, email, password_hash, authority, status, credit_balance, registered_via)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		u.PublicID, u.Email, u.PasswordHash, u.Authority, u.Status, u.CreditBalance, u.RegisteredVia)
+		`INSERT INTO users (public_id, email, password_hash, authority, status, role, credit_balance, registered_via)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.PublicID, u.Email, u.PasswordHash, u.Authority, u.Status, u.Role, u.CreditBalance, u.RegisteredVia)
 	if err != nil {
 		return err
 	}
 	u.ID, _ = res.LastInsertId()
 	return nil
+}
+
+// SetUserRole changes a user's role. Used by the admin bootstrap command.
+func (d *DB) SetUserRole(ctx context.Context, email, role string) (bool, error) {
+	res, err := d.ExecContext(ctx, `UPDATE users SET role = ? WHERE email = ?`, role, strings.ToLower(email))
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 // UserByEmail performs a case-insensitive lookup (emails are stored lowercased).
@@ -53,12 +68,12 @@ func (d *DB) UserByPublicID(ctx context.Context, publicID string) (*User, error)
 	return d.scanUser(d.QueryRowContext(ctx, userCols+` FROM users WHERE public_id = ?`, publicID))
 }
 
-const userCols = `SELECT id, public_id, email, password_hash, authority, status, credit_balance, registered_via, upgraded_at, created_at`
+const userCols = `SELECT id, public_id, email, password_hash, authority, status, role, credit_balance, registered_via, upgraded_at, created_at`
 
 func (d *DB) scanUser(row *sql.Row) (*User, error) {
 	var u User
 	var upgraded sql.NullTime
-	err := row.Scan(&u.ID, &u.PublicID, &u.Email, &u.PasswordHash, &u.Authority, &u.Status,
+	err := row.Scan(&u.ID, &u.PublicID, &u.Email, &u.PasswordHash, &u.Authority, &u.Status, &u.Role,
 		&u.CreditBalance, &u.RegisteredVia, &upgraded, &u.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound

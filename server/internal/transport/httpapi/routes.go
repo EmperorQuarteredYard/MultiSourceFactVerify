@@ -51,6 +51,12 @@ func (s *Server) Routes() http.Handler {
 	// Feedback.
 	mux.HandleFunc("POST /api/v1/feedback", s.requireUser(s.idempotent(s.handleFeedback)))
 
+	// Admin console (ADR-039). Same process, same JWT, role=admin required.
+	// Admin responses intentionally expose argument/provider/prompt_version/detail.
+	mux.HandleFunc("GET /admin/v1/stats", s.requireAdmin(s.handleAdminStats))
+	mux.HandleFunc("GET /admin/v1/items/{id}", s.requireAdmin(s.handleAdminGetItem))
+	mux.HandleFunc("GET /admin/v1/users/{id}", s.requireAdmin(s.handleAdminGetUser))
+
 	var h http.Handler = mux
 	h = s.withTrace(h)
 	h = s.withRecovery(h)

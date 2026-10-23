@@ -77,6 +77,8 @@ func checkPlaceholder(path, ph string, actual any, failures *[]string) {
 	str, ok := actual.(string)
 	switch name {
 	case "uuid", "user_id", "task_id", "key_id", "api_key", "refresh_token", "session_id", "trace_id", "jwt", "api_key_prefix", "item_id", "task_suffix", "event_id", "date", "iso8601":
+	case "number":
+		// Type-only placeholder; the switch below checks it.
 	default:
 		// Unknown placeholders still require a non-empty value, kept permissive
 		// on purpose so new fixtures do not need code changes.
@@ -85,6 +87,11 @@ func checkPlaceholder(path, ph string, actual any, failures *[]string) {
 	case "iso8601":
 		if !ok || len(str) < 20 || !strings.Contains(str, "T") {
 			*failures = append(*failures, fmt.Sprintf("%s: expected ISO 8601 string, got %v", path, actual))
+		}
+	case "number":
+		// Opaque numeric cursor/id: only the type is fixed (12 §3.2).
+		if _, isNum := actual.(float64); !isNum {
+			*failures = append(*failures, fmt.Sprintf("%s: expected a number, got %v", path, actual))
 		}
 	case "event_id":
 		if _, isNum := actual.(float64); !isNum {

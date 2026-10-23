@@ -2,7 +2,11 @@
 
 **目标**：跑通「提交陈述 → 核查 → 拿到结果」的完整链路，page 与 xlsx 双模式可用，接口行为可由 Apifox 与自动化脚本双重验证。
 
+**扩展端属于 MVP 交付范围**（2026-10-23 决议，D5）：拓展承担网页注入、平台按钮点击（提交并继续 / 提交并结束）、人工编辑提交内容等作业侧功能；网页端只负责注册、Key 管理、充值与账单查询。
+
 **依据**：`manual/design/`（v0.0.5，12 份）。本文只排期与切分，不重复设计细节。
+
+**Alpha 0.0.1 已单独立项**：三个前端（管理员前端、用户前端、sidepanel 拓展）的功能清单见 `docs/ALPHA-0.0.1.md`。
 
 ---
 
@@ -139,6 +143,18 @@ P0 骨架 ──► P1 数据层 ──► P2 契约样本 ──► P3 账号 �
 
 **验收**：5000 行数据可拉完并组装；有 `argument` 的字段确认不出现在响应里。
 
+### P7b · 扩展端外壳与 page 适配器（5–7 天，2026-10-23 起属于 MVP）
+
+- `manifest.json`、`background.js`、`sidepanel.html/js`、`ws-client.js`、`selectors.js`、`theme.css`
+- `claim-adapter.js`：读题、回填、点击「提交并继续 / 提交并结束」
+- `evidence-probe.js`：页面状态、内容类型、`raw_key_text` 命中
+- 三级校验与颜色编码（03 §4）
+- `export.js` 接到 sidepanel 的导出按钮
+
+**验收**：在真实作业平台上完成一条 page 模式闭环（读题 → 核查 → 回填 → 提交 → 自动进入下一题）；xlsx 模式可导入并导出。
+
+**依赖**：page 适配器需要真实平台 DOM（03 §2.2 的选择器表先按现版本实现，联调时再改）。
+
 ### P8 · 验收（1 天）
 
 - Apifox 导入测试用例，按场景人工验证
@@ -154,11 +170,11 @@ P0 骨架 ──► P1 数据层 ──► P2 契约样本 ──► P3 账号 �
 | `server/go.mod`、`cmd/*`、`internal/*` | P0 |
 | `compose/docker-compose.yml`、`.env.example` | P0 |
 | `server/migrations/0001_init.sql` | P1 |
-| `server/testdata/contracts/**`（44 个 JSON，与 12 §4 覆盖清单对应；其中 4 项尚无样本，见 `feat.md` 缺口 20） | P2 |
+| `server/testdata/contracts/**`（48 个 JSON，与 12 §4 覆盖清单逐项对应，无缺口） | P2 |
 | `server/testdata/generated/apifox-test-cases.json` | P2 |
 | `server/testdata/generated/requests.http` | P2 |
-| `server/prompts/*.md` | P5b |
-| `extension/src/export.js` | P7 |
+| `server/internal/domain/prompt/blocks/*.md`（提示词默认区块，编译时嵌入） | P5b |
+| `extension/src/export.js`（客户端导出，B4） | P7 |
 | `docs/MVP-ACCEPTANCE.md`（验收记录） | P8 |
 
 ---
@@ -201,7 +217,8 @@ MVP 完成的判定（全部满足）：
 | P5 | 3–4 |
 | P6 | 1 |
 | P7 | 1 |
+| P7b 扩展端（新增范围） | 5–7 |
 | P8 | 1 |
-| **合计** | **11.5–12.5 人日** |
+| **合计** | **16.5–19.5 人日** |
 
-不含前端拓展（page 模式适配器、sidepanel）与用户站 / 管理站前端。若把拓展补到可用，再加 5–7 人日。
+不含用户站 / 管理站前端。

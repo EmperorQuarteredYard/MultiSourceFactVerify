@@ -14,6 +14,7 @@ import (
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/enum"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/events"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/idem"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/service"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/store"
 	"github.com/coder/websocket"
@@ -28,6 +29,8 @@ type Gateway struct {
 	Logger      *slog.Logger
 	LiteOK      func(authority string) bool
 	MaxClaimLen int
+	// Idem deduplicates claim.submit batches by client_msg_id (D7). Nil disables.
+	Idem *idem.Store
 }
 
 type inEnvelope struct {
@@ -182,12 +185,53 @@ func (g *Gateway) handleClaimSubmit(ctx context.Context, user *store.User, paylo
 		source = enum.SourcePage
 	}
 
-	// client_msg_id is the idempotency key for the batch (06 §3.3).
+	// client_msg_id is the idempotency key for the batch (06 §3.3, D7).
+	// A repeat replays the first outcome rather than silently doing nothing:
+	// the client sent it again because it never saw the reply.
+	if p.ClientMsgID != "" && g.Idem != nil {
+		claimed, recorded := g.Idem.Claim(ctx, user.ID, p.ClientMsgID)
+		if !claimed {
+			replayClaimOutcome(ctx, g, user, recorded, out)
+			return
+		}
+	}
+
+	// Collected so the first pass can be replayed if the same client_msg_id
+	// arrives again within the TTL.
+	type emitted struct {
+		Type    string `json:"type"`
+		FactID  string `json:"fact_id,omitempty"`
+		ItemID  string `json:"item_id,omitempty"`
+		Code    string `json:"code,omitempty"`
+		Message string `json:"message,omitempty"`
+	}
+	var results []emitted
+
 	for i := range p.Claims {
 		c := p.Claims[i]
+		// Per-claim rigor checks run before SubmitClaims so a rejected claim does
+		// not implicitly create its task (06 §3.3).
+		if c.Rigor != "" && !enum.IsRigor(c.Rigor) {
+			results = append(results, emitted{Type: "error", FactID: c.FactID,
+				Code: apperr.CodeValidation, Message: "rigor 取值不合法"})
+			out <- outEnvelope{V: 1, Type: "error", TS: now(), Payload: map[string]any{
+				"code": apperr.CodeValidation, "message": "rigor 取值不合法", "fact_id": c.FactID,
+			}}
+			continue
+		}
+		if c.Rigor == enum.RigorLite && !g.liteAllowed(user.Authority) {
+			results = append(results, emitted{Type: "error", FactID: c.FactID,
+				Code: apperr.CodeForbidden, Message: "当前账号不可使用该档位"})
+			out <- outEnvelope{V: 1, Type: "error", TS: now(), Payload: map[string]any{
+				"code": apperr.CodeForbidden, "message": "当前账号不可使用该档位", "fact_id": c.FactID,
+			}}
+			continue
+		}
 		outcome := g.Claims.SubmitClaims(ctx, user.ID, source, "", []service.ClaimInput{c})[0]
 		if outcome.Error != nil {
 			code, _ := apperr.Fold(outcome.Error.Code)
+			results = append(results, emitted{Type: "error", FactID: c.FactID,
+				Code: code, Message: outcome.Error.Message})
 			out <- outEnvelope{V: 1, Type: "error", TS: now(), Payload: map[string]any{
 				"code": code, "message": outcome.Error.Message, "fact_id": c.FactID,
 			}}
@@ -201,9 +245,72 @@ func (g *Gateway) handleClaimSubmit(ctx context.Context, user *store.User, paylo
 		if outcome.Created {
 			typ = "item.created"
 		}
+		results = append(results, emitted{Type: typ, FactID: c.FactID, ItemID: outcome.Item.PublicID})
 		// item.created / item.updated are also sequenced so replays work.
 		_, _ = g.Bus.Publish(ctx, user.ID, typ, map[string]any{"item": view})
 	}
+
+	if g.Idem != nil && p.ClientMsgID != "" {
+		_ = g.Idem.Save(ctx, user.ID, p.ClientMsgID, results)
+	}
+}
+
+// replayClaimOutcome re-emits the events of a batch whose client_msg_id was
+// already processed (D7). Event ids are freshly assigned: the replay is a new
+// delivery, and clients dedupe by event_id.
+func replayClaimOutcome(ctx context.Context, g *Gateway, user *store.User, raw json.RawMessage, out chan<- any) {
+	var results []struct {
+		Type    string `json:"type"`
+		FactID  string `json:"fact_id"`
+		ItemID  string `json:"item_id"`
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &results) != nil {
+		return
+	}
+	for _, r := range results {
+		switch r.Type {
+		case "error":
+			out <- outEnvelope{V: 1, Type: "error", TS: now(), Payload: map[string]any{
+				"code": r.Code, "message": r.Message, "fact_id": r.FactID,
+			}}
+		case "item.created", "item.updated":
+			it, err := g.DB.ItemByPublicID(ctx, r.ItemID)
+			if err != nil || it.UserID != user.ID {
+				continue
+			}
+			view, err := g.Claims.UserView(ctx, it)
+			if err != nil {
+				continue
+			}
+			_, _ = g.Bus.Publish(ctx, user.ID, r.Type, map[string]any{"item": view})
+		}
+	}
+}
+
+// publishTaskStateFor emits task.state after a status change made outside the
+// orchestrator (task.stop). The shape matches the orchestrator's event so the
+// client only has one payload to parse (06 §3.3).
+func (g *Gateway) publishTaskStateFor(ctx context.Context, t *store.Task) {
+	counts, err := g.DB.CountItems(ctx, t.ID)
+	if err != nil {
+		return
+	}
+	progress := 0.0
+	if counts.Total > 0 {
+		progress = float64(counts.Submitted+counts.Archived) / float64(counts.Total)
+	}
+	_, _ = g.Bus.Publish(ctx, t.UserID, "task.state", map[string]any{
+		"task_id":  t.PublicID,
+		"status":   t.Status,
+		"progress": progress,
+		"counts": map[string]int{
+			"total": counts.Total, "queued": counts.Queued, "verifying": counts.Verifying,
+			"ready": counts.Ready, "blocked": counts.Blocked, "failed": counts.Failed,
+			"submitted": counts.Submitted, "archived": counts.Archived,
+		},
+	})
 }
 
 func (g *Gateway) handleFeedback(ctx context.Context, user *store.User, payload json.RawMessage, out chan<- any) {
@@ -244,7 +351,14 @@ func (g *Gateway) handleTaskStop(ctx context.Context, user *store.User, payload 
 	if err != nil || t.UserID != user.ID {
 		return
 	}
-	_ = g.DB.SetTaskStatus(ctx, t.ID, enum.TaskCancelled)
+	// task.stop means "schedule nothing new" (D9). Items already running finish
+	// so the user is not charged for work that never produces a result; the
+	// orchestrator skips queued items of a cancelled task.
+	if err := g.DB.SetTaskStatus(ctx, t.ID, enum.TaskCancelled); err != nil {
+		return
+	}
+	t.Status = enum.TaskCancelled
+	g.publishTaskStateFor(ctx, t)
 }
 
 func (g *Gateway) handleItemReview(ctx context.Context, user *store.User, payload json.RawMessage, out chan<- any) {

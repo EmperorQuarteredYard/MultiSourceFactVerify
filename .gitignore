@@ -12,7 +12,7 @@ server/.env
 *.exe
 
 # 生成文件（由 contractgen 产出，不手改）
-/server/testdata/generated/
+# /server/testdata/generated/
 
 # 依赖
 node_modules/
@@ -23,3 +23,10 @@ vendor/
 .vscode/
 .DS_Store
 Thumbs.db
+CLAUDE.md
+
+# 草稿等
+temp/
+
+# 回放报告是观测产物，随环境变化，不入库
+/server/testdata/samples/replay-report.json

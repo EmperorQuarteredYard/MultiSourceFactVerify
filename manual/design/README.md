@@ -25,9 +25,8 @@
 | 目录 | 内容 |
 |---|---|
 | `manual/external/` | 外部接口事实：DeepSeek Anthropic、DeepSeek 搜索 / 抓取、OpenCode Go、汇总对照 |
-| `manual/discussion.md` | v0.0.4 评审展开说明：为何用 MySQL、「反馈触发的重排」是什么 |
-| `manual/revise recommand.md` | v0.0.5 的 B1–B10 拍板结论，本文档集的输入 |
-| `manual/评审回执-v0.0.5.md` | v0.0.5 的采纳说明、代价、否决理由与遗留开放问题（Q1–Q5） |
+| `manual/discussion.md` | **待讨论事项 D1–D16**（2026-10-23 重建）。原 v0.0.4 评审记录已删除；本文件现在记录需要拍板的问题，不是设计依据 |
+| `manual/ValidateRules/` | 事实核验 Agent 的提示词（`instruction-{head,full,tail}.md`）。已统一为 `raw_key_text`；与本项目 07 §1.1 的合并方式待定，见 `discussion.md` D14 |
 | `CLAUDE.md` | 项目交接说明：当前状态、MVP 口径、开发顺序、硬约束 |
 
 ## 推荐阅读顺序
@@ -121,6 +120,6 @@ v0.0.2 的待确认项、v0.0.3 与 v0.0.4 的修订均已收敛，对应位置�
 | `authority` 取值 | `cobuilder`（邀请码）/ `basic`（公开注册），可配置 | 05 §1.2 / §1.4 |
 | 抓取缓存失效判定 | 独立无网 Agent + 服务端区间钳制 + 数据看板规则 | 08 §3.3 |
 | 重试计费 | 不计费，有次数上限（条目级 + 用户级） | 09 §3.2 |
-| 数据库 | MySQL 8，非 PostgreSQL | `discussion.md` §1、11 ADR-019 |
+| 数据库 | MySQL 8，非 PostgreSQL | 11 ADR-019 |
 | xlsx 导出 | 客户端生成，服务端只提供数据 | 03 §5.5、ADR-031 |
 | 公开注册 | 冷启动用邀请码，开关打开后默认 `basic` | 05 §1.2、ADR-030 |

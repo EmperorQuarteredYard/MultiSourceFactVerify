@@ -89,7 +89,18 @@ func Parse(modelText string, rigor string, claimText string) (*Result, error) {
 	}
 	var raw rawResult
 	if err := json.Unmarshal([]byte(body), &raw); err != nil {
-		return nil, apperr.ParseFailed(err)
+		// Real models occasionally drop a closing brace or leave a trailing
+		// comma. Repair is an attempt, not a bypass: the repaired text must
+		// still satisfy every structural rule below.
+		if fixed, ok := repairJSON(body); ok {
+			if err2 := json.Unmarshal([]byte(fixed), &raw); err2 == nil {
+				body = fixed
+			} else {
+				return nil, apperr.ParseFailed(err)
+			}
+		} else {
+			return nil, apperr.ParseFailed(err)
+		}
 	}
 
 	// 1. adoption_status must be one of the five values.

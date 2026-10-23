@@ -13,9 +13,13 @@ import (
 	"time"
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/auth"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/channels"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/config"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/events"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/idem"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/queue"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/ratelimit"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/rewrite"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/service"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/store"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/transport/httpapi"
@@ -29,7 +33,39 @@ func main() {
 		runMigrate()
 		return
 	}
+	// `api promote-admin <email>` grants the admin role (ADR-039). Kept as a CLI
+	// command rather than an HTTP endpoint so it cannot be escalated remotely.
+	if len(os.Args) > 2 && os.Args[1] == "promote-admin" {
+		runPromoteAdmin(os.Args[2])
+		return
+	}
 	runAPI()
+}
+
+func runPromoteAdmin(email string) {
+	logger := setupLogger("info")
+	cfg, err := config.Load()
+	if err != nil {
+		logger.Error("config", "err", err)
+		os.Exit(1)
+	}
+	ctx := context.Background()
+	db, err := store.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		logger.Error("connect", "err", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+	ok, err := db.SetUserRole(ctx, email, httpapi.RoleAdmin)
+	if err != nil {
+		logger.Error("set role", "err", err)
+		os.Exit(1)
+	}
+	if !ok {
+		logger.Error("no such user", "email", email)
+		os.Exit(1)
+	}
+	logger.Info("admin role granted", "email", email)
 }
 
 func setupLogger(level string) *slog.Logger {
@@ -140,6 +176,8 @@ func runAPI() {
 		PromptVersion: cfg.PromptVersion,
 		Version:       cfg.ServerVersion,
 		ReadyCheck:    func(ctx context.Context) bool { return rdb.Ping(ctx).Err() == nil },
+		Limiter:       ratelimit.New(rdb, cfg.RateLimitRPS, cfg.RateLimitBurst),
+		Rewriter:      rewrite.New(channels.BuildModel(cfg, logger)),
 		Settings: httpapi.Settings{
 			MaxRowsPerTask: cfg.MaxRowsPerTask,
 			MaxClaimLen:    cfg.MaxClaimLen,
@@ -162,6 +200,7 @@ func runAPI() {
 	gateway := &ws.Gateway{
 		Auth: authSvc, DB: db, Bus: bus, Claims: svc, Logger: logger,
 		LiteOK: cfg.LiteAllowed, MaxClaimLen: cfg.MaxClaimLen,
+		Idem: idem.New(rdb, cfg.IdempotencyTTL),
 	}
 
 	mux := http.NewServeMux()

@@ -95,6 +95,10 @@ func (s *Server) handleListTasks(w http.ResponseWriter, r *http.Request) {
 		out = append(out, taskView(&t))
 		next = t.ID
 	}
+	// A short page is the last page (06 §1 分页).
+	if len(tasks) < limit {
+		next = nil
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": out, "next_cursor": next})
 }
 
@@ -162,8 +166,19 @@ func (s *Server) handleTaskItems(w http.ResponseWriter, r *http.Request) {
 			since = &ts
 		}
 	}
-	cursorRow := queryInt(r, "cursor_row", 0, 0, 1<<30)
-	cursorID := int64(queryInt(r, "cursor_id", 0, 0, 1<<30))
+	// The cursor is the public item id of the last row already seen (06 §2.3).
+	// It resolves to the (row_seq, id) pair the query orders by; an id that is
+	// not part of this task is rejected rather than silently restarting.
+	var cursorRow int
+	var cursorID int64
+	if cur := r.URL.Query().Get("cursor"); cur != "" {
+		anchor, err := s.DB.ItemByPublicID(r.Context(), cur)
+		if err != nil || anchor.UserID != t.UserID || anchor.TaskID != t.ID {
+			writeErr(w, r, apperr.Validation("cursor 无效"))
+			return
+		}
+		cursorRow, cursorID = anchor.RowSeq, anchor.ID
+	}
 	items, err := s.DB.ListItems(r.Context(), t.UserID, t.ID, r.URL.Query().Get("status"), since, cursorRow, cursorID, limit)
 	if err != nil {
 		writeErr(w, r, apperr.Internal(err))
@@ -178,7 +193,12 @@ func (s *Server) handleTaskItems(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		views = append(views, v)
-		next = map[string]any{"row_seq": items[i].RowSeq, "id": items[i].ID}
+		next = items[i].PublicID
+	}
+	// A short page is the last page; do not hand out a cursor that leads
+	// nowhere.
+	if len(items) < limit {
+		next = nil
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": views, "next_cursor": next})
 }
@@ -224,13 +244,27 @@ func (s *Server) handlePatchItem(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, apperr.Validation("改写结论必须填写改写后的陈述"))
 		return
 	}
+	// Q2: only polish when the user actually changed the explanation. Rewriting
+	// is free (platform absorbs it) and falls back to the user's text on any
+	// model failure, so it can never block the save.
+	if req.Explanation != nil && strings.TrimSpace(*req.Explanation) != "" {
+		polished := s.Rewriter.Polish(r.Context(), *req.Explanation)
+		req.Explanation = &polished
+	}
 	override, _ := json.Marshal(req)
 	if err := s.DB.SaveManualOverride(r.Context(), it.ID, string(override)); err != nil {
 		writeErr(w, r, apperr.Internal(err))
 		return
 	}
 	s.DB.Audit(r.Context(), "user", mustUser(r).PublicID, "item_edit", it.PublicID, string(override))
-	v, err := s.itemView(r, it)
+	// Re-read so the response reflects the edit rather than the pre-edit row
+	// (D8: a saved edit must be visible on every read path).
+	fresh, err := s.DB.ItemByID(r.Context(), it.ID)
+	if err != nil {
+		writeErr(w, r, apperr.Internal(err))
+		return
+	}
+	v, err := s.itemView(r, fresh)
 	if err != nil {
 		writeErr(w, r, apperr.Internal(err))
 		return
@@ -480,19 +514,85 @@ func (s *Server) itemView(r *http.Request, it *store.Item) (map[string]any, erro
 	if t, err := s.DB.TaskByID(r.Context(), it.TaskID); err == nil {
 		taskPublicID = t.ExternalTaskID
 	}
+
+	// A saved manual edit wins over the computed values on every read path
+	// (02 §1.6, D8). The raw model output stays in illusion_json for audit and
+	// comparison, so nothing is lost.
+	adoption := it.AdoptionStatus
+	rewritten := it.RewrittenClaim
+	override := parseManualOverride(it.ManualOverrideJSON)
+	if override.AdoptionStatus != nil {
+		adoption = *override.AdoptionStatus
+	}
+	if override.RewrittenClaim != nil {
+		rewritten = *override.RewrittenClaim
+	}
+	if override.Explanation != nil {
+		explanation = *override.Explanation
+	}
+	if override.EvidenceLinks != nil {
+		links = filterManualLinks(links, *override.EvidenceLinks)
+	}
+
 	return map[string]any{
 		"item_id":         it.PublicID,
 		"task_id":         taskPublicID,
 		"fact_id":         it.FactID,
 		"status":          it.Status,
-		"adoption_status": it.AdoptionStatus,
-		"rewritten_claim": it.RewrittenClaim,
+		"adoption_status": adoption,
+		"rewritten_claim": rewritten,
 		"illusion":        item.ProjectIllusion(&ill),
 		"explanation":     explanation,
 		"evidence_links":  links,
 		"version":         it.Version,
 		"updated_at":      it.UpdatedAt.UTC().Format(time.RFC3339),
 	}, nil
+}
+
+// manualOverride is the subset of a saved edit that affects reads. Absent
+// fields mean "not edited", so the computed value stays.
+type manualOverride struct {
+	AdoptionStatus *string   `json:"adoption_status"`
+	RewrittenClaim *string   `json:"rewritten_claim"`
+	Explanation    *string   `json:"explanation"`
+	EvidenceLinks  *[]string `json:"evidence_links"`
+}
+
+func parseManualOverride(raw string) manualOverride {
+	var o manualOverride
+	if raw == "" {
+		return o
+	}
+	_ = json.Unmarshal([]byte(raw), &o)
+	return o
+}
+
+// filterManualLinks keeps the evidence entries whose URL survives the user's
+// edit, preserving the server-side ordering and metadata. URLs the user added
+// that the server has no evidence row for are appended with empty metadata.
+func filterManualLinks(links []map[string]any, wanted []string) []map[string]any {
+	if len(wanted) == 0 {
+		return []map[string]any{}
+	}
+	keep := make(map[string]bool, len(wanted))
+	for _, u := range wanted {
+		keep[strings.TrimSpace(u)] = true
+	}
+	out := make([]map[string]any, 0, len(wanted))
+	for _, l := range links {
+		if u, _ := l["url"].(string); keep[u] {
+			out = append(out, l)
+			delete(keep, u)
+		}
+	}
+	for _, u := range wanted {
+		u = strings.TrimSpace(u)
+		if keep[u] {
+			out = append(out, map[string]any{"url": u, "raw_key_text": []string{}, "authority": false})
+			delete(keep, u)
+		}
+	}
+	return out
 }
 
 func taskView(t *store.Task) map[string]any {

@@ -16,6 +16,8 @@ import (
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/pricing"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/ratelimit"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/rewrite"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/store"
 )
 
@@ -32,7 +34,12 @@ type Server struct {
 	PromptVersion string
 	Version       string
 	ReadyCheck    func(ctx context.Context) bool
-	Handler       http.Handler
+	// Limiter throttles per-principal write traffic (D11). Nil disables it.
+	Limiter *ratelimit.Limiter
+	// Rewriter polishes a user-edited explanation (D8/Q2). Nil returns the text
+	// unchanged.
+	Rewriter *rewrite.Rewriter
+	Handler  http.Handler
 }
 
 // Uploader validates and creates an xlsx batch.

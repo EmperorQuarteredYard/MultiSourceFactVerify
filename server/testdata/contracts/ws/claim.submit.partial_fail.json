@@ -1,0 +1,54 @@
+{
+  "id": "ws.claim.submit.partial_fail",
+  "doc": "06 §3.3、04 §5.1",
+  "notes": "claims[] 内一条因档位受限失败，其余照常建条目；错误逐条经 error 事件回传，不整批回滚",
+  "request": {
+    "type": "ws",
+    "send": {
+      "v": 1,
+      "type": "claim.submit",
+      "payload": {
+        "client_msg_id": "cm_1700000000_pf01",
+        "source": "page",
+        "claims": [
+          { "task_id": "208272", "fact_id": "N0021", "text": "公司于 1999 年成立于深圳", "rigor": "full" },
+          { "task_id": "208272", "fact_id": "N0022", "text": "总部位于南山区", "rigor": "lite" }
+        ]
+      }
+    }
+  },
+  "fixtures": {
+    "users": [{ "email": "basic@example.com", "authority": "basic" }],
+    "credits": 100
+  },
+  "expected": {
+    "status": "item.created",
+    "events": [
+      {
+        "type": "item.created",
+        "body": {
+          "v": 1,
+          "type": "item.created",
+          "event_id": "<event_id>",
+          "ts": "<iso8601>",
+          "payload": { "item": { "item_id": "it_208272_N0021", "fact_id": "N0021", "status": "queued" } }
+        }
+      },
+      {
+        "type": "error",
+        "body": {
+          "v": 1,
+          "type": "error",
+          "ts": "<iso8601>",
+          "payload": { "code": "E_FORBIDDEN", "fact_id": "N0022" }
+        }
+      }
+    ],
+    "assertions": [
+      "第一条成功并发出 item.created",
+      "第二条（basic 账号请求 lite）返回 error，码为 E_FORBIDDEN 且原样返回不折叠",
+      "第二条失败不影响第一条：条目 N0021 已落库",
+      "error 事件中不存在 detail 字段"
+    ]
+  }
+}

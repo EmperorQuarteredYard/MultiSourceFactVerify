@@ -1,8 +1,14 @@
 package samples
 
 import (
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/enum"
+	"github.com/xuri/excelize/v2"
 )
 
 func loadOrSkip(t *testing.T) *Set {
@@ -14,16 +20,22 @@ func loadOrSkip(t *testing.T) *Set {
 	return set
 }
 
-// TestLoadRealSampleFile decodes the GB18030 file and checks the invariants the
-// reference set promises (see testdata/samples/README.md §3).
+// TestLoadRealSampleFile checks the reference workbook end to end: 100 data
+// rows, the documented distribution, and clean text (see
+// testdata/samples/README.md §2).
 func TestLoadRealSampleFile(t *testing.T) {
 	set := loadOrSkip(t)
-	if len(set.Rows) != 120 {
-		t.Errorf("rows = %d, want 120", len(set.Rows))
+	if !set.CountOK() {
+		t.Errorf("rows = %d, want %d", len(set.Rows), ExpectedRows)
 	}
 	c := set.Count()
-	if c.Adopt != 88 || c.Rewrite != 12 || c.NoNeed != 20 {
-		t.Errorf("counts = %+v, want adopt 88 / rewrite 12 / no_need 20", c)
+	// This fixture happens to contain only 采纳 / 改写, but the loader accepts
+	// all five states from 02 §5.2 — see TestAdoptionAllowsEveryEnumValue.
+	if c.Adopt != 88 || c.Rewrite != 12 {
+		t.Errorf("counts = %+v, want adopt 88 / rewrite 12", c)
+	}
+	if c.Undetermined+c.NoNeed+c.Ambiguous != 0 {
+		t.Errorf("counts = %+v, want the other three states empty in this fixture", c)
 	}
 	if c.WithLinks != 100 {
 		t.Errorf("rows with links = %d, want 100", c.WithLinks)
@@ -35,38 +47,268 @@ func TestLoadRealSampleFile(t *testing.T) {
 	if !strings.HasSuffix(set.Rows[0].Rewritten, "。") {
 		t.Errorf("row 1 rewrite looks truncated: %q", truncate(set.Rows[0].Rewritten))
 	}
-	// No URL may keep its trailing quote (a data defect documented in the README).
+	// fact_id is positional.
+	if set.Rows[0].FactID != "N0001" || set.Rows[99].FactID != "N0100" {
+		t.Errorf("fact ids = %q … %q, want N0001 … N0100", set.Rows[0].FactID, set.Rows[99].FactID)
+	}
+}
+
+// TestWorkbookHasNoPaddingRows pins the property that made the old CSV export
+// misleading: it was padded to 120 records with 20 fully blank rows.
+func TestWorkbookHasNoPaddingRows(t *testing.T) {
+	f, err := excelize.OpenFile(Path())
+	if err != nil {
+		t.Fatalf("open workbook: %v", err)
+	}
+	defer f.Close()
+	rows, err := f.GetRows(f.GetSheetList()[0])
+	if err != nil {
+		t.Fatalf("read rows: %v", err)
+	}
+	if len(rows) != ExpectedRows+1 {
+		t.Fatalf("sheet rows = %d (excluding would-be header), want %d data rows + header", len(rows), ExpectedRows)
+	}
+	for i, rec := range rows[1:] {
+		if isBlankRecord(rec) {
+			t.Errorf("row %d is blank", i+2)
+		}
+	}
+}
+
+// TestNoRowsAreNoNeed documents that the canonical fixture has no empty claims:
+// every row carries a real claim and a human reference answer.
+func TestNoRowsAreNoNeed(t *testing.T) {
+	set := loadOrSkip(t)
 	for _, r := range set.Rows {
-		for _, l := range r.Links {
-			if strings.HasSuffix(l, `"`) {
-				t.Errorf("row %d link %q still has a trailing quote", r.Line, l)
+		if r.Claim == "" {
+			t.Errorf("row %d has an empty claim", r.Line)
+		}
+	}
+}
+
+// TestSymbolsSurviveLoad guards the reason the CSV was replaced: GB18030 could
+// not represent ®, ™, © and ‑, which turned into "?" on export.
+func TestSymbolsSurviveLoad(t *testing.T) {
+	set := loadOrSkip(t)
+	var joined strings.Builder
+	for _, r := range set.Rows {
+		joined.WriteString(r.Explanation)
+	}
+	text := joined.String()
+	for _, sym := range []string{"®", "™", "©"} {
+		if !strings.Contains(text, sym) {
+			t.Errorf("explanations no longer contain %q; the fixture may have been re-exported through GB18030", sym)
+		}
+	}
+}
+
+func TestSplitLinks(t *testing.T) {
+	cases := map[string][]string{
+		"":                    nil,
+		"https://a.example/1": {"https://a.example/1"},
+		"https://a.example/1\nhttps://b.example/2":     {"https://a.example/1", "https://b.example/2"},
+		"https://a.example/1\r\nhttps://b.example/2\n": {"https://a.example/1", "https://b.example/2"},
+		`https://a.example/1"`:                         {"https://a.example/1"},
+		"  \n  ":                                       nil,
+	}
+	for in, want := range cases {
+		got := splitLinks(in)
+		if len(got) != len(want) {
+			t.Errorf("splitLinks(%q) = %v, want %v", in, got, want)
+			continue
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("splitLinks(%q)[%d] = %q, want %q", in, i, got[i], want[i])
 			}
 		}
 	}
 }
 
-func TestNoNeedRowsHaveNoClaim(t *testing.T) {
-	set := loadOrSkip(t)
-	for _, r := range set.Rows {
-		if r.Adoption == "no_need" && r.Claim != "" {
-			t.Errorf("row %d marked no_need but has a claim", r.Line)
-		}
-	}
-}
-
 func TestValidateRejectsInconsistencies(t *testing.T) {
+	valid := func() Row {
+		return Row{Line: 1, FactID: "N0001", Claim: "c", Adoption: enum.Adopt, Explanation: "e"}
+	}
+	fill := func(mutate func([]Row) []Row) *Set {
+		rows := make([]Row, ExpectedRows)
+		for i := range rows {
+			r := valid()
+			r.Line, r.FactID = i+1, "N"+strings.Repeat("0", 4)
+			rows[i] = r
+		}
+		return &Set{Rows: mutate(rows)}
+	}
+
 	cases := map[string]*Set{
-		"rewrite without text": {Rows: []Row{{Line: 1, Claim: "c", Adoption: "rewrite"}}},
-		"adopt with text":      {Rows: []Row{{Line: 1, Claim: "c", Adoption: "adopt", Rewritten: "r", Explanation: "e"}}},
-		"no_need with claim":   {Rows: []Row{{Line: 1, Claim: "c", Adoption: "no_need"}}},
-		"missing explanation":  {Rows: []Row{{Line: 1, Claim: "c", Adoption: "adopt"}}},
-		"relative link":        {Rows: []Row{{Line: 1, Claim: "c", Adoption: "adopt", Explanation: "e", Links: []string{"/x"}}}},
-		"empty":                {Rows: nil},
+		"rewrite without text": fill(func(rs []Row) []Row {
+			rs[0] = Row{Line: 1, Claim: "c", Adoption: enum.Rewrite, Explanation: "e"}
+			return rs
+		}),
+		"adopt with text": fill(func(rs []Row) []Row {
+			rs[0].Rewritten = "r"
+			return rs
+		}),
+		"undetermined with text": fill(func(rs []Row) []Row {
+			rs[0].Adoption = enum.Undetermined
+			rs[0].Rewritten = "r"
+			return rs
+		}),
+		"unknown adoption": fill(func(rs []Row) []Row {
+			rs[0].Adoption = "maybe"
+			return rs
+		}),
+		"empty claim": fill(func(rs []Row) []Row {
+			rs[0].Claim = ""
+			return rs
+		}),
+		"missing explanation": fill(func(rs []Row) []Row {
+			rs[0].Explanation = ""
+			return rs
+		}),
+		"relative link": fill(func(rs []Row) []Row {
+			rs[0].Links = []string{"/x"}
+			return rs
+		}),
+		"empty": {Rows: nil},
 	}
 	for name, set := range cases {
 		if err := set.Validate(); err == nil {
 			t.Errorf("%s: Validate accepted an invalid set", name)
 		}
+	}
+	if err := fill(func(rs []Row) []Row { return rs }).Validate(); err != nil {
+		t.Errorf("Validate rejected a valid set: %v", err)
+	}
+}
+
+// TestAdoptionAllowsEveryEnumValue pins that the reference set is not limited to
+// 采纳 / 改写. The agent prompt in manual/ValidateRules allows five outcomes
+// (采纳 / 改写 / 无法确定 / 无需查证 / 语义不明), matching 02 §5.2, so a future
+// fixture that uses 无法确定 must load without changes.
+func TestAdoptionAllowsEveryEnumValue(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "five-states.xlsx")
+	f := excelize.NewFile()
+	defer f.Close()
+	sheet := f.GetSheetName(0)
+	header := append([]string(nil), Header...)
+	if err := f.SetSheetRow(sheet, "A1", &header); err != nil {
+		t.Fatalf("write header: %v", err)
+	}
+
+	type tc struct {
+		display  string
+		wantEnum string
+		rewrite  string
+	}
+	cases := []tc{
+		{"采纳", enum.Adopt, ""},
+		{"改写", enum.Rewrite, "改写后的事实点"},
+		{"无法确定", enum.Undetermined, ""},
+		{"无需查证", enum.NoNeed, ""},
+		{"语义不明", enum.Ambiguous, ""},
+	}
+	for i, c := range cases {
+		cell := "A" + strconv.Itoa(i+2)
+		row := []any{"陈述" + strconv.Itoa(i), c.display, c.rewrite, "查证说明", "", ""}
+		if err := f.SetSheetRow(sheet, cell, &row); err != nil {
+			t.Fatalf("write row %d: %v", i+2, err)
+		}
+	}
+	if err := f.SaveAs(path); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	set, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load rejected the five adoption states: %v", err)
+	}
+	if len(set.Rows) != len(cases) {
+		t.Fatalf("rows = %d, want %d", len(set.Rows), len(cases))
+	}
+	for i, c := range cases {
+		got := set.Rows[i]
+		if got.Adoption != c.wantEnum {
+			t.Errorf("row %d: adoption = %q, want %q", i+1, got.Adoption, c.wantEnum)
+		}
+		if got.AdoptionDisplay != c.display {
+			t.Errorf("row %d: display = %q, want %q", i+1, got.AdoptionDisplay, c.display)
+		}
+		if got.Rewritten != c.rewrite {
+			t.Errorf("row %d: rewritten = %q, want %q", i+1, got.Rewritten, c.rewrite)
+		}
+	}
+	if got := set.Count(); got.Adopt != 1 || got.Rewrite != 1 || got.Undetermined != 1 || got.NoNeed != 1 || got.Ambiguous != 1 {
+		t.Errorf("Count() = %+v, want one of each state", got)
+	}
+}
+
+func TestLoadRejectsWrongHeader(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bad.xlsx")
+	f := excelize.NewFile()
+	defer f.Close()
+	sheet := f.GetSheetName(0)
+	if err := f.SetSheetRow(sheet, "A1", &[]any{"claim", "状态"}); err != nil {
+		t.Fatalf("write header: %v", err)
+	}
+	if err := f.SaveAs(path); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "header") {
+		t.Fatalf("Load accepted a wrong header: %v", err)
+	}
+}
+
+func TestLoadRejectsBlankRow(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "blank.xlsx")
+	f := excelize.NewFile()
+	defer f.Close()
+	sheet := f.GetSheetName(0)
+	header := append([]string(nil), Header...)
+	if err := f.SetSheetRow(sheet, "A1", &header); err != nil {
+		t.Fatalf("write header: %v", err)
+	}
+	// A fully blank record is exactly the padding the old CSV carried.
+	if err := f.SetSheetRow(sheet, "A3", &[]any{"陈述", "采纳", "", "说明", "", "https://example.com/"}); err != nil {
+		t.Fatalf("write row: %v", err)
+	}
+	if err := f.SaveAs(path); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "blank") {
+		t.Fatalf("Load accepted a blank row: %v", err)
+	}
+}
+
+func TestLoadRejectsUnknownAdoption(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bad-adoption.xlsx")
+	f := excelize.NewFile()
+	defer f.Close()
+	sheet := f.GetSheetName(0)
+	header := append([]string(nil), Header...)
+	if err := f.SetSheetRow(sheet, "A1", &header); err != nil {
+		t.Fatalf("write header: %v", err)
+	}
+	if err := f.SetSheetRow(sheet, "A2", &[]any{"陈述", "无关", "", "说明", "", ""}); err != nil {
+		t.Fatalf("write row: %v", err)
+	}
+	if err := f.SaveAs(path); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "采纳情况") {
+		t.Fatalf("Load accepted an unknown adoption value: %v", err)
+	}
+}
+
+func TestPathPointsAtXlsx(t *testing.T) {
+	if !strings.HasSuffix(Path(), "example.xlsx") {
+		t.Fatalf("Path() = %q, want …/manual/example.xlsx", Path())
+	}
+	if _, err := os.Stat(Path()); err != nil {
+		t.Fatalf("fixture missing: %v", err)
 	}
 }
 

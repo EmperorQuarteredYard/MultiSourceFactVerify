@@ -80,6 +80,9 @@ type anResponse struct {
 	Usage   struct {
 		InputTokens  int `json:"input_tokens"`
 		OutputTokens int `json:"output_tokens"`
+		// Anthropic-protocol cache accounting.
+		CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+		CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
 	} `json:"usage"`
 	Error *struct {
 		Type    string `json:"type"`
@@ -189,7 +192,13 @@ func (c *AnthropicClient) Complete(ctx context.Context, req *Request) (*Response
 	}
 
 	res := &Response{
-		Usage:     Usage{InputTokens: out.Usage.InputTokens, OutputTokens: out.Usage.OutputTokens},
+		Usage: Usage{
+			// input_tokens excludes cached reads on this protocol, so the
+			// billable total is the sum of the three.
+			InputTokens:    out.Usage.InputTokens + out.Usage.CacheReadInputTokens + out.Usage.CacheCreationInputTokens,
+			OutputTokens:   out.Usage.OutputTokens,
+			CacheHitTokens: out.Usage.CacheReadInputTokens,
+		},
 		Provider:  c.Name(),
 		Model:     body.Model,
 		Protocol:  "anthropic",

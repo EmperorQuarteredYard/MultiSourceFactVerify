@@ -35,6 +35,7 @@ import (
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/enum"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/item"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/events"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/idem"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/idgen"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/queue"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/service"
@@ -143,6 +144,7 @@ func Start(t *testing.T) *Env {
 	gateway := &ws.Gateway{
 		Auth: authSvc, DB: db, Bus: bus, Claims: svc, Logger: logger,
 		LiteOK: func(a string) bool { return a == enum.AuthorityCobuilder }, MaxClaimLen: cfg.MaxClaimLen,
+		Idem: idem.New(rdb, cfg.IdempotencyTTL),
 	}
 	mux := http.NewServeMux()
 	mux.Handle("/ws", gateway)
@@ -247,6 +249,7 @@ type seedUser struct {
 	Email     string `json:"email"`
 	Password  string `json:"password"`
 	Authority string `json:"authority"`
+	Role      string `json:"role"`
 	Credits   *int   `json:"credits"`
 	Keys      *int   `json:"keys"`
 }
@@ -399,7 +402,7 @@ func (e *Env) SeedData(t *testing.T, c contracts.Contract, shape *contractShape)
 		}
 		u := &store.User{
 			PublicID: idgen.UserID(), Email: email, PasswordHash: hash, Authority: authority,
-			Status: enum.UserActive, CreditBalance: credits, RegisteredVia: via,
+			Status: enum.UserActive, CreditBalance: credits, RegisteredVia: via, Role: uf.Role,
 		}
 		if err := e.DB.CreateUser(ctx, u); err != nil {
 			t.Fatalf("seed user: %v", err)
@@ -587,6 +590,7 @@ func (e *Env) createItem(t *testing.T, s *Seed, task *store.Task, spec itemSpec)
 		UserID:   task.UserID, TaskID: task.ID, FactID: spec.FactID, Attempt: spec.Attempt,
 		RowSeq: spec.RowSeq, ClaimText: spec.Claim, Workflow: spec.Workflow, Status: spec.Status,
 		PromptVersion: "pv_contract", Rigor: enum.RigorFull, Version: spec.Version,
+		Provider: "stub",
 	}
 	if err := e.DB.CreateItem(ctx, it); err != nil {
 		t.Fatalf("seed item: %v", err)
@@ -926,7 +930,32 @@ func RestContracts(t *testing.T) []contracts.Contract {
 		if err != nil {
 			t.Fatalf("load %s contracts: %v", group, err)
 		}
-		out = append(out, cs...)
+		for _, c := range cs {
+			// `simulate_error` fixtures describe a folding rule, not an HTTP
+			// exchange. The public API has no fault-injection seam on purpose,
+			// so they are not part of this runner's case set; folding_test.go
+			// drives the same rules through real paths (D2).
+			if hasSimulatedError(t, c) {
+				continue
+			}
+			out = append(out, c)
+		}
 	}
 	return out
+}
+
+// hasSimulatedError reports whether a fixture describes a folding rule rather
+// than an HTTP exchange. The public API has no fault-injection seam on purpose,
+// so these are driven through real paths in folding_test.go (D2).
+func hasSimulatedError(t *testing.T, c contracts.Contract) bool {
+	t.Helper()
+	var shape struct {
+		Fixtures struct {
+			SimulateError string `json:"simulate_error"`
+		} `json:"fixtures"`
+	}
+	if err := c.Decode(&shape); err != nil {
+		return false
+	}
+	return shape.Fixtures.SimulateError != ""
 }

@@ -238,14 +238,18 @@ type Item struct {
 	BudgetExhausted  bool
 	LastErrorCode    string
 	LastErrorClass   string
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	// ManualOverrideJSON holds the user's saved edit (02 §1.6). Present in every
+	// read path so a saved edit is visible immediately (D8).
+	ManualOverrideJSON string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 const itemCols = `SELECT id, public_item_id, user_id, task_id, fact_id, attempt, row_seq, claim_text, workflow,
  status, adoption_status, COALESCE(rewritten_claim,''), COALESCE(illusion_json,''), COALESCE(explanation_raw,''),
  COALESCE(explanation,''), prompt_version, rigor, provider, version, retry_count, manual_retry_count,
- search_calls, fetch_calls, tokens_total, budget_exhausted, last_error_code, last_error_class, created_at, updated_at
+ search_calls, fetch_calls, tokens_total, budget_exhausted, last_error_code, last_error_class, created_at, updated_at,
+ COALESCE(manual_override_json,'')
  FROM items`
 
 func scanItemRow(sc interface{ Scan(...any) error }) (*Item, error) {
@@ -254,7 +258,8 @@ func scanItemRow(sc interface{ Scan(...any) error }) (*Item, error) {
 		&it.ClaimText, &it.Workflow, &it.Status, &it.AdoptionStatus, &it.RewrittenClaim, &it.IllusionJSON,
 		&it.ExplanationRaw, &it.Explanation, &it.PromptVersion, &it.Rigor, &it.Provider, &it.Version,
 		&it.RetryCount, &it.ManualRetryCount, &it.SearchCalls, &it.FetchCalls, &it.TokensTotal,
-		&it.BudgetExhausted, &it.LastErrorCode, &it.LastErrorClass, &it.CreatedAt, &it.UpdatedAt)
+		&it.BudgetExhausted, &it.LastErrorCode, &it.LastErrorClass, &it.CreatedAt, &it.UpdatedAt,
+		&it.ManualOverrideJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

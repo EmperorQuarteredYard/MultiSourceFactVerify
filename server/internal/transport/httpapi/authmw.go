@@ -4,10 +4,12 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/auth"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/ratelimit"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/store"
 )
 
@@ -41,8 +43,46 @@ func (s *Server) requireUser(next http.HandlerFunc) http.HandlerFunc {
 			writeErr(w, r, err)
 			return
 		}
+		// Throttle writes only: reads are cheap and a client that is behind
+		// should be able to catch up (D11). Fail-open on limiter errors.
+		if isWriteMethod(r.Method) && s.Limiter != nil {
+			res := s.Limiter.Allow(r.Context(), ratelimit.KeyFor(p.User.ID))
+			if !res.Allowed {
+				w.Header().Set("Retry-After", strconv.Itoa(int(res.RetryAfter.Seconds()+0.5)))
+				writeErr(w, r, apperr.RateLimited())
+				return
+			}
+		}
 		next(w, r.WithContext(withPrincipal(r.Context(), p)))
 	}
+}
+
+// requireAdmin gates the admin console (ADR-039). It reuses the normal JWT and
+// only checks `role = admin`; a valid non-admin token gets E_FORBIDDEN, not 401,
+// so the client can tell "wrong account" from "not logged in".
+func (s *Server) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return s.requireUser(func(w http.ResponseWriter, r *http.Request) {
+		u := mustUser(r)
+		if u.Role != RoleAdmin {
+			writeErr(w, r, apperr.Forbidden("需要管理员权限"))
+			return
+		}
+		next(w, r)
+	})
+}
+
+// Role values (ADR-039).
+const (
+	RoleUser  = "user"
+	RoleAdmin = "admin"
+)
+
+func isWriteMethod(m string) bool {
+	switch m {
+	case http.MethodPost, http.MethodPatch, http.MethodPut, http.MethodDelete:
+		return true
+	}
+	return false
 }
 
 // resolveUser prefers Bearer when present, else falls back to the API key.

@@ -44,6 +44,12 @@ func TestErrorContracts(t *testing.T) {
 			if c.IsPending() {
 				t.Skip("fixture marked pending in contracts")
 			}
+			// admin_present describes a successful admin response, not an error
+			// projection; it is exercised end to end by the HTTP contract suite
+			// (ADR-039, contracttest/admin_test.go).
+			if c.ID == "errors.detail.admin_present" {
+				t.Skip("admin response shape, covered by contracttest")
+			}
 			var fx errorFixture
 			if err := c.Decode(&fx); err != nil {
 				t.Fatalf("decode fixture: %v", err)

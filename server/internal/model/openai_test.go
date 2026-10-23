@@ -79,3 +79,71 @@ func TestOpenAIOther4xxIsNotATransportError(t *testing.T) {
 		t.Errorf("a plain 400 should not be a transport error: %v", err)
 	}
 }
+
+// A fallback with a different protocol must not receive another provider's
+// tool-call ids: an OpenAI `call_01_…` id is rejected by the Anthropic API as a
+// `tool_use` without a matching `tool_result` (observed on 2026-10-23).
+func TestRouterStripsToolHistoryForFallback(t *testing.T) {
+	primary := &failingClient{}
+	var seen *Request
+	fallback := &capturingClient{record: func(r *Request) { seen = r }}
+
+	router := NewRouter(primary, fallback)
+	_, err := router.Complete(context.Background(), &Request{
+		System: "sys",
+		Messages: []Message{
+			{Role: RoleUser, Content: "q"},
+			{Role: RoleAssistant, Content: "", ToolCalls: []ToolCall{{ID: "call_01_x", Name: "search", Arguments: "{}"}}},
+			{Role: RoleTool, ToolCallID: "call_01_x", ToolName: "search", Content: "result"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+	if seen == nil {
+		t.Fatal("fallback was not called")
+	}
+	for _, m := range seen.Messages {
+		if len(m.ToolCalls) > 0 || m.Role == RoleTool {
+			t.Errorf("fallback received a tool turn: %+v", m)
+		}
+	}
+	if len(seen.Messages) != 1 || seen.Messages[0].Content != "q" {
+		t.Errorf("fallback messages = %+v, want just the user question", seen.Messages)
+	}
+}
+
+// A fallback gets the request unchanged when there is no tool history.
+func TestRouterKeepsPlainHistory(t *testing.T) {
+	var seen *Request
+	router := NewRouter(&failingClient{}, &capturingClient{record: func(r *Request) { seen = r }})
+	if _, err := router.Complete(context.Background(), &Request{
+		Messages: []Message{{Role: RoleUser, Content: "q"}},
+	}); err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+	if seen == nil || len(seen.Messages) != 1 {
+		t.Fatalf("fallback messages = %+v", seen)
+	}
+}
+
+type failingClient struct{}
+
+func (failingClient) Complete(context.Context, *Request) (*Response, error) {
+	return nil, &TransportError{Code: "E_UPSTREAM_5XX", Status: 502}
+}
+func (failingClient) Name() string     { return "primary" }
+func (failingClient) Model() string    { return "primary" }
+func (failingClient) Protocol() string { return "openai" }
+
+type capturingClient struct{ record func(*Request) }
+
+func (c *capturingClient) Complete(_ context.Context, r *Request) (*Response, error) {
+	if c.record != nil {
+		c.record(r)
+	}
+	return &Response{Text: `{}`, Provider: "fallback"}, nil
+}
+func (c *capturingClient) Name() string     { return "fallback" }
+func (c *capturingClient) Model() string    { return "fallback" }
+func (c *capturingClient) Protocol() string { return "anthropic" }

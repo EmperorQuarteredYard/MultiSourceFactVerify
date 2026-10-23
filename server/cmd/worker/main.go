@@ -9,16 +9,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/channels"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/config"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/budget"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/prompt"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/events"
-	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/model"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/orchestrator"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/queue"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/quota"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/store"
-	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/tools"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/worker"
 	"github.com/redis/go-redis/v9"
 )
@@ -53,7 +52,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	router, searcher, fetcher := buildChannels(cfg, logger)
+	router, searcher, fetcher := channels.Build(cfg, logger)
 
 	orch := orchestrator.New(orchestrator.Options{
 		DB:            db,
@@ -104,39 +103,4 @@ func runQuotaMonitor(ctx context.Context, cfg *config.Config, db *store.DB, rdb 
 		Logger:        logger,
 	}
 	m.Run(ctx)
-}
-
-// buildChannels selects stub or live adapters. Stub mode lets the chain run
-// without consuming quota (10 §8).
-func buildChannels(cfg *config.Config, logger *slog.Logger) (*model.Router, tools.Searcher, tools.Fetcher) {
-	if cfg.ModelProvider == "stub" {
-		stub := tools.NewStubTools()
-		return model.NewRouter(model.NewStubClient(""), nil), stub, stub
-	}
-
-	var primary, fallback model.Client
-	switch cfg.OpenCodeProtocol {
-	case "messages":
-		primary = model.NewAnthropicClient("opencode", cfg.OpenCodeBaseURL, cfg.OpenCodeAPIKey,
-			cfg.OpenCodeModel, cfg.OpenCodeUserAgent, true)
-	default:
-		primary = model.NewOpenAIClient(cfg.OpenCodeBaseURL, cfg.OpenCodeAPIKey, cfg.OpenCodeModel, cfg.OpenCodeUserAgent)
-	}
-	if cfg.DeepSeekAPIKey != "" {
-		fallback = model.NewAnthropicClient("deepseek", cfg.DeepSeekBaseURL, cfg.DeepSeekAPIKey,
-			cfg.DeepSeekModel, cfg.OpenCodeUserAgent, false)
-	}
-	if cfg.OpenCodeAPIKey == "" {
-		logger.Warn("OPENCODE_API_KEY is empty; only the fallback channel is available")
-	}
-
-	if cfg.ToolProvider == "stub" {
-		stub := tools.NewStubTools()
-		return model.NewRouter(primary, fallback), stub, stub
-	}
-	dt := tools.NewDeepSeekTools(cfg.DeepSeekToolsBase, cfg.DSWebSearchKey)
-	if cfg.DSWebSearchKey == "" {
-		logger.Warn("DS_WEBSEARCH_KEY is empty; live tools will fail")
-	}
-	return model.NewRouter(primary, fallback), dt, dt
 }

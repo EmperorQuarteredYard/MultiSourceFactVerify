@@ -86,6 +86,14 @@ type oaResponse struct {
 	Usage struct {
 		PromptTokens     int `json:"prompt_tokens"`
 		CompletionTokens int `json:"completion_tokens"`
+		// DeepSeek reports cache accounting as flat top-level fields, not the
+		// OpenAI nested prompt_tokens_details.cached_tokens shape. Both are
+		// read so a proxy in between does not hide the hit count.
+		PromptCacheHitTokens  int `json:"prompt_cache_hit_tokens"`
+		PromptCacheMissTokens int `json:"prompt_cache_miss_tokens"`
+		PromptTokensDetails   *struct {
+			CachedTokens int `json:"cached_tokens"`
+		} `json:"prompt_tokens_details"`
 	} `json:"usage"`
 	Error *struct {
 		Message string `json:"message"`
@@ -188,8 +196,13 @@ func (c *OpenAIClient) Complete(ctx context.Context, req *Request) (*Response, e
 	}
 	choice := out.Choices[0]
 	res := &Response{
-		Text:      choice.Message.Content,
-		Usage:     Usage{InputTokens: out.Usage.PromptTokens, OutputTokens: out.Usage.CompletionTokens},
+		Text: choice.Message.Content,
+		Usage: Usage{
+			InputTokens:     out.Usage.PromptTokens,
+			OutputTokens:    out.Usage.CompletionTokens,
+			CacheHitTokens:  cacheHit(out.Usage.PromptCacheHitTokens, out.Usage.PromptTokensDetails),
+			CacheMissTokens: cacheMiss(out.Usage.PromptCacheMissTokens, out.Usage.PromptTokens, out.Usage.PromptCacheHitTokens, out.Usage.PromptTokensDetails),
+		},
 		Provider:  c.Name(),
 		Model:     c.model,
 		Protocol:  "openai",

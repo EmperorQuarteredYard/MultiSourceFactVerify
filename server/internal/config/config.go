@@ -76,6 +76,11 @@ type Config struct {
 	ProviderQuotaWarn   float64
 	ProviderQuotaCritic float64
 	QuotaPollSeconds    int
+
+	// RateLimitRPS / RateLimitBurst throttle per-principal writes (D11). The
+	// default must be high enough that a normal user never notices it.
+	RateLimitRPS   float64
+	RateLimitBurst int
 }
 
 // Load reads .env (if present) then the environment and validates required keys.
@@ -137,6 +142,8 @@ func Load() (*Config, error) {
 		ProviderQuotaWarn:   envFloat("QUOTA_WARN_RATIO", 0.70),
 		ProviderQuotaCritic: envFloat("QUOTA_CRITICAL_RATIO", 0.85),
 		QuotaPollSeconds:    envInt("QUOTA_POLL_SECONDS", 600),
+		RateLimitRPS:        envFloat("RATE_LIMIT_RPS", 10),
+		RateLimitBurst:      envInt("RATE_LIMIT_BURST", 20),
 	}
 	return c, nil
 }
