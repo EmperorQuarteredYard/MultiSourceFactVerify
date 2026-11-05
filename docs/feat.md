@@ -25,7 +25,7 @@
 | 账号（注册/登录/刷新） | 已实现 | 公开注册、邀请码注册、刷新轮换均已写；注册/登录实测通过 | `internal/auth/auth.go`、`internal/transport/httpapi/auth_handlers.go`、`internal/store/{users,invites}.go` | `internal/auth/token_test.go`；`internal/contracttest/rest_test.go`（`rest.auth.*`） |
 | API Key | 已实现 | 创建返回完整 key 一次；列表只回前缀 | `internal/auth/auth.go`（`NewAPIKey` / `AuthenticateAPIKey`）、`internal/transport/httpapi/auth_handlers.go` | `internal/contracttest/rest_test.go`（`rest.keys.*`） |
 | 任务（page/xlsx 建任务、列表、详情、统计） | 已实现 | `POST /tasks` 幂等实测 `created` 两次 true/false | `internal/transport/httpapi/task_handlers.go`、`internal/store/tasks.go` | `internal/contracttest/rest_test.go`（`rest.tasks.*`） |
-| 条目（详情、编辑、删除、重试、重新核查） | 部分 | `items.*` 契约全绿；**真实模型产出的条目未跑通**（真实链路只验证过 1 条，见 08:33 与缺口 12） | `internal/transport/httpapi/task_handlers.go`、`internal/service/service.go`（`RetryItem` / `RecheckItem` / `UserView`） | `internal/contracttest/rest_test.go`（`rest.items.*`） |
+| 条目（详情、编辑、删除、重试、重新核查） | 部分 | `items.*` 契约全绿；2026-11-06 起版本语义为「`attempt = 0` 为当前版本」，删除走历史回退（`version_test.go` 4 条）。**真实模型产出的条目未跑通**（真实链路只验证过 1 条，见 08:33 与缺口 12） | `internal/transport/httpapi/task_handlers.go`、`internal/service/service.go`（`RetryItem` / `RecheckItem` / `UserView`） | `internal/contracttest/rest_test.go`（`rest.items.*`） |
 | 核查编排（stub 模型链路） | 已实现 | `contracttest/orchestrator_test.go` 端到端：ready/blocked/failed、扣费、预算触顶、B5 边界 | `internal/orchestrator/orchestrator.go`、`internal/domain/item/item.go`（`BuildExplanation`） | `internal/contracttest/orchestrator_test.go`（6 条） |
 | 模型通道（OpenCode / DeepSeek 适配） | 已实现 | 真实 key 双通道各跑通一次（08:33）；OpenCode 需 `x-opencode-session`（缺失 400，08:38 起按独立错误码处理） | `internal/model/{model,openai,anthropic,stub}.go` | `internal/model/openai_test.go`（3 条；Anthropic 通道无单测，仅真实联调） |
 | search / fetch 工具层 | 已实现 | 真实 key 实测 search 3 条、fetch `example.com` 1315 字符 | `internal/tools/tools.go` | —（真实 key 手工联调；无自动化测试，见缺口 12） |
@@ -1004,6 +1004,58 @@ Q22–Q28 已由 `discuss/discussResult.md` 拍板，正文按决议改写。Q29
 
 **代码**：`internal/store/store.go`（`Open`、`rebind`、`Tx`、`Migrate`、`SplitStatements`、`scanDollarTag`）、`internal/store/{tasks,users,billing,invites,toolcalls}.go`、`internal/transport/httpapi/{admin_handlers,auth_handlers}.go`、`internal/config/config.go`、`migrations/0001–0004`（新 PG 版）、`migrations/mysql-archive/`、`compose/docker-compose.yml`、`server/.env.example`、`server/Dockerfile`、`cmd/{api,worker,replay}/main.go`
 **测试**：`internal/store/store_test.go`（`TestRebind` 8 条、`TestSplitStatements` 3 条）、`internal/contracttest/dsn_test.go`（`TestDBName` 5 条）；集成侧 `MSFV_CONTRACT_DSN=postgres://…@127.0.0.1:15432/msfv_contract` 下 `go test ./internal/contracttest -count=1` 全绿——48 条顶层测试通过，其中 REST+errors 27 条、WS 7 条、验收 6 条、admin 4 条、billing 4 条、events 6 条、folding 4 条。`go build ./...` / `go vet ./...` / `go test ./... -count=1` 通过。
+
+---
+
+### 2026-11-06 15:20 · P0b 完成：`attempt` 语义改为「0 = 当前版本」并实现删除回退
+
+**背景**：Q18（A11）拍板 `attempt = 0` 表示当前版本、历史版本按 1,2,3… 递增保留。
+旧实现是「首次 `attempt = 1`、重新核查 `attempt + 1`」，读路径完全不过滤，历史版本会重复
+`row_seq`、虚增进度与重试额度。这是 `discuss/discussion.md` §2 里标为「当前最严重的实现缺口」的一条。
+
+**1. 数据模型**
+
+- `items` 新增 `deleted_at timestamptz NULL`；`attempt` 默认值改为 `0`
+- 新增索引 `idx_items_current (task_id, attempt, deleted_at)`，对应「所有读路径都带
+  `attempt = 0 AND deleted_at IS NULL`」的前缀
+- `deleted_at` 是「已删除」的唯一判据：仅靠 `attempt` 无法区分「历史里有空缺」与「某一版被删了」
+
+**2. 读路径（五处，全部加 `attempt = 0 AND deleted_at IS NULL`）**
+
+`CountItems`、`ListItems`、`ExportRows`、`CountItemsByTask`、`CountItemsToday`；
+`CountRecentItems`（用户级重试额度，B6）与 `NextRowSeq` 同步加 `deleted_at IS NULL`；
+`ItemByUserFact` 从 `ORDER BY attempt DESC LIMIT 1` 改为等值 `attempt = 0`。
+
+**3. 写入路径**
+
+| 操作 | 实现 |
+|---|---|
+| 首次提交 | `attempt = 0`，`public_item_id = it_<task>_<fact>` |
+| 重新核查 `store.RecheckCreate` | 同一事务内锁该 `fact_id` 全部版本行 → 旧行 `attempt = max + 1` 并改名历史 id → 插入 `attempt = 0` 新行 |
+| 删除当前 `store.DeleteItemCurrent` | 旧行 `deleted_at = now()`、`attempt = max + 1`、改名历史 id → 取 `attempt` 最大的未删历史行，复制为 `attempt = 0`（含证据行复制）；无历史时该 `fact_id` 不再有当前条目 |
+| 删除历史 `store.DeleteHistoryItem` | 只标记 `deleted_at` 并推出当前段，当前版本不动 |
+
+**4. `public_item_id` 的历史形态**
+
+改为 `it_<task>_<fact>_h<attempt>_<6 位随机>`。原 `_a<attempt>` 不再安全：删除与重新核查都会把行推到
+「当时最大值 + 1」，同一 `attempt` 编号在一个 `fact_id` 的生命周期里会被重复使用，只带编号会撞
+`uk_items_public_item_id`。重新核查时被降级的旧行、删除时被删的行都改成历史形态，当前形态留给新行。
+
+**5. PostgreSQL 的一处硬约束**
+
+`SELECT COALESCE(MAX(attempt), -1) … FOR UPDATE` 在 PG 上报
+`FOR UPDATE is not allowed with aggregate functions`。改为 `store.lockFactVersions`：先
+`SELECT attempt … FOR UPDATE` 锁住该 fact 的全部行，再在应用层求最大值。
+
+**6. 契约与前端同步**
+
+- `rest.items.recheck`：断言从「`attempt == 2`、原条目 `archived`」改为「新条目 `attempt == 0`、旧版本转历史」
+- 各 fixture 的 `item_id` 硬编码 `it_208272_N0021` 改为 `<item_id>` 占位符，避免 id 形态变更后失效
+- `web/shared/mock/api.js` 的 DELETE 从「置 `archived`」改为「从详情与列表移除」；
+  用户站的删除确认文案与用户手册文案同步改为「删除会移除条目，存在历史版本时自动恢复上一版」
+
+**代码**：`internal/store/tasks.go`（`currentItem`、`DeleteItemCurrent`、`DeleteHistoryItem`、`RecheckCreate`、`promoteTx`、`lockFactVersions`、`ListHistoryItems`）、`internal/idgen/idgen.go`（`ItemID`）、`internal/service/service.go`（`RecheckItem`、`DeleteItem`）、`internal/transport/httpapi/task_handlers.go`（`handleDeleteItem`、`Tasks` 接口）、`migrations/0001_init.sql`、`testdata/contracts/{rest,ws,billing}/*.json`、`web/{shared/mock/api.js,user/app.js}`
+**测试**：`internal/contracttest/version_test.go`（4 条：重新核查转历史、删除当前恢复最近历史、删除历史不动当前、只有当前版本计入重试额度）；`rest.items.recheck` 契约；`web/test/mock.test.js` 的删除用例改为断言「详情 404、列表消失」。实测：`go test ./... -count=1` 全绿，`contracttest` 53 条顶层测试通过（含新增 4 条），`npm test` 52 条通过，`node --test extension/test/export.test.js` 20 条通过。
 
 ---
 
