@@ -20,6 +20,7 @@ import (
 type Tasks interface {
 	RetryItem(ctx context.Context, userID int64, publicItemID string) error
 	RecheckItem(ctx context.Context, userID int64, publicItemID string) (*store.Item, error)
+	DeleteItem(ctx context.Context, userID int64, publicItemID string) (*store.Item, error)
 	RepublishItem(ctx context.Context, it *store.Item) error
 }
 
@@ -278,11 +279,21 @@ func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	if err := s.DB.UpdateItemState(r.Context(), it.ID, enum.ItemArchived, "", ""); err != nil {
-		writeErr(w, r, apperr.Internal(err))
+	// Deleting the current version restores the newest history version, so the
+	// response reports whichever item is current afterwards (02 §2.3).
+	restored, err := s.Tasks.DeleteItem(r.Context(), it.UserID, it.PublicID)
+	if err != nil {
+		writeErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"item_id": it.PublicID, "status": enum.ItemArchived})
+	body := map[string]any{"item_id": it.PublicID, "deleted": true}
+	if restored != nil {
+		body["restored_item_id"] = restored.PublicID
+		body["status"] = restored.Status
+	} else {
+		body["status"] = "deleted"
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func (s *Server) handleRetryItem(w http.ResponseWriter, r *http.Request) {

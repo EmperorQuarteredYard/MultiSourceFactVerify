@@ -71,7 +71,7 @@ func seedOneItem(t *testing.T, env *Env, credits int) *store.Item {
 		t.Fatalf("seed task: %v", err)
 	}
 	it := &store.Item{
-		PublicID: "it_orch_1", UserID: u.ID, TaskID: task.ID, FactID: "N0021", Attempt: 1, RowSeq: 1,
+		PublicID: "it_orch_1", UserID: u.ID, TaskID: task.ID, FactID: "N0021", Attempt: 0, RowSeq: 1,
 		ClaimText: "公司于 1999 年成立于深圳", Workflow: "pending", Status: enum.ItemQueued,
 		PromptVersion: "pv_test", Rigor: enum.RigorFull, Version: 1,
 	}
@@ -117,7 +117,7 @@ func TestVerificationChainReady(t *testing.T) {
 	}
 	var records int
 	if err := env.DB.QueryRowContext(context.Background(),
-		`SELECT COUNT(1) FROM consume_records WHERE item_id = ? AND attempt = ?`, it.ID, 1).Scan(&records); err != nil {
+		`SELECT COUNT(1) FROM consume_records WHERE item_id = ?`, it.ID).Scan(&records); err != nil {
 		t.Fatalf("count consume records: %v", err)
 	}
 	if records != 1 {

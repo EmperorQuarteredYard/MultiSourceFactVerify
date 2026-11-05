@@ -849,7 +849,7 @@
             onclick: function () {
               ui.confirmDialog({
                 title: '重新核查',
-                message: '会生成 attempt + 1 的新条目并重新计费，原条目归档保留。继续？',
+                message: '会生成新的当前版本并重新计费，原条目转为历史版本保留，便于对比。继续？',
                 okLabel: '重新核查',
                 danger: false,
               }).then(function (ok) {
@@ -868,12 +868,12 @@
             onclick: function () {
               ui.confirmDialog({
                 title: '删除条目',
-                message: '软删除后进入「已归档」，不可恢复。',
+                message: '删除后条目不再出现在任务里；若存在历史版本，会自动恢复上一版。',
                 okLabel: '删除',
               }).then(function (ok) {
                 if (!ok) return;
                 request('DELETE', '/items/' + encodeURIComponent(it.item_id))
-                  .then(function () { toast('已归档', 'ok'); location.hash = '#/tasks/' + it.task_id; render(); })
+                  .then(function () { toast('已删除', 'ok'); location.hash = '#/tasks/' + it.task_id; render(); })
                   .catch(showError);
               });
             },
@@ -1105,7 +1105,7 @@
       ['积分与重试',
         '按档位计价（严谨 5 / 标准 4 / 简洁 2）。核查失败不计费；重试不计费，但有条目级与每日用户级两层上限。'],
       ['数据与隐私',
-        '仅用于完成核查与对账；您可以导出自己的结果、删除条目（软删除后进入已归档），或停用全部 Key 来终止访问。'],
+        '仅用于完成核查与对账；您可以导出自己的结果、删除条目（删除后从任务中移除，存在历史版本时会自动恢复上一版），或停用全部 Key 来终止访问。'],
     ];
     ui.mount(outlet, page('用户手册', '以下六条是产品对用户的承诺（05 §1.7）', h('div.card', {}, items.map(function (pair) {
       return h('div', { style: { marginBottom: '14px' } }, [

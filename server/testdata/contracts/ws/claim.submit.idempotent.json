@@ -20,7 +20,7 @@
   },
   "expected": {
     "status": "item.updated",
-    "body": { "v": 1, "type": "item.updated", "event_id": "<event_id>", "ts": "<iso8601>", "payload": { "item": { "item_id": "it_208272_N0021" } } },
+    "body": { "v": 1, "type": "item.updated", "event_id": "<event_id>", "ts": "<iso8601>", "payload": { "item": { "item_id": "<item_id>" } } },
     "assertions": ["未新建条目（items 行数不变）", "未重复计费"]
   }
 }

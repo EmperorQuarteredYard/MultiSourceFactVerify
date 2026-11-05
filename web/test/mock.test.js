@@ -442,13 +442,17 @@ test('a manual edit is visible on every read path (D8)', async () => {
   });
 });
 
-test('deleting an item archives it rather than removing it', async () => {
+test('deleting an item removes it from every read path (02 §2.3)', async () => {
   await withMock(async () => {
     const res = await fetch('/api/v1/items/it_208272_N0025', { method: 'DELETE', headers: KEY });
     assert.equal(res.status, 200);
-    const body = await (await fetch('/api/v1/items/it_208272_N0025', { headers: KEY })).json();
-    assert.equal(body.status, 'archived');
-    assert.equal(body.state, 'archived');
+    const del = await res.json();
+    assert.equal(del.deleted, true);
+    // Deletion is not archiving: the row leaves the detail and the list.
+    const detail = await fetch('/api/v1/items/it_208272_N0025', { headers: KEY });
+    assert.equal(detail.status, 404);
+    const list = await (await fetch('/api/v1/tasks/t_DEMO208272/items', { headers: KEY })).json();
+    assert.equal(list.items.filter((i) => i.item_id === 'it_208272_N0025').length, 0);
   });
 });
 

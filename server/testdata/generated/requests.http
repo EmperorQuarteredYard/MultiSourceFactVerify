@@ -172,7 +172,7 @@ X-Api-Key: {{api_key}}
     {
       "content_id": "ct_1_01",
       "feedback": "unrelated",
-      "item_id": "it_208272_N0021",
+      "item_id": "{{item_id}}",
       "reason": "manual"
     }
   ]
@@ -196,13 +196,14 @@ X-Api-Key: {{api_key}}
 GET {{baseUrl}}/api/v1/items/it_other_9999
 X-Api-Key: {{api_key_of_other_user}}
 
-### rest.items.recheck · 06 §2.3、09 §2
-# 重新核查生成 attempt+1 的新条目，单独计费；原条目归档保留
+### rest.items.recheck · 06 §2.3、09 §2、02 §2.3
+# 重新核查新建当前版本（attempt = 0），旧版本转为历史（attempt = max+1）；单独计费
 # 期望状态：202
-# 断言：body.attempt == 2
-# 断言：原条目 status 变为 archived
+# 断言：body.attempt == 0（新条目是当前版本）
+# 断言：原条目 attempt 变为该 fact 的最大值 + 1，不再出现在列表/导出/进度里
 # 断言：新条目使用创建时生效的 prompt_version
-POST {{baseUrl}}/api/v1/items/it_208272_N0021/recheck
+# 断言：新旧条目各自计费一次
+POST {{baseUrl}}/api/v1/items/{{item_id}}/recheck
 Idempotency-Key: idem-recheck-001
 X-Api-Key: {{api_key}}
 

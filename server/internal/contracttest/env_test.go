@@ -47,6 +47,18 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+// logWriter discards the server's logs unless MSFV_CONTRACT_LOG points at a
+// file, in which case it appends there. Diagnosing a failing fixture usually
+// needs the handler's own error, which never reaches the HTTP response.
+func logWriter() io.Writer {
+	if path := os.Getenv("MSFV_CONTRACT_LOG"); path != "" {
+		if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644); err == nil {
+			return f
+		}
+	}
+	return io.Discard
+}
+
 // Env is a running API backed by the contract database and Redis instance.
 type Env struct {
 	DB      *store.DB
@@ -104,7 +116,7 @@ func Start(t *testing.T) *Env {
 	}
 	cfg.PublicSignup = true // fixtures cover both invite and public registration
 
-	logger := slog.New(slog.NewJSONHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelError}))
+	logger := slog.New(slog.NewJSONHandler(logWriter(), &slog.HandlerOptions{Level: slog.LevelError}))
 	bus := events.NewBus(rdb, cfg.EventReplayWindow, cfg.EventReplayTTL)
 	authSvc := auth.New(db, rdb, cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
 	svc := service.New(db, bus, queue.New(rdb), logger)
@@ -481,9 +493,6 @@ func (e *Env) SeedData(t *testing.T, c contracts.Contract, shape *contractShape)
 			status = enum.ItemQueued
 		}
 		attempt := itf.Attempt
-		if attempt == 0 {
-			attempt = 1
-		}
 		it := e.createItem(t, s, task, itemSpec{
 			FactID: itf.FactID, Attempt: attempt, Status: status,
 			ManualRetryCount: itf.ManualRetryCount, Evidence: itf.Evidence > 0 || status == enum.ItemReady,
@@ -505,7 +514,7 @@ func (e *Env) SeedData(t *testing.T, c contracts.Contract, shape *contractShape)
 	if task != nil && len(fx.Items) == 0 && len(s.Items) == 0 && task.TotalItems > 0 {
 		for i := 1; i <= task.TotalItems; i++ {
 			it := e.createItem(t, s, task, itemSpec{
-				FactID: fmt.Sprintf("N%04d", i), Attempt: 1, RowSeq: i, Status: enum.ItemQueued,
+				FactID: fmt.Sprintf("N%04d", i), Attempt: 0, RowSeq: i, Status: enum.ItemQueued,
 			})
 			s.Items[it.FactID] = it
 			if s.PrimaryItem == nil {
@@ -689,7 +698,7 @@ func seedFromExpectedRows(t *testing.T, e *Env, s *Seed, shape *contractShape) {
 	}
 	for _, row := range body.Rows {
 		spec := itemSpec{
-			FactID: row.FactID, Attempt: 1, RowSeq: row.RowSeq, Status: enum.ItemReady,
+			FactID: row.FactID, Attempt: 0, RowSeq: row.RowSeq, Status: enum.ItemReady,
 			AdoptionStatus: row.AdoptionStatus, RewrittenClaim: concreteText(row.RewrittenClaim),
 			Workflow: row.Workflow, Evidence: len(row.EvidenceLinks) > 0,
 		}
@@ -832,7 +841,7 @@ func (e *Env) seedRecentItems(t *testing.T, s *Seed, want int) {
 		it := &store.Item{
 			PublicID: idgen.ItemID(task.ExternalTaskID, fmt.Sprintf("Q%04d", i), 1),
 			UserID:   s.Users[0].ID, TaskID: task.ID, FactID: fmt.Sprintf("Q%04d", i),
-			Attempt: 1, RowSeq: i + 1, ClaimText: seedClaim, Workflow: "pending",
+			Attempt: 0, RowSeq: i + 1, ClaimText: seedClaim, Workflow: "pending",
 			Status: enum.ItemQueued, PromptVersion: "pv_contract", Rigor: enum.RigorFull, Version: 1,
 		}
 		if err := e.DB.CreateItem(ctx, it); err != nil {

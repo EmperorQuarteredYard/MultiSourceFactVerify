@@ -1032,7 +1032,7 @@
                           "type": "string"
                         },
                         "item_id": {
-                          "example": "it_208272_N0021",
+                          "example": "{{item_id}}",
                           "type": "string"
                         },
                         "reason": {
@@ -1184,11 +1184,11 @@
           }
         },
         {
-          "name": "【契约】POST /api/v1/items/it_208272_N0021/recheck",
+          "name": "【契约】POST /api/v1/items/\u003citem_id\u003e/recheck",
           "api": {
             "id": "100019",
             "method": "post",
-            "path": "/api/v1/items/it_208272_N0021/recheck",
+            "path": "/api/v1/items/{{item_id}}/recheck",
             "parameters": {
               "query": []
             },
@@ -1228,7 +1228,7 @@
               "type": "none",
               "parameters": []
             },
-            "description": "06 §2.3、09 §2 · 重新核查生成 attempt+1 的新条目，单独计费；原条目归档保留",
+            "description": "06 §2.3、09 §2、02 §2.3 · 重新核查新建当前版本（attempt = 0），旧版本转为历史（attempt = max+1）；单独计费",
             "tags": [
               "rest"
             ],
@@ -1241,7 +1241,7 @@
               {
                 "id": "200019",
                 "name": "默认用例",
-                "description": "06 §2.3、09 §2 · 重新核查生成 attempt+1 的新条目，单独计费；原条目归档保留\n\n断言：\n- body.attempt == 2\n- 原条目 status 变为 archived\n- 新条目使用创建时生效的 prompt_version"
+                "description": "06 §2.3、09 §2、02 §2.3 · 重新核查新建当前版本（attempt = 0），旧版本转为历史（attempt = max+1）；单独计费\n\n断言：\n- body.attempt == 0（新条目是当前版本）\n- 原条目 attempt 变为该 fact 的最大值 + 1，不再出现在列表/导出/进度里\n- 新条目使用创建时生效的 prompt_version\n- 新旧条目各自计费一次"
               }
             ],
             "mocks": []

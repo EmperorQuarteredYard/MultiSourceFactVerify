@@ -413,9 +413,13 @@
         return envelope(world, 200, toUserItem(target));
       }
       if (m === 'DELETE') {
-        target.status = 'archived';
-        target.state = 'archived';
-        return envelope(world, 200, { item_id: target.item_id, status: 'archived' });
+        // 02 §2.3: deleting the current version removes it and restores the
+        // newest surviving history version as the new current one. The demo
+        // world keeps a flat list, so it models the common case where there is
+        // no history: the item simply disappears.
+        delete world.itemDetail[itemMatch[1]];
+        world.items = (world.items || []).filter(function (x) { return x.item_id !== itemMatch[1]; });
+        return envelope(world, 200, { item_id: target.item_id, deleted: true, status: 'deleted' });
       }
     }
     var retryMatch = /^\/items\/([^/]+)\/retry$/.exec(path);

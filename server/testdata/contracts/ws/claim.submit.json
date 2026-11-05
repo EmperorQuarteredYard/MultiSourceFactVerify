@@ -23,7 +23,7 @@
       "type": "item.created",
       "event_id": "<event_id>",
       "ts": "<iso8601>",
-      "payload": { "item": { "item_id": "it_208272_N0021", "fact_id": "N0021", "status": "queued" } }
+      "payload": { "item": { "item_id": "<item_id>", "fact_id": "N0021", "status": "queued" } }
     },
     "assertions": [
       "payload.item 中不存在 'argument' 字段",

@@ -8,7 +8,7 @@
     "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-feedback-001", "Content-Type": "application/json" },
     "body": {
       "items": [
-        { "item_id": "it_208272_N0021", "content_id": "ct_1_01", "feedback": "unrelated", "reason": "manual" }
+        { "item_id": "<item_id>", "content_id": "ct_1_01", "feedback": "unrelated", "reason": "manual" }
       ]
     }
   },
@@ -18,7 +18,7 @@
   },
   "expected": {
     "status": 200,
-    "body": { "results": [{ "item_id": "it_208272_N0021", "content_id": "ct_1_01", "ok": true }] },
+    "body": { "results": [{ "item_id": "<item_id>", "content_id": "ct_1_01", "ok": true }] },
     "assertions": [
       "条目 version 递增 1",
       "该证据不再出现在 evidence_links 与 explanation 中",

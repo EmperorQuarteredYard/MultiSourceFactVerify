@@ -14,7 +14,7 @@
   "expected": {
     "status": 200,
     "body": {
-      "item_id": "it_208272_N0021",
+      "item_id": "<item_id>",
       "task_id": "208272",
       "fact_id": "N0021",
       "status": "ready",

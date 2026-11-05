@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -155,9 +156,12 @@ type TaskCounts struct {
 	Archived  int
 }
 
-// CountItems aggregates item status counts for a task.
+// CountItems aggregates item status counts for a task. Progress and the
+// task-completion check both read this, so history and deleted rows must not
+// count (02 §2.3).
 func (d *DB) CountItems(ctx context.Context, taskID int64) (*TaskCounts, error) {
-	rows, err := d.QueryContext(ctx, `SELECT status, COUNT(1) FROM items WHERE task_id = ? GROUP BY status`, taskID)
+	rows, err := d.QueryContext(ctx,
+		`SELECT status, COUNT(1) FROM items WHERE task_id = ? AND`+currentItem+` GROUP BY status`, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -193,13 +197,15 @@ func (d *DB) CountItems(ctx context.Context, taskID int64) (*TaskCounts, error) 
 // CountItemsToday returns submitted and completed counts for a UTC date.
 func (d *DB) CountItemsToday(ctx context.Context, taskID int64, dayStart, dayEnd time.Time) (submitted, completed int, err error) {
 	err = d.QueryRowContext(ctx,
-		`SELECT COUNT(1) FROM items WHERE task_id = ? AND created_at >= ? AND created_at < ?`,
+		`SELECT COUNT(1) FROM items WHERE task_id = ? AND`+currentItem+`
+		 AND created_at >= ? AND created_at < ?`,
 		taskID, dayStart, dayEnd).Scan(&submitted)
 	if err != nil {
 		return 0, 0, err
 	}
 	err = d.QueryRowContext(ctx,
-		`SELECT COUNT(1) FROM items WHERE task_id = ? AND created_at >= ? AND created_at < ?
+		`SELECT COUNT(1) FROM items WHERE task_id = ? AND`+currentItem+`
+		 AND created_at >= ? AND created_at < ?
 		 AND status IN ('ready','confirmed','submitted','archived')`,
 		taskID, dayStart, dayEnd).Scan(&completed)
 	return submitted, completed, err
@@ -237,30 +243,43 @@ type Item struct {
 	// ManualOverrideJSON holds the user's saved edit (02 §1.6). Present in every
 	// read path so a saved edit is visible immediately (D8).
 	ManualOverrideJSON string
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	// DeletedAt marks a row the user deleted (02 §2.3). Nil means live. It is
+	// the only judgement for "deleted": bumping `attempt` alone cannot tell a
+	// gap in the history apart from a version that was removed.
+	DeletedAt *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
+
+// currentItem is the read-path predicate from 02 §2.3: every user-facing list,
+// detail, export, and count sees only the current, undeleted version.
+const currentItem = ` attempt = 0 AND deleted_at IS NULL`
 
 const itemCols = `SELECT id, public_item_id, user_id, task_id, fact_id, attempt, row_seq, claim_text, workflow,
  status, adoption_status, COALESCE(rewritten_claim,''), COALESCE(illusion_json,''), COALESCE(explanation_raw,''),
  COALESCE(explanation,''), prompt_version, rigor, provider, version, retry_count, manual_retry_count,
- search_calls, fetch_calls, tokens_total, budget_exhausted, last_error_code, last_error_class, created_at, updated_at,
- COALESCE(manual_override_json,'')
+ search_calls, fetch_calls, tokens_total, budget_exhausted, last_error_code, last_error_class, deleted_at,
+ created_at, updated_at, COALESCE(manual_override_json,'')
  FROM items`
 
 func scanItemRow(sc interface{ Scan(...any) error }) (*Item, error) {
 	var it Item
+	var deleted sql.NullTime
 	err := sc.Scan(&it.ID, &it.PublicID, &it.UserID, &it.TaskID, &it.FactID, &it.Attempt, &it.RowSeq,
 		&it.ClaimText, &it.Workflow, &it.Status, &it.AdoptionStatus, &it.RewrittenClaim, &it.IllusionJSON,
 		&it.ExplanationRaw, &it.Explanation, &it.PromptVersion, &it.Rigor, &it.Provider, &it.Version,
 		&it.RetryCount, &it.ManualRetryCount, &it.SearchCalls, &it.FetchCalls, &it.TokensTotal,
-		&it.BudgetExhausted, &it.LastErrorCode, &it.LastErrorClass, &it.CreatedAt, &it.UpdatedAt,
+		&it.BudgetExhausted, &it.LastErrorCode, &it.LastErrorClass, &deleted, &it.CreatedAt, &it.UpdatedAt,
 		&it.ManualOverrideJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
+	}
+	if deleted.Valid {
+		t := deleted.Time
+		it.DeletedAt = &t
 	}
 	return &it, nil
 }
@@ -275,15 +294,239 @@ func (d *DB) CreateItem(ctx context.Context, it *Item) error {
 		it.Status, it.PromptVersion, it.Rigor, it.Provider, it.Version).Scan(&it.ID)
 }
 
-// ItemByPublicID loads an item by its external id.
-func (d *DB) ItemByPublicID(ctx context.Context, publicID string) (*Item, error) {
-	return scanItemRow(d.QueryRowContext(ctx, itemCols+` WHERE public_item_id = ?`, publicID))
+// ListHistoryItems returns the non-deleted past versions of a task's facts —
+// the comparison view in 05 §1.6. An empty factID returns every fact's history.
+func (d *DB) ListHistoryItems(ctx context.Context, userID, taskID int64, factID string, limit int) ([]Item, error) {
+	q := itemCols + ` WHERE user_id = ? AND task_id = ? AND deleted_at IS NULL AND attempt > 0`
+	args := []any{userID, taskID}
+	if factID != "" {
+		q += ` AND fact_id = ?`
+		args = append(args, factID)
+	}
+	q += ` ORDER BY fact_id ASC, attempt ASC, id ASC LIMIT ?`
+	args = append(args, limit)
+	rows, err := d.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Item
+	for rows.Next() {
+		it, err := scanItemRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *it)
+	}
+	return out, rows.Err()
 }
 
-// ItemByUserFact loads the latest attempt for (user, task, fact).
+// DeleteItemCurrent implements the delete rule in 02 §2.3: the current row is
+// marked deleted and pushed out of the version range, then the newest live
+// history version (if any) is copied back as attempt = 0.
+//
+// deletedPublicID renames the row being deleted so its history form keeps the
+// globally unique key free; restoredPublicID is the id the restored row gets.
+// Returns the new current item, or nil when the fact has no live version left.
+func (d *DB) DeleteItemCurrent(ctx context.Context, it *Item, deletedPublicID, restoredPublicID string) (*Item, error) {
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	// The version range is scoped to one (user, task, fact) because that is the
+	// unique key these numbers live under (02 §2.3). FOR UPDATE serialises two
+	// concurrent deletes on the same fact, which would otherwise compute the
+	// same next attempt and collide.
+	maxAttempt, err := lockFactVersions(ctx, tx, it.UserID, it.TaskID, it.FactID)
+	if err != nil {
+		return nil, err
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE items SET attempt = ?, deleted_at = now(), public_item_id = ?, version = version + 1
+		  WHERE id = ?`,
+		maxAttempt+1, deletedPublicID, it.ID); err != nil {
+		return nil, err
+	}
+
+	// The current row is gone; promote the newest surviving version.
+	var restoreID int64
+	err = tx.QueryRowContext(ctx,
+		`SELECT id FROM items WHERE user_id = ? AND task_id = ? AND fact_id = ?
+		  AND attempt > 0 AND deleted_at IS NULL ORDER BY attempt DESC LIMIT 1`,
+		it.UserID, it.TaskID, it.FactID).Scan(&restoreID)
+	if errors.Is(err, sql.ErrNoRows) {
+		if err := tx.Commit(); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	promoted, err := d.promoteTx(ctx, tx, restoreID, restoredPublicID)
+	if err != nil {
+		return nil, err
+	}
+	return promoted, tx.Commit()
+}
+
+// RecheckCreate implements the re-check rule in 02 §2.3: the old current row
+// becomes history (attempt = max + 1) and a fresh current row is inserted with
+// attempt = 0. The caller passes the row to insert; its Attempt must be 0.
+//
+// historyPublicID renames the demoted row. The new row takes the plain current
+// id, so the old one must give it up or both collide on
+// uk_items_public_item_id.
+func (d *DB) RecheckCreate(ctx context.Context, old *Item, fresh *Item, historyPublicID string) error {
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	maxAttempt, err := lockFactVersions(ctx, tx, old.UserID, old.TaskID, old.FactID)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE items SET attempt = ?, public_item_id = ? WHERE id = ?`,
+		maxAttempt+1, historyPublicID, old.ID); err != nil {
+		return err
+	}
+	if err := d.createItemTx(ctx, tx, fresh); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DeleteHistoryItem marks a past version as deleted. It leaves the current row
+// untouched (02 §2.3).
+func (d *DB) DeleteHistoryItem(ctx context.Context, it *Item) error {
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	maxAttempt, err := lockFactVersions(ctx, tx, it.UserID, it.TaskID, it.FactID)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE items SET attempt = ?, deleted_at = now(), version = version + 1 WHERE id = ?`,
+		maxAttempt+1, it.ID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// promoteTx copies a history row into a new attempt = 0 row. The copy keeps the
+// result fields so the user keeps seeing the last verified state; only the
+// identity and the position in the version range change.
+func (d *DB) promoteTx(ctx context.Context, tx *Tx, id int64, newPublicID string) (*Item, error) {
+	var it Item
+	var deleted sql.NullTime
+	err := tx.QueryRowContext(ctx, `SELECT `+strings.Join([]string{
+		"id", "public_item_id", "user_id", "task_id", "fact_id", "attempt", "row_seq", "claim_text", "workflow",
+		"status", "adoption_status", "COALESCE(rewritten_claim,'')", "COALESCE(illusion_json,'')",
+		"COALESCE(explanation_raw,'')", "COALESCE(explanation,'')", "prompt_version", "rigor", "provider",
+		"version", "retry_count", "manual_retry_count", "search_calls", "fetch_calls", "tokens_total",
+		"budget_exhausted", "last_error_code", "last_error_class", "deleted_at", "created_at", "updated_at",
+		"COALESCE(manual_override_json,'')",
+	}, ", ")+` FROM items WHERE id = ?`, id).Scan(
+		&it.ID, &it.PublicID, &it.UserID, &it.TaskID, &it.FactID, &it.Attempt, &it.RowSeq,
+		&it.ClaimText, &it.Workflow, &it.Status, &it.AdoptionStatus, &it.RewrittenClaim, &it.IllusionJSON,
+		&it.ExplanationRaw, &it.Explanation, &it.PromptVersion, &it.Rigor, &it.Provider, &it.Version,
+		&it.RetryCount, &it.ManualRetryCount, &it.SearchCalls, &it.FetchCalls, &it.TokensTotal,
+		&it.BudgetExhausted, &it.LastErrorCode, &it.LastErrorClass, &deleted, &it.CreatedAt, &it.UpdatedAt,
+		&it.ManualOverrideJSON)
+	if err != nil {
+		return nil, err
+	}
+
+	// Only the identity changes: the copy gets attempt = 0 and a fresh public
+	// id, so it cannot collide with the history row it came from (that one keeps
+	// attempt > 0 and stays visible in the comparison view).
+	src := it
+	restored := &src
+	restored.Attempt = 0
+	restored.PublicID = newPublicID
+	restored.DeletedAt = nil
+	if err := d.createItemTx(ctx, tx, restored); err != nil {
+		return nil, err
+	}
+	// Evidence is copied rather than moved: the history version keeps its own
+	// links so the comparison view still shows what it was based on.
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO evidence_links (item_id, fact_point_seq, content_seq, content_id, url, url_hash, url_norm,
+		 domain, argument, raw_key_text_json, authority, authority_basis, feedback, page_state, hit_result)
+		 SELECT ?, fact_point_seq, content_seq, content_id, url, url_hash, url_norm, domain, argument,
+		        raw_key_text_json, authority, authority_basis, feedback, page_state, hit_result
+		   FROM evidence_links WHERE item_id = ? ORDER BY fact_point_seq, content_seq`,
+		restored.ID, it.ID); err != nil {
+		return nil, err
+	}
+	return restored, nil
+}
+
+// lockFactVersions locks every version row of one (user, task, fact) and returns
+// the highest attempt in use. PostgreSQL refuses `MAX(...) … FOR UPDATE`
+// ("FOR UPDATE is not allowed with aggregate functions"), so the maximum is
+// computed here after the rows are locked.
+//
+// Locking the rows — not a counter — is what keeps two concurrent deletes or
+// re-checks from computing the same next attempt and colliding on
+// uk_items_user_task_fact.
+func lockFactVersions(ctx context.Context, tx *Tx, userID, taskID int64, factID string) (int, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT attempt FROM items WHERE user_id = ? AND task_id = ? AND fact_id = ? FOR UPDATE`,
+		userID, taskID, factID)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	maxAttempt := -1
+	for rows.Next() {
+		var a int
+		if err := rows.Scan(&a); err != nil {
+			return 0, err
+		}
+		if a > maxAttempt {
+			maxAttempt = a
+		}
+	}
+	return maxAttempt, rows.Err()
+}
+
+// createItemTx is CreateItem inside a caller's transaction.
+func (d *DB) createItemTx(ctx context.Context, tx *Tx, it *Item) error {
+	return tx.QueryRowContext(ctx,
+		`INSERT INTO items (public_item_id, user_id, task_id, fact_id, attempt, row_seq, claim_text, workflow,
+		 status, adoption_status, rewritten_claim, illusion_json, explanation_raw, explanation, prompt_version,
+		 rigor, provider, version, retry_count, manual_retry_count, search_calls, fetch_calls, tokens_total,
+		 budget_exhausted, manual_override_json, last_error_code, last_error_class)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		it.PublicID, it.UserID, it.TaskID, it.FactID, it.Attempt, it.RowSeq, it.ClaimText, it.Workflow,
+		it.Status, it.AdoptionStatus, it.RewrittenClaim, it.IllusionJSON, it.ExplanationRaw, it.Explanation,
+		it.PromptVersion, it.Rigor, it.Provider, it.Version, it.RetryCount, it.ManualRetryCount,
+		it.SearchCalls, it.FetchCalls, it.TokensTotal, it.BudgetExhausted, it.ManualOverrideJSON,
+		it.LastErrorCode, it.LastErrorClass).Scan(&it.ID)
+}
+
+// ItemByPublicID loads a live item by its external id. A history version opens
+// by id too — a user holding a link to an older one can still see it — but a
+// deleted row never resolves.
+func (d *DB) ItemByPublicID(ctx context.Context, publicID string) (*Item, error) {
+	return scanItemRow(d.QueryRowContext(ctx, itemCols+` WHERE public_item_id = ? AND deleted_at IS NULL`, publicID))
+}
+
+// ItemByUserFact loads the current version for (user, task, fact).
 func (d *DB) ItemByUserFact(ctx context.Context, userID, taskID int64, factID string) (*Item, error) {
 	return scanItemRow(d.QueryRowContext(ctx,
-		itemCols+` WHERE user_id = ? AND task_id = ? AND fact_id = ? ORDER BY attempt DESC LIMIT 1`,
+		itemCols+` WHERE user_id = ? AND task_id = ? AND fact_id = ? AND`+currentItem,
 		userID, taskID, factID))
 }
 
@@ -292,9 +535,9 @@ func (d *DB) ItemByID(ctx context.Context, id int64) (*Item, error) {
 	return scanItemRow(d.QueryRowContext(ctx, itemCols+` WHERE id = ?`, id))
 }
 
-// ListItems lists a task's items ordered by row_seq, filtered by owner.
+// ListItems lists a task's current items ordered by row_seq, filtered by owner.
 func (d *DB) ListItems(ctx context.Context, userID, taskID int64, status string, since *time.Time, cursorRow int, cursorID int64, limit int) ([]Item, error) {
-	q := itemCols + ` WHERE user_id = ? AND task_id = ?`
+	q := itemCols + ` WHERE user_id = ? AND task_id = ? AND` + currentItem
 	args := []any{userID, taskID}
 	if status != "" {
 		q += ` AND status = ?`
@@ -328,7 +571,8 @@ func (d *DB) ListItems(ctx context.Context, userID, taskID int64, status string,
 
 // ExportRows returns rows for the export-data endpoint ordered by row_seq.
 func (d *DB) ExportRows(ctx context.Context, userID, taskID int64, cursor int, limit int) ([]Item, error) {
-	q := itemCols + ` WHERE user_id = ? AND task_id = ? AND row_seq > ? ORDER BY row_seq ASC, id ASC LIMIT ?`
+	q := itemCols + ` WHERE user_id = ? AND task_id = ? AND` + currentItem +
+		` AND row_seq > ? ORDER BY row_seq ASC, id ASC LIMIT ?`
 	rows, err := d.QueryContext(ctx, q, userID, taskID, cursor, limit)
 	if err != nil {
 		return nil, err
@@ -345,10 +589,10 @@ func (d *DB) ExportRows(ctx context.Context, userID, taskID int64, cursor int, l
 	return out, rows.Err()
 }
 
-// CountItemsByTask returns the total number of rows for an export.
+// CountItemsByTask returns the number of live current rows for an export.
 func (d *DB) CountItemsByTask(ctx context.Context, taskID int64) (int, error) {
 	var n int
-	err := d.QueryRowContext(ctx, `SELECT COUNT(1) FROM items WHERE task_id = ?`, taskID).Scan(&n)
+	err := d.QueryRowContext(ctx, `SELECT COUNT(1) FROM items WHERE task_id = ? AND`+currentItem, taskID).Scan(&n)
 	return n, err
 }
 
@@ -358,10 +602,12 @@ func (d *DB) NextRowSeq(ctx context.Context, taskID int64, daily bool, dayStart,
 	var err error
 	if daily {
 		err = d.QueryRowContext(ctx,
-			`SELECT MAX(row_seq) FROM items WHERE task_id = ? AND created_at >= ? AND created_at < ?`,
+			`SELECT MAX(row_seq) FROM items WHERE task_id = ? AND deleted_at IS NULL
+			 AND created_at >= ? AND created_at < ?`,
 			taskID, dayStart, dayEnd).Scan(&maxSeq)
 	} else {
-		err = d.QueryRowContext(ctx, `SELECT MAX(row_seq) FROM items WHERE task_id = ?`, taskID).Scan(&maxSeq)
+		err = d.QueryRowContext(ctx,
+			`SELECT MAX(row_seq) FROM items WHERE task_id = ? AND deleted_at IS NULL`, taskID).Scan(&maxSeq)
 	}
 	if err != nil {
 		return 0, err
@@ -435,10 +681,13 @@ func (d *DB) BumpManualRetry(ctx context.Context, id int64) error {
 	return err
 }
 
-// CountRecentItems counts items created in the last N days for retry quota.
+// CountRecentItems counts current items created in the last N days for the
+// user-level retry quota (B6).
 func (d *DB) CountRecentItems(ctx context.Context, userID int64, since time.Time) (int, error) {
 	var n int
-	err := d.QueryRowContext(ctx, `SELECT COUNT(1) FROM items WHERE user_id = ? AND created_at >= ?`, userID, since).Scan(&n)
+	err := d.QueryRowContext(ctx,
+		`SELECT COUNT(1) FROM items WHERE user_id = ? AND`+currentItem+` AND created_at >= ?`,
+		userID, since).Scan(&n)
 	return n, err
 }
 

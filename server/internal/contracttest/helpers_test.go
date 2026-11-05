@@ -132,12 +132,12 @@ func (e *Env) waitForItem(t *testing.T, seed *acceptanceSeed, factID string) *st
 	return nil
 }
 
-// itemByFact finds the newest item of a user by fact id, across tasks.
+// itemByFact finds the current item of a user by fact id, across tasks.
 func (e *Env) itemByFact(t *testing.T, userID int64, factID string) (*store.Item, error) {
 	t.Helper()
 	var id int64
 	err := e.DB.QueryRowContext(context.Background(),
-		`SELECT id FROM items WHERE user_id = ? AND fact_id = ? ORDER BY attempt DESC, id DESC LIMIT 1`,
+		`SELECT id FROM items WHERE user_id = ? AND fact_id = ? AND attempt = 0 AND deleted_at IS NULL`,
 		userID, factID).Scan(&id)
 	if err != nil {
 		if isNoRows(err) {

@@ -140,7 +140,7 @@ func seedItemFor(t *testing.T, env *Env, u *store.User) *store.Item {
 	}
 	it := &store.Item{
 		PublicID: "it_admin_N0001", UserID: u.ID, TaskID: task.ID, FactID: "N0001",
-		Attempt: 1, RowSeq: 1, ClaimText: "公司于 1999 年成立于深圳。", Workflow: "pending",
+		Attempt: 0, RowSeq: 1, ClaimText: "公司于 1999 年成立于深圳。", Workflow: "pending",
 		Status: enum.ItemReady, AdoptionStatus: enum.Adopt, PromptVersion: "pv_contract",
 		Rigor: enum.RigorFull, Provider: "stub", Version: 1,
 	}

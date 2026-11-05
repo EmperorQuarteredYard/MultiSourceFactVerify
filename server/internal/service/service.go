@@ -160,11 +160,11 @@ func (s *Service) submitOne(ctx context.Context, task *store.Task, c ClaimInput)
 	}
 
 	it := &store.Item{
-		PublicID:      idgen.ItemID(task.ExternalTaskID, c.FactID, 1),
+		PublicID:      idgen.ItemID(task.ExternalTaskID, c.FactID, 0),
 		UserID:        task.UserID,
 		TaskID:        task.ID,
 		FactID:        c.FactID,
-		Attempt:       1,
+		Attempt:       0,
 		RowSeq:        rowSeq,
 		ClaimText:     c.Text,
 		Workflow:      workflow,
@@ -235,19 +235,32 @@ func (s *Service) RetryItemWithQuota(ctx context.Context, it *store.Item, maxMan
 	return nil
 }
 
-// RecheckItem creates a new attempt and bills it separately (09 §2).
+// RecheckItem creates a new current version and bills it separately (09 §2).
+//
+// The old row becomes history: its attempt is pushed past the current maximum
+// inside the same transaction, and the new row takes attempt = 0 (02 §2.3).
+// That keeps every read path on a single constant predicate instead of a
+// subquery for the maximum.
 func (s *Service) RecheckItem(ctx context.Context, userID int64, publicItemID string) (*store.Item, error) {
 	old, err := s.DB.ItemByPublicID(ctx, publicItemID)
 	if err != nil || old.UserID != userID {
 		return nil, apperr.NotFound()
 	}
-	next := old.Attempt + 1
+	if old.Attempt != 0 {
+		// Only the current version can be re-checked; an older version has no
+		// live result to replace.
+		return nil, apperr.Conflict("只有当前版本可以重新核查")
+	}
+	task, err := s.DB.TaskByID(ctx, old.TaskID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
 	it := &store.Item{
-		PublicID:      idgen.ItemID(old.FactID, old.FactID, next), // rewritten below
+		PublicID:      idgen.ItemID(task.ExternalTaskID, old.FactID, 0),
 		UserID:        old.UserID,
 		TaskID:        old.TaskID,
 		FactID:        old.FactID,
-		Attempt:       next,
+		Attempt:       0,
 		RowSeq:        old.RowSeq,
 		ClaimText:     old.ClaimText,
 		Workflow:      old.Workflow,
@@ -256,19 +269,41 @@ func (s *Service) RecheckItem(ctx context.Context, userID int64, publicItemID st
 		Rigor:         old.Rigor,
 		Version:       1,
 	}
-	task, err := s.DB.TaskByID(ctx, old.TaskID)
-	if err != nil {
-		return nil, apperr.Internal(err)
-	}
-	it.PublicID = idgen.ItemID(task.ExternalTaskID, old.FactID, next)
-	if err := s.DB.CreateItem(ctx, it); err != nil {
+	if err := s.DB.RecheckCreate(ctx, old, it, idgen.ItemID(task.ExternalTaskID, old.FactID, 1)); err != nil {
+		s.Logger.Error("recheck create failed", "item_id", old.ID, "err", err)
 		return nil, apperr.Conflict("重新核查条目已存在")
 	}
-	_ = s.DB.UpdateItemState(ctx, old.ID, enum.ItemArchived, "", "")
 	if err := s.Queue.Push(ctx, it.ID); err != nil {
 		s.Logger.Error("recheck enqueue failed", "item_id", it.ID, "err", err)
 	}
 	return it, nil
+}
+
+// DeleteItem applies the delete rule in 02 §2.3 and returns the item that is
+// current afterwards. Deleting the current version restores the newest history
+// version; deleting a history version just removes it. A nil result means the
+// fact no longer has any live version.
+func (s *Service) DeleteItem(ctx context.Context, userID int64, publicItemID string) (*store.Item, error) {
+	it, err := s.DB.ItemByPublicID(ctx, publicItemID)
+	if err != nil || it.UserID != userID {
+		return nil, apperr.NotFound()
+	}
+	if it.Attempt > 0 {
+		return nil, s.DB.DeleteHistoryItem(ctx, it)
+	}
+	task, err := s.DB.TaskByID(ctx, it.TaskID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	// The restored row inherits the fact's identity, so links the user already
+	// holds keep resolving. The deleted row is renamed to a history id first,
+	// which frees the current one.
+	restored, err := s.DB.DeleteItemCurrent(ctx, it,
+		idgen.ItemID(task.ExternalTaskID, it.FactID, 1), it.PublicID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
+	return restored, nil
 }
 
 // RepublishItem recomputes the user-visible explanation after feedback changes

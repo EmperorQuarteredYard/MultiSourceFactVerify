@@ -1,24 +1,25 @@
 {
   "id": "rest.items.recheck",
-  "doc": "06 §2.3、09 §2",
-  "notes": "重新核查生成 attempt+1 的新条目，单独计费；原条目归档保留",
+  "doc": "06 §2.3、09 §2、02 §2.3",
+  "notes": "重新核查新建当前版本（attempt = 0），旧版本转为历史（attempt = max+1）；单独计费",
   "request": {
     "method": "POST",
-    "path": "/api/v1/items/it_208272_N0021/recheck",
+    "path": "/api/v1/items/<item_id>/recheck",
     "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-recheck-001" }
   },
   "fixtures": {
     "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],
-    "items": [{ "task_id": "208272", "fact_id": "N0021", "status": "ready", "attempt": 1 }],
+    "items": [{ "task_id": "208272", "fact_id": "N0021", "status": "ready", "attempt": 0 }],
     "credits": 100
   },
   "expected": {
     "status": 202,
-    "body": { "item_id": "it_208272_N0021_a2", "fact_id": "N0021", "attempt": 2, "status": "queued" },
+    "body": { "item_id": "<item_id>", "fact_id": "N0021", "attempt": 0, "status": "queued" },
     "assertions": [
-      "body.attempt == 2",
-      "原条目 status 变为 archived",
-      "新条目使用创建时生效的 prompt_version"
+      "body.attempt == 0（新条目是当前版本）",
+      "原条目 attempt 变为该 fact 的最大值 + 1，不再出现在列表/导出/进度里",
+      "新条目使用创建时生效的 prompt_version",
+      "新旧条目各自计费一次"
     ]
   }
 }
