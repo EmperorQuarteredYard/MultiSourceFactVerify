@@ -328,7 +328,11 @@
     state.reviewBusy = true;
     state.socket.send(JSON.stringify({
       v: 1, type: 'item.review',
-      payload: { item_id: it.item_id, action: action === 'stop' ? 'confirm' : 'confirm', external_action: action },
+      // external_action reports the platform-side outcome of the write that just
+      // happened: "continue" means it landed and the item is submitted, "stop"
+      // means the user finished this task here. A failed write never reaches
+      // this call — the handler returns early above.
+      payload: { item_id: it.item_id, action: 'confirm', external_action: action === 'stop' ? 'stop' : 'continue' },
     }));
     log('ok', 'item.review ' + it.item_id + ' → ' + action);
     setTimeout(function () {

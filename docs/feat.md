@@ -1102,6 +1102,34 @@ Q22–Q28 已由 `discuss/discussResult.md` 拍板，正文按决议改写。Q29
 
 ---
 
+### 2026-11-06 17:20 · A8 / A9 / A14 落地：page 任务不再置 completed、`submitted` 有了写入点、重写带上 session
+
+**1. A8（Q14）page 模式的任务不会被置为 `completed`**
+
+`publishTaskState` 对所有来源都调用 `finishTask`。page 模式的用户可以随时往同一个 `task_id` 继续提交
+新的 `fact_id`（02 §1.6），一旦被置成 `completed`，后续提交就再也不会被调度。现在
+`finishTask` 只在 `task.Source == xlsx` 时调用——xlsx 是固定行集，才有「全部终态」这个终点。
+02 §2.1 的状态表与 §1.6 的说明同步。
+
+**2. A9（Q15）`submitted` 的写入点**
+
+`enum.ItemSubmitted` 之前没有任何写入点，进度口径 `(submitted + archived) / total` 永远到不了 1。
+现在 `item.review` 的 `action = confirm` 写 `submitted`；`external_action = failed`（平台回填失败）时写
+`confirmed`，便于用户重试。`external_action` 的取值统一为 `continue` / `stop` / `failed`，
+06 §3.3 补一张「`action` × `external_action` → 状态」的对照表。同时修了一处：`item.updated` 之前用
+评审前的快照投影，状态变化不会出现在推送里。
+
+**3. A14（Q2）重写调用复用条目的 `PublicID` 作 session**
+
+`rewrite.Polish` 之前不传 `x-opencode-session`。OpenCode 对该头缺失返回 400（2026-10-23 实测），
+所以重写会永远走降级通道。现在签名改为 `Polish(ctx, sessionID, text)`，`handlePatchItem` 传
+`it.PublicID`——与核查调用用的是同一个 session 值。
+
+**代码**：`internal/orchestrator/orchestrator.go`（`publishTaskState` 的来源判断、`PublishTaskState` 导出）、`internal/transport/ws/gateway.go`（`handleItemReview`）、`internal/rewrite/rewrite.go`（`Polish` 签名）、`internal/transport/httpapi/task_handlers.go`、`extension/sidepanel/app.js`（`external_action` 取值）、`docs/design/{02,06}`
+**测试**：`internal/contracttest/lifecycle_test.go`（4 条：page 任务不完成、xlsx 任务会完成、confirm 产出 `submitted`、回填失败停在 `confirmed`，后两条走真实 WS 网关）；`internal/rewrite/rewrite_test.go`（新增 `TestPolishCarriesSessionID`，断言 session 值原样进入请求）。实测 `go test ./... -count=1` 全绿、`contracttest` 60 条顶层测试通过、`npm test` 52 条、扩展端 20 条通过。
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。

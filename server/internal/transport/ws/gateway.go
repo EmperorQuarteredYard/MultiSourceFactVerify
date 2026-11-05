@@ -363,8 +363,9 @@ func (g *Gateway) handleTaskStop(ctx context.Context, user *store.User, payload 
 
 func (g *Gateway) handleItemReview(ctx context.Context, user *store.User, payload json.RawMessage, out chan<- any) {
 	var p struct {
-		ItemID string `json:"item_id"`
-		Action string `json:"action"`
+		ItemID         string `json:"item_id"`
+		Action         string `json:"action"`
+		ExternalAction string `json:"external_action"`
 	}
 	if json.Unmarshal(payload, &p) != nil {
 		return
@@ -373,13 +374,32 @@ func (g *Gateway) handleItemReview(ctx context.Context, user *store.User, payloa
 	if err != nil || it.UserID != user.ID {
 		return
 	}
+	// `confirm` means "the user accepted this result and it goes back to the
+	// platform": in page mode the extension writes it into the platform's
+	// form, in xlsx mode it becomes part of the export. Both are the
+	// `submitted` state in 02 §2.2. Writing `confirmed` alone leaves progress
+	// stuck below 100% forever because nothing else ever produces `submitted`
+	// (Q15 / A9).
+	//
+	// `external_action` is the platform-side result the client reports for the
+	// same review: "failed" means the user accepted it but the write to the
+	// platform did not go through, which stays `confirmed` so it can be retried.
+	status := enum.ItemSubmitted
+	if p.ExternalAction == "failed" {
+		status = enum.ItemConfirmed
+	}
 	switch p.Action {
 	case "confirm":
-		_ = g.DB.UpdateItemState(ctx, it.ID, enum.ItemConfirmed, "", "")
+		_ = g.DB.UpdateItemState(ctx, it.ID, status, "", "")
 	case "skip":
 		_ = g.DB.UpdateItemState(ctx, it.ID, enum.ItemArchived, "", "")
 	case "manual":
 		_ = g.DB.UpdateItemState(ctx, it.ID, enum.ItemEditing, "", "")
+	}
+	// The view must show the state that was just written; `it` still holds the
+	// pre-review snapshot.
+	if fresh, err := g.DB.ItemByID(ctx, it.ID); err == nil {
+		it = fresh
 	}
 	if v, err := g.Claims.UserView(ctx, it); err == nil {
 		_, _ = g.Bus.Publish(ctx, user.ID, "item.updated", map[string]any{"item": v})

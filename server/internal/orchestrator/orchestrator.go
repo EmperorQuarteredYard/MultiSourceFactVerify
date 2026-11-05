@@ -500,6 +500,13 @@ func (o *Orchestrator) publishError(ctx context.Context, it *store.Item, ae *app
 	_, _ = o.opts.Bus.Publish(ctx, it.UserID, "error", p)
 }
 
+// PublishTaskState is the exported form used by integration tests to drive the
+// completion rule without running a whole item. It is a no-op outside tests in
+// practice: production calls it from ProcessItem after every transition.
+func (o *Orchestrator) PublishTaskState(ctx context.Context, taskID int64) {
+	o.publishTaskState(ctx, taskID)
+}
+
 func (o *Orchestrator) publishTaskState(ctx context.Context, taskID int64) {
 	task, err := o.opts.DB.TaskByID(ctx, taskID)
 	if err != nil {
@@ -510,7 +517,13 @@ func (o *Orchestrator) publishTaskState(ctx context.Context, taskID int64) {
 		return
 	}
 	// Every item has reached a terminal state → the task is done (02 §2.1).
-	if counts.Total > 0 && allTerminal(counts) {
+	//
+	// Only xlsx batches have an end: they are uploaded as a fixed set of rows,
+	// so "no item left to work on" really means done. A page-mode task stays
+	// running forever because the user can keep submitting new facts into the
+	// same task id (02 §1.6), and marking it completed would refuse the next
+	// claim (Q14 / A8).
+	if task.Source == enum.SourceXlsx && counts.Total > 0 && allTerminal(counts) {
 		o.finishTask(ctx, task, counts)
 	}
 

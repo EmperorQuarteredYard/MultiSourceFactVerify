@@ -37,7 +37,13 @@ const systemPrompt = `你是文本润色助手。用户会给你一段事实核�
 
 // Polish returns the rewritten text. On any failure it returns the original
 // unchanged, so a save is never blocked by the model (Q2).
-func (r *Rewriter) Polish(ctx context.Context, text string) string {
+//
+// sessionID is the item's public id (A14 / Q2): the verification call already
+// uses it as `x-opencode-session`, and OpenCode rejects a request without that
+// header, so rewriting an item must carry the same value or it always falls
+// through to the fallback channel. An empty session still works on the plain
+// DeepSeek path.
+func (r *Rewriter) Polish(ctx context.Context, sessionID, text string) string {
 	if r == nil || !r.Enabled {
 		return text
 	}
@@ -50,8 +56,8 @@ func (r *Rewriter) Polish(ctx context.Context, text string) string {
 			{Role: model.RoleUser, Content: text},
 		},
 		MaxTokens: 2048,
-		// Rewriting is not part of a verification item, so it carries no
-		// session id and no tool definitions.
+		SessionID: sessionID,
+		// No tool definitions: rewriting is a single-shot text task.
 	})
 	if err != nil || resp == nil {
 		return text

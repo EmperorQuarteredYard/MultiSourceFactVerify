@@ -249,7 +249,7 @@ func (s *Server) handlePatchItem(w http.ResponseWriter, r *http.Request) {
 	// is free (platform absorbs it) and falls back to the user's text on any
 	// model failure, so it can never block the save.
 	if req.Explanation != nil && strings.TrimSpace(*req.Explanation) != "" {
-		polished := s.Rewriter.Polish(r.Context(), *req.Explanation)
+		polished := s.Rewriter.Polish(r.Context(), it.PublicID, *req.Explanation)
 		req.Explanation = &polished
 	}
 	override, _ := json.Marshal(req)
