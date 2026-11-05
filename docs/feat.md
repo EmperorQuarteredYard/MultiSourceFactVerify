@@ -21,7 +21,7 @@
 | 模块 | 状态 | 验证方式 | 代码位置 | 测试位置 |
 |---|---|---|---|---|
 | 工程骨架、配置、容器 | 已实现 | `go build ./...` 通过；MySQL/Redis 容器已起 | `cmd/{api,worker,contractgen}/main.go`、`internal/config/config.go`、`compose/docker-compose.yml`、`server/.env.example` | —（由 build/vet 与后续集成测试覆盖） |
-| 数据层迁移 | 已实现 | `api migrate` 执行成功，库中 24 张表（0001 的 23 张 + 0004 的 `tool_call_logs`；0002/0003 是加列） | `migrations/0001_init.sql`、`migrations/0004_tool_call_logs.sql`、`internal/store/store.go`（迁移执行） | —（由 `contracttest` 的 `Reset`/seed 间接覆盖） |
+| 数据层迁移 | 已实现 | 2026-11-06 起为 PostgreSQL 17 + pgvector（ADR-040）；`api migrate` 对 `msfv_contract` 执行成功，24 张表（0001 的 23 张 + 0004 的 `tool_call_logs`；0002/0003 是加列）。MySQL 版迁入 `migrations/mysql-archive/` | `migrations/0001_init.sql`、`migrations/0004_tool_call_logs.sql`、`internal/store/store.go`（迁移执行、`rebind`、`SplitStatements`） | `internal/store/store_test.go`（`TestRebind` / `TestSplitStatements`）；由 `contracttest` 的 `Reset`/seed 间接覆盖 |
 | 账号（注册/登录/刷新） | 已实现 | 公开注册、邀请码注册、刷新轮换均已写；注册/登录实测通过 | `internal/auth/auth.go`、`internal/transport/httpapi/auth_handlers.go`、`internal/store/{users,invites}.go` | `internal/auth/token_test.go`；`internal/contracttest/rest_test.go`（`rest.auth.*`） |
 | API Key | 已实现 | 创建返回完整 key 一次；列表只回前缀 | `internal/auth/auth.go`（`NewAPIKey` / `AuthenticateAPIKey`）、`internal/transport/httpapi/auth_handlers.go` | `internal/contracttest/rest_test.go`（`rest.keys.*`） |
 | 任务（page/xlsx 建任务、列表、详情、统计） | 已实现 | `POST /tasks` 幂等实测 `created` 两次 true/false | `internal/transport/httpapi/task_handlers.go`、`internal/store/tasks.go` | `internal/contracttest/rest_test.go`（`rest.tasks.*`） |
@@ -965,6 +965,45 @@ Q22–Q28 已由 `discuss/discussResult.md` 拍板，正文按决议改写。Q29
 
 **代码**：无（设计与文档，未改 `server/`、`web/`、`extension/`）
 **测试**：无。未改代码，故无可跑的测试；本轮只执行了只读核验——`go test ./...` 全绿（`contracttest` 因未设 `MSFV_CONTRACT_DSN` 为 9 通过 / 38 跳过）、`npm test` 52 条通过、`extension` 20 条通过。设计与迁移步骤（13 §13）**尚未执行**，标为待验证。
+
+---
+
+### 2026-11-06 14:10 · P0a 完成：数据库迁移到 PostgreSQL 17，全部迁移按 PG 方言重写
+
+**背景**：ADR-040 拍板把主库从 MySQL 8 换到 PostgreSQL 17 + pgvector。这一步只做方言迁移，`attempt` 语义改造（A11）留到下一条，因为两者虽然同属 P0，但要分开验证。
+
+**1. 驱动与连接层**
+
+- 依赖 `github.com/jackc/pgx/v5 v5.6.0`（`stdlib` 适配 `database/sql`），移除 `go-sql-driver/mysql`
+- `store.DB` 不再内嵌 `*sql.DB`，改为持有私有句柄并提供 `ExecContext` / `QueryContext` / `QueryRowContext` / `BeginTx` / `PingContext` / `Close`
+- **新增 `rebind`**：全部 SQL 仍写 `?` 占位符，发往驱动前改写成 `$1…$n`。理由是 `ListItems` / `ListTasks` / `RecentToolCalls` 等 10 处查询在运行时拼接条件，改写成静态位置编号会在后续改动中静默错位。`rebind` 跳过字符串字面量、双引号标识符与两类注释，`?` 出现在 `LIKE` 模式里也安全
+- `store.Tx` 是同一套 rebind 的事务包装，`updateItemResultTx` 等 6 处 `BeginTx` 调用点签名随之改变
+
+**2. 迁移文件**
+
+- `0001–0004` 按 PG 方言重写：`bigint GENERATED ALWAYS AS IDENTITY`、`timestamptz`、`boolean`、`text`、`numeric(5,4)`；`ON UPDATE CURRENT_TIMESTAMP` 改由 `set_updated_at()` 触发器维护（`users` / `tasks` / `items` / `domain_rules` 四张表）
+- MySQL 原版移入 `migrations/mysql-archive/`，只作历史参考，`embed.go` 的 `*.sql` 不会匹配子目录
+- `SplitStatements` 增加 dollar-quote 状态机：`$$ … ; … $$` 内的分号不再切断语句。同时把注释判定限定在行首，字符串里的 `--` 不再被丢掉
+
+**3. 语义差异逐项处理**（ADR-040 的 6 条表）
+
+| 差异 | 处理 |
+|---|---|
+| 自增回填 | 4 处 `LastInsertId()` → `INSERT … RETURNING id`（`CreateTask` / `CreateItem` / `CreateUser` / `CreateAPIKey`） |
+| 布尔聚合 | `SUM(bool)` → `count(*) FILTER (WHERE …)`，共 5 处（`ToolTotals` / `TopToolDomains` / `CacheShiftByDay` / 管理端统计） |
+| `DATE_FORMAT` | `to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')` |
+| `TRUNCATE` 不重置自增 | 契约测试 `Reset` 改 `TRUNCATE … RESTART IDENTITY CASCADE`，并拼成一条语句 |
+| `ON DUPLICATE KEY UPDATE` | `ON CONFLICT (user_id, usage_date) DO UPDATE SET … = EXCLUDED.…` |
+| 大小写不敏感 | PG 默认区分。邀请码在 `ConsumeInviteCode` / `CreateInviteCode` / `consumeInvite` 三处统一大写归一化，新增 `httpapi.NormalizeInviteCode` |
+| 隔离级别 | 不显式设置，走 PG 默认 `READ COMMITTED`；`billing` / `orchestrator` / 并发幂等三条契约复跑通过 |
+
+**4. 环境与工程**
+
+- `compose/docker-compose.yml`：`mysql` 段换成 `pgvector/pgvector:pg17`（`msfv-postgres`，端口 15432），卷 `mysql-data` → `pg-data`，`DATABASE_URL` 默认值改为 `postgres://…`
+- `server/.env.example`、`config.Load` 的 `DATABASE_URL` 默认值、`Dockerfile` 注释同步
+
+**代码**：`internal/store/store.go`（`Open`、`rebind`、`Tx`、`Migrate`、`SplitStatements`、`scanDollarTag`）、`internal/store/{tasks,users,billing,invites,toolcalls}.go`、`internal/transport/httpapi/{admin_handlers,auth_handlers}.go`、`internal/config/config.go`、`migrations/0001–0004`（新 PG 版）、`migrations/mysql-archive/`、`compose/docker-compose.yml`、`server/.env.example`、`server/Dockerfile`、`cmd/{api,worker,replay}/main.go`
+**测试**：`internal/store/store_test.go`（`TestRebind` 8 条、`TestSplitStatements` 3 条）、`internal/contracttest/dsn_test.go`（`TestDBName` 5 条）；集成侧 `MSFV_CONTRACT_DSN=postgres://…@127.0.0.1:15432/msfv_contract` 下 `go test ./internal/contracttest -count=1` 全绿——48 条顶层测试通过，其中 REST+errors 27 条、WS 7 条、验收 6 条、admin 4 条、billing 4 条、events 6 条、folding 4 条。`go build ./...` / `go vet ./...` / `go test ./... -count=1` 通过。
 
 ---
 
