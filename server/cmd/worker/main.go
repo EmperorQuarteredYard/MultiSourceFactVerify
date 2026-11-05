@@ -12,6 +12,7 @@ import (
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/channels"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/config"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/budget"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/pricing"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/prompt"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/events"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/orchestrator"
@@ -63,6 +64,8 @@ func main() {
 		Blocks:        prompt.DefaultBlocks(),
 		Limits:        budget.Limits{MaxSearch: cfg.MaxSearchPerItem, MaxFetch: cfg.MaxFetchPerItem, MaxChars: cfg.FetchTextMaxChars, MaxTokens: cfg.MaxTokensPerItem},
 		Prices:        cfg.Prices(),
+		ToolRates:     cfg.ToolRates(),
+		ModelRates:    pricing.DefaultModelRates(),
 		ServerVersion: cfg.ServerVersion,
 		PromptVersion: cfg.PromptVersion,
 		ItemTimeout:   time.Duration(cfg.ItemTimeoutSeconds) * time.Second,

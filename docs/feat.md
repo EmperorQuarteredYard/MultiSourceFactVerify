@@ -1,7 +1,14 @@
 # 开发进度记录
 
-**最后更新**：2026-10-23 23:45
-**当前阶段**：P0–P6 主体代码已落地；P2 生成器与自动化测试跑通；P5b/P5c 已用真实 key 跑通 1 条真实陈述（08:33）；P7 扩展端 xlsx 导出已实现并通过真实服务端端到端验证；P8 验收场景 6 条与样本集加载器已跑通。剩余：page 模式 DOM、Apifox 导入实测、真实样本批量回放。
+**最后更新**：2026-11-06 00:27
+**当前阶段**：P0–P6 主体代码已落地；P2 生成器与自动化测试跑通；P5b/P5c 已用真实 key 跑通 1 条真实陈述（08:33）；P7 扩展端 xlsx 导出已实现并通过真实服务端端到端验证；P8 验收场景 6 条与样本集加载器已跑通。**Alpha 0.0.1 的三个静态前端（用户站 / 管理端 / sidepanel）已落地并可人工走通（2026-10-24）**。
+
+**2026-11 状态转折**：Q1–Q35 全部拍板，设计侧新增 13 文档（历史证据库与 RAG）与 ADR-040/041/042，
+数据库决定迁 **PostgreSQL 17 + pgvector**，`attempt` 语义改为「0 = 当前版本」。
+**代码尚未跟上**：仍是 MySQL、仍是旧 `attempt` 语义、RAG 三表未建。
+已决未落地的动作项见 `discuss/discussion.md` §2（A1–A19）；第一阶段是 P0 方言迁移 + 版本语义改造。
+
+剩余：page 模式真实 DOM、Apifox 导入实测、真实样本批量回放、Alpha D 节接口补齐、P0–P3 迁移与 RAG。
 
 记录规则见 `CLAUDE.md`「进度记录」一节：每完成一项就追加一条带时间戳的记录，**每条都要带 `**代码**`（实现位置）与 `**测试**`（测试位置）两行**，历史条目不改，只追加。
 
@@ -14,7 +21,7 @@
 | 模块 | 状态 | 验证方式 | 代码位置 | 测试位置 |
 |---|---|---|---|---|
 | 工程骨架、配置、容器 | 已实现 | `go build ./...` 通过；MySQL/Redis 容器已起 | `cmd/{api,worker,contractgen}/main.go`、`internal/config/config.go`、`compose/docker-compose.yml`、`server/.env.example` | —（由 build/vet 与后续集成测试覆盖） |
-| 数据层迁移 | 已实现 | `api migrate` 执行成功，库中 23 张表 | `migrations/0001_init.sql`、`internal/store/store.go`（迁移执行） | —（由 `contracttest` 的 `Reset`/seed 间接覆盖） |
+| 数据层迁移 | 已实现 | `api migrate` 执行成功，库中 24 张表（0001 的 23 张 + 0004 的 `tool_call_logs`；0002/0003 是加列） | `migrations/0001_init.sql`、`migrations/0004_tool_call_logs.sql`、`internal/store/store.go`（迁移执行） | —（由 `contracttest` 的 `Reset`/seed 间接覆盖） |
 | 账号（注册/登录/刷新） | 已实现 | 公开注册、邀请码注册、刷新轮换均已写；注册/登录实测通过 | `internal/auth/auth.go`、`internal/transport/httpapi/auth_handlers.go`、`internal/store/{users,invites}.go` | `internal/auth/token_test.go`；`internal/contracttest/rest_test.go`（`rest.auth.*`） |
 | API Key | 已实现 | 创建返回完整 key 一次；列表只回前缀 | `internal/auth/auth.go`（`NewAPIKey` / `AuthenticateAPIKey`）、`internal/transport/httpapi/auth_handlers.go` | `internal/contracttest/rest_test.go`（`rest.keys.*`） |
 | 任务（page/xlsx 建任务、列表、详情、统计） | 已实现 | `POST /tasks` 幂等实测 `created` 两次 true/false | `internal/transport/httpapi/task_handlers.go`、`internal/store/tasks.go` | `internal/contracttest/rest_test.go`（`rest.tasks.*`） |
@@ -32,10 +39,16 @@
 | 契约生成器 `cmd/contractgen` | 已实现 | `go run ./cmd/contractgen` 产出 `apifox-test-cases.json` + `requests.http`；`gen` 包有单测含防手改校验（12:30 重跑确认产物可复现） | `cmd/contractgen/main.go`、`internal/contracts/gen/gen.go` | `internal/contracts/gen/gen_test.go`（5 条） |
 | 契约自动化测试 | 已实现 | `contracttest` 集成：REST+errors 24 通过 / 5 跳过，WS 7 通过（12:25 复核） | `internal/contracttest/{env_test,helpers_test,rest_test,ws_test}.go`、`internal/contracts/match/match.go` | `internal/contracttest/rest_test.go`、`ws_test.go`；`internal/contracts/match/match_test.go`（8 条） |
 | P8 验收场景 | 已实现 | 6 条：page 模式落库与统计、xlsx 100 行→97、信息边界、`E_QUOTA_EXCEEDED` 不折叠、预算触顶不计费、并发幂等 | 被测实现见上各行 | `internal/contracttest/acceptance_test.go`（6 条） |
-| 样本集加载器（`manual/example.xlsx`） | 已实现 | `internal/samples`：Excel 直读 + 100 行结构校验；12 条测试通过（13:40 复核） | `internal/samples/samples.go` | `internal/samples/samples_test.go`（12 条） |
+| 样本集加载器（`docs/Examples/example.xlsx`） | 已实现 | `internal/samples`：Excel 直读 + 100 行结构校验；12 条测试通过（2026-11-06 修复目录搬迁后失效的 `Path()`） | `internal/samples/samples.go` | `internal/samples/samples_test.go`（12 条） |
 | 真实核查评估（样本集回放） | **未实现** | 无对应测试，`MSFV_SAMPLE_LIVE` 不存在 | —（未开始） | —（未开始） |
 | 额度过期监控（B9 `/v1/usage`） | 已实现 | 解析器 + 分级 + 快照落库 + Redis 缓存；**真实 key 已验证端点结构**（08:33） | `internal/quota/{quota,monitor}.go`、`internal/store/quota.go` | `internal/quota/quota_test.go`（8 条） |
 | 扩展端 xlsx 导出 | 已实现 | `extension/src/export.js` + 20 条 Node 测试（含 5000 行 / 3 页 / 3 文件）；已对真实服务端跑通 10 行 3 页拉取并生成 4 个文件（12:15，14:10 补 5000 行用例） | `extension/src/export.js` | `extension/test/export.test.js`（20 条，`cd extension && npm test`） |
+| Alpha·用户站（静态） | 已实现 | 登录 / 注册 / Key / 积分 / 任务与条目 / 上传 / 设置 / 手册全部页面可点；单测 + 渲染冒烟共 52 条全绿 | `web/user/{index.html,app.js}`、`web/shared/{mock,ui}/` | `web/test/*.test.js`（`npm test`） |
+| Alpha·管理端（静态） | 已实现 | 登录 + 403 页、仪表盘、条目（含 argument/provider/detail）、用户、审计、提示词只读、缺口页 | `web/admin/{index.html,app.js}` | `web/test/pages.test.js` |
+| Alpha·sidepanel（静态） | 已实现 | manifest / background / 工作台 / 样例页 / 配置 / 日志；WS 模拟与三级校验可跑通 | `extension/{manifest.json,background.js,sidepanel.html}`、`extension/sidepanel/app.js`、`extension/src/*`、`extension/demo/platform.html` | `web/test/{adapter,pages}.test.js` |
+| Alpha·mock 层 | 已实现 | 契约派生 + 一致性检查；25 条用户路由 + 15 条管理端/缺口路由 + WS 事件 | `tools/build-web-assets.js`、`web/shared/mock/*.js` | `web/test/mock.test.js`（37 条） |
+| 工具调用记录与成本归因 | 已实现 | `tool_call_logs` 每次调用一行；`item_cost_logs` 拆工具/模型成本；管理端两个只读接口 | `migrations/0004_tool_call_logs.sql`、`internal/store/toolcalls.go`、`internal/orchestrator/orchestrator.go` | `internal/contracttest/toolcost_test.go`（8 条）；契约 `rest/admin.tool_{usage,calls}.json` |
+| Alpha·服务端缺口 | **未实现** | `docs/ALPHA-PLAN.md` D-1…D-13 与 F-1…F-3 均未动手；Q7/Q9/Q13 待拍板 | — | — |
 
 > 契约集成测试需要专用库与 Redis 非 0 号库，见 `server/.env.example` 末尾的 `MSFV_CONTRACT_DSN` / `MSFV_CONTRACT_REDIS_URL`；未设置时自动跳过。
 
@@ -60,7 +73,7 @@
 - **worker**：Redis 队列消费、崩溃恢复（`RequeueProcessing`）、并发池
 - **契约样本**：`testdata/contracts/` 43 个 JSON（rest 19、errors 6、parse 6、ws 6、billing 4、budget 2）
 
-**代码**：`cmd/api/main.go`、`cmd/worker/main.go`、`internal/config/config.go`、`internal/store/{store,tasks,users,billing,invites,url,quota}.go`、`internal/domain/{apperr,enum,item,parse,budget,prompt,pricing}/`、`internal/service/service.go`、`internal/orchestrator/orchestrator.go`、`internal/transport/httpapi/{routes,server,auth_handlers,authmw,task_handlers,credits_handlers,idempotency}.go`、`internal/transport/ws/gateway.go`、`internal/model/{model,openai,anthropic,stub}.go`、`internal/tools/tools.go`、`internal/events/{bus,local}.go`、`internal/queue/queue.go`、`internal/worker/worker.go`、`internal/idgen/idgen.go`、`migrations/0001_init.sql`
+**代码**：`cmd/api/main.go`、`cmd/worker/main.go`、`internal/config/config.go`、`internal/store/{store,tasks,users,billing,invites,url,quota}.go`、`internal/domain/{apperr,enum,item,parse,budget,prompt,pricing}/`、`internal/service/service.go`、`internal/orchestrator/orchestrator.go`、`internal/transport/httpapi/{routes,server,auth_handlers,authmw,task_handlers,credits_handlers,idempotency}.go`、`internal/transport/ws/gateway.go`、`internal/model/{model,openai,anthropic,stub}.go`、`internal/tools/tools.go`、`internal/events/{bus,local}.go`、`internal/queue/queuse.go`、`internal/worker/worker.go`、`internal/idgen/idgen.go`、`migrations/0001_init.sql`
 **测试**：本条目只落实现，测试在后续条目补齐；当前覆盖见下面各条目
 
 ### 2026-10-23 01:25 · 构建与静态检查通过
@@ -108,7 +121,7 @@
 
 ### 2026-10-23 01:45 · 文档口径切换：Cherry Studio → Apifox
 
-`CLAUDE.md`、`docs/handoff.md`、`docs/MVP-PLAN.md`、`manual/design/10`、`manual/design/12`、`manual/design/README.md` 同步改为 Apifox。依据：
+`CLAUDE.md`、`docs/handoff.md`、`docs/MVP-PLAN.md`、`docs/design/10`、`docs/design/12`、`docs/design/README.md` 同步改为 Apifox。依据：
 
 - Apifox 原生格式导入包含「接口、数据模型、环境、测试用例、测试套件」
 - OpenAPI / Postman 导入**只带接口**，不带测试用例
@@ -703,6 +716,256 @@ token 与延迟上升是因为**成功产出了结果**（修复前 11 条根本
 **代码**：`server/Dockerfile`、`server/.dockerignore`、`compose/docker-compose.yml`
 **测试**：无新增；`internal/contracttest` 复跑确认未受影响
 
+### 2026-10-24 01:00–03:10 · Alpha 0.0.1 三个静态前端（用户站 / 管理端 / sidepanel）
+
+零构建原生 HTML/CSS/JS，**不连后端**：请求由页面内的 mock 应答，数据从 `server/testdata/contracts/`
+机械派生（`tools/build-web-assets.js`），因此契约仍是唯一事实来源。
+
+**1. mock 层（`web/shared/mock/`）**
+
+- `contracts.js`：由 `tools/build-web-assets.js` 从 48 个契约样本生成，注入 34 个 id；改契约后不重跑生成器会被测试拦下
+- `scenario.js`：枚举（rigors / adoption / error 文案）、阈值、导出行为全部取自契约；契约未固定的演示数据逐条标 `DEMO:` 注释
+- `api.js`：实现 06 §2 的 25 条用户路由 + 13 条 Alpha 缺口路由（标 `GAP:`），含鉴权区分（Bearer vs X-Api-Key）、403/401 语义、幂等与审计副作用
+- `ws.js`：实现 06 §3 的 hello / hello_ack / claim.submit / item.created / item.updated / item.result / task.state / task.done / error / ping-pong / replay_truncated
+
+**2. 用户站（`web/user/`）**：登录、注册（先读 signup-policy）、Key 管理（完整 key 只显示一次、禁用、物理删除）、积分与流水（类型 + 时间筛选、充值占位）、任务列表与详情、条目详情与人工编辑、xlsx 上传（列映射 + 预览）、账号设置（邀请码升级、预警阈值）、用户手册（05 §1.7 六条）、契约覆盖页
+
+**3. 管理端（`web/admin/`）**：JWT 登录 + `GET /me` 判角色、403 页、仪表盘（总量 / 按通道 / 计费 / 额度三窗口 / 模型成本）、条目查询与详情（`argument` / `provider` / `prompt_version` / `detail` 均可见）、用户列表与详情、赠送积分、改角色、审计日志、提示词只读（只列区块与版本，**不渲染提示词文本**，06 §5）、Alpha 缺口页
+
+**4. sidepanel（`extension/`）**：`manifest.json`（03 §9 全部权限）、`background.js`、`sidepanel.html` + `sidepanel/app.js`（工作台 / 样例页 / 配置 / 日志）、`src/selectors.js`（版本化选择器表）、`src/claim-adapter.js`（含 React 受控写入）、`src/evidence-probe.js`（可达性分类 + raw_key_text 子串命中）、`demo/platform.html`（按 03 §2.2 复刻的样例作业页）
+
+**5. 发现的实现缺陷与口径冲突**：写入 `manual/discussion.md` §0 共 9 条（Q7–Q15），其中 Q7 / Q9 / Q13 标为阻塞；`docs/ALPHA-PLAN.md` 的基线数字、D 节、验收节同步更正
+
+**代码**：`tools/build-web-assets.js`、`tools/dom-stub.js`、`web/shared/mock/{scenario,api,ws}.js`、`web/shared/ui/{ui.js,base.css}`、`web/user/{index.html,app.js}`、`web/admin/{index.html,app.js}`、`extension/{manifest.json,background.js,sidepanel.html}`、`extension/sidepanel/app.js`、`extension/src/{selectors,claim-adapter,evidence-probe}.js`、`extension/demo/platform.html`、`package.json`
+**测试**：`web/test/mock.test.js`（32 条）、`web/test/pages.test.js`（3 条，三个应用各路由渲染冒烟）、`web/test/adapter.test.js`（12 条，选择器 / 受控写入 / 子串命中 / 页面分类）；共 47 条，`npm test` 全绿；`extension` 原有 20 条不受影响
+
+### 2026-10-24 03:20 · 静态前端浏览器实测（headless Chrome）
+
+用 headless Chrome 走了一遍，修正了三处只有真实渲染才会暴露的问题：
+
+1. **`global.fetch` 在浏览器里不存在**：`api.js` 的 UMD 工厂拿不到包装函数的 `global` 参数，页面白屏。改为在工厂内取 `self`/`globalThis`（`G.fetch`）。Node 测试覆盖不到这一点，因为 Node 里 `global` 恰好存在。
+2. **sidepanel 读不到样例页**：样例页 iframe 原本只挂在「样例页」标签下，工作台点「开始」时读不到题目。改为常驻一个 `#platform-host`，切标签时把 iframe 搬到 body 下隐藏，保留表单状态。
+3. **证据探测只在 `item.result` 触发**：幂等重放走的是 `item.updated`，第二条起证据行停在「待打开」。改为任何带 `illusion` 的事件都触发探测（06 §3.3 的两种到达路径都要覆盖）。
+
+同时把演示数据的自洽性补上：`DEMO_LEDGER` 的 `balance_after` 现在逐行可核对，且末值为 `credits.balance.warn` 契约固定的 20（新增测试守护）；Key 列表不再显示契约里的 `<key_prefix_masked>` 占位符。
+
+人工走过并截图确认的路径：用户站 登录 / 任务 / 任务详情 / 条目详情 / Key / 积分 / 上传（含列映射预览）/ 设置 / 手册；管理端 仪表盘 / 条目查询与详情 / 用户 / 审计 / 提示词 / 缺口页；sidepanel 握手 → 读样例页 → claim.submit → item.result → 证据着色（权威/非权威 + 全部命中）→ 回填 → 点「提交并继续」→ 样例页翻到下一题。
+
+**代码**：`web/shared/mock/api.js`（`G`）、`extension/sidepanel/app.js`（`ensurePlatformFrame` / `parkPlatformFrame`）、`web/shared/mock/scenario.js`（`DEMO_LEDGER`、`buildKeys`）、`extension/demo/platform.html`（fact_id 改为 N9001–N9003，避免与预置条目冲突）
+**测试**：`web/test/mock.test.js` 新增「ledger rows are internally consistent and end at the contract balance」，共 47 条全绿；浏览器行为由 headless Chrome 人工确认，未写成自动化（无浏览器驱动依赖）
+
+### 2026-10-24 08:17–09:05 · 纯陈述回放（20 条 · lite 档）+ `cmd/replay` 支持 `-claims`
+
+**1. `cmd/replay -claims <file>`**：读一行一条的纯陈述文件，空行忽略、首行 BOM 剥除，`fact_id` 生成 `C0001…`。
+报告新增 `source` / `has_reference` 两个字段——纯陈述没有人工参考答案，`adoption_match` / `rewrite_filled` /
+`domain_overlap` 恒为 0，报告必须自证这一点，否则会被误读成回归信号。`-all` 改为按实际行数取值，不再硬编码 100。
+
+**2. 20 条实测（`temp/claimsForTest.txt`，全部为清史 / 英语考试 / 履约保函三类陈述）**
+
+- 19 成功 / 1 失败（C0012 `E_BUDGET_EXHAUSTED`，39,274 token，不计费）
+- 每条耗时 17.7 s 均值 / 13.0 s P50 / 52.8 s P95；每条 21,481 token、2.70 次模型调用
+- 缓存命中率 54.8%，空闲时段 ¥0.0146/条
+- 扣费 19 × 2 = 38 积分（lite 单价 2），`consume_records` 与 `credit_ledger` 对账一致
+- **lite 档 45 条证据的 `raw_key_text` 全为空**（符合 07 §1.1 对 lite 的定义，但使拓展端第二层校验全部退化为 `n/a`）
+- 结论：换档位不降本——lite 的 token 与 full 基本持平，成本反因命中率下降略高；成本结构在输入侧
+
+**3. 完整数据与逐条结论**写入 `manual/replay-report.md` §7–§13（作为第二次独立实测追加，未覆盖 2026-10-23 的 §1–§6）；
+汇总脚本 `tools/replay-summary.js` 可从 JSON 重新生成表格。
+
+**代码**：`server/internal/samples/samples.go`（`LoadClaims`）、`server/cmd/replay/main.go`（`-claims`、`Report.Source` / `HasReference`）、`tools/replay-summary.js`
+**测试**：`server/internal/samples/samples_test.go` 新增 `TestLoadClaims`、`TestLoadClaimsStripsBOM`、`TestLoadClaimsRejectsEmptyFile`（3 条）；`go test ./internal/samples/ ./internal/domain/...` 全绿。回放本身是观测，不设通过阈值
+
+### 2026-10-24 09:20–10:40 · 工具调用级记录与成本归因 + 管理端工具成本页
+
+**背景**：§14 的补算发现工具费（¥0.005/次 × 60 次）占这一轮回放成本的 50.6%，而**系统此前根本无法在生产中算出这个数**——
+只有 `items.search_calls` / `fetch_calls` 两个计数，`item_cost_logs.est_cost_micros` 恒写 0。本次补上调用级记录与成本拆分。
+
+**1. 数据层（migration 0004）**
+
+- 新表 `tool_call_logs`：每次上游调用一行，含 `kind` / `target` / `target_hash` / `domain` / `from_cache` / `result_count` / `chars_out` / `latency_ms` / `error_code`。缓存命中同样记录，否则无法证明缓存生效
+- `item_cost_logs` 增加 `tool_cost_micros` / `model_cost_micros`，二者之和为 `est_cost_micros`
+
+**2. 写入路径**
+
+- `orchestrator.runTool` 在每次 `search` / `fetch` 后写 `tool_call_logs`（成功与失败都记）；写失败不影响条目
+- `budget.Meter` 增加 `CacheHitTokens` / `CacheMissTokens` / `OutputTokens` 拆分（预算上限仍用 `Tokens` 总和，不改口径）
+- `persistResult` 按 `pricing.ToolRates`（¥0.005/次，无峰谷）与 `pricing.ModelRates`（token 价目）分别计价写入 `item_cost_logs`
+
+**3. 管理端**
+
+- `GET /admin/v1/tool-usage`：总量、缓存命中率、工具/模型成本拆分、按天命中率趋势、抓取最多的域名；`since` 标明窗口
+- `GET /admin/v1/tool-calls`：调用明细，支持 `item_id` / `kind` 过滤（`kind` 非 `search|fetch` 返回 400）
+- `GET /admin/v1/items/{id}` 增加 `tool_calls` 与 `tool_cost`，让「贵在检索还是贵在 token」能落到单条目
+- 前端新增「工具与成本」页；条目详情页增加成本拆分卡与调用明细表
+
+**4. 文档**
+
+- `08` 新增 §4.1（调用级记录）与 §5（成本控制，按性价比排序的 6 条措施 + 3 条不建议）
+- `09` 新增 §8.1（工具与模型分开计价）/ §8.2（管理端展示要求）
+- `05 §2.9`、`06 §2.6`、`02 §4` 同步；06 的管理端路径统一补上 `/v1` 前缀（此前文档写 `/admin/...`，实际路由是 `/admin/v1/...`）
+- `replay-report.md` §14 记录补算结果与降低方法
+
+**5. 配置**：`TOOL_SEARCH_YUAN_PER_CALL` / `TOOL_FETCH_YUAN_PER_CALL`（默认 0.005）；`ToolRates.Set()` 区分「未配置」与「配置为 0」
+
+**代码**：`server/migrations/0004_tool_call_logs.sql`、`server/internal/store/toolcalls.go`、`server/internal/store/billing.go`（`LogCost` 签名）、`server/internal/domain/pricing/tool.go`、`server/internal/domain/budget/budget.go`（`AddUsage`）、`server/internal/orchestrator/orchestrator.go`（`runTool` / `logTool` / `persistResult`）、`server/internal/transport/httpapi/{admin_handlers,routes,server}.go`、`server/internal/config/config.go`、`web/admin/app.js`、`web/shared/mock/{scenario,api}.js`
+**测试**：`server/internal/contracttest/toolcost_test.go`（8 条：调用逐条落库、缓存命中、成本拆分、两个管理端接口、条目视图、用户端不泄露、失败也记码）；`web/test/mock.test.js` 新增 5 条工具成本用例（共 52 条）；新增契约样本 `rest/admin.tool_usage.json`、`rest/admin.tool_calls.json`。`go test ./...` 全绿，`contracttest` 带 DSN 全包通过，`npm test` 52 条通过
+
+---
+
+### 2026-10-25 03:01 · 数据模型与 MVP 组件范围只读复核（未改代码）
+
+**背景**：判定「MVP 设计没做好，没定好核心数据模型；核心组件应是拓展 + Go 服务端」。把 02 §4 的表结构、`0001_init.sql`、`internal/` 的实际读写路径逐条对照，**只读，未改动任何实现**。
+
+**1. 数据模型不是缺表，是没闭合**（证据与行号见 `manual/discussion.md` Q17–Q21 与 §3 缺口 40–44）
+
+- 三条会让核心链路直接出错的：`public_item_id` 缺用户域、跨用户撞全局唯一键（Q17）；`attempt` 进了唯一键但所有读路径都不过滤（Q18）；`archived` 一个值承担「用户删除 / 被新 attempt 取代 / 归档」三种语义（Q19）
+- 新确认的三条：证据反馈不回流到用户可见的 `illusion`（缺口 40）、`paused` 无出口、任务永久卡死（缺口 41）、`consume_records.api_key_id` 恒为 NULL（缺口 42）
+- 五张表无任何读写：`xlsx_uploads` / `item_results` / `prompt_versions` / `domain_rules` / `system_config`（缺口 43）
+
+**2. 组件范围：PLAN 是对的，执行跑偏**
+
+`docs/MVP-PLAN.md` §1 的「不做」本来就列了用户站前端与管理站前端，D5 也把拓展纳入 MVP。跑偏发生在 `docs/ALPHA-PLAN.md`：三个前端并列为三条等权验收，派生 D-1…D-13 十三组服务端接口；而扩展端目前是**纯 mock**（`extension/sidepanel.html` 直接加载 `vendor/mock/*.js`，`background.js` 的 tab 组 / 导航 / 下载采集全是 stub），恰好是三个前端里最不真实的那个。是否收敛见 Q20。
+
+**3. 缺一条协议**
+
+三级校验结果（`page_state` / `hit_result`）在 02 有列、在 03 有算法，但 06 **没有上行接口**；服务端只写死 `unchecked` / `n/a`。见 Q21。
+
+**代码**：无（只读复核，未改实现）
+**测试**：无。本条只产出观察结论，改动仅限 `manual/discussion.md`（新增 Q17–Q21）与本文 §3（新增缺口 40–44）；不涉及代码，故无测试可跑、也未运行任何测试（未验证项已明确标为「未确认」）
+
+---
+
+### 2026-11-06 00:27 · 交接文档重写 + 修复目录搬迁断掉的样本路径
+
+**1. `docs/handoff.md` 全文重写（310 → 约 330 行）**
+
+旧版停留在 2026-10-23，与当前状态脱节。按实测重写：目录树（`manual/` → `docs/` + `discuss/`）、
+代码地图（补 RAG 待建位置）、决策表（补 ADR-040/041/042 与 Q18）、权威性表、未核实项
+（Q7/Q9/Q13 已拍板、不再是阻塞）、第一天任务改为 P0。所有基线数字标为 2026-11-06 实测，
+并明确「上次交接的契约测试数字本次未能复跑」。
+
+**2. 修复 `samples.Path()` 在目录搬迁后失效（真实缺陷）**
+
+`internal/samples/samples.go` 仍指向 `manual/example.xlsx`，该目录已在 2026-11-05 删除。
+后果：
+- `cmd/replay` 的默认样本集读取直接报 `The system cannot find the path specified`；
+- `internal/samples` 的 5 条测试失败（`TestLoadRealSampleFile`、`TestWorkbookHasNoPaddingRows`、
+  `TestNoRowsAreNoNeed`、`TestSymbolsSurviveLoad`、`TestPathPointsAtXlsx`）；
+- **且被 Go 测试缓存掩盖**——`go test ./...` 不带 `-count=1` 会显示 `ok`。
+
+改为 `docs/Examples/example.xlsx`，同步 `samples_test.go` 的期望消息。
+
+**3. Go 源码注释里的 `manual/` 路径**
+
+`config.go`、`gen.go`、`apperr.go`、`item.go`、`parse.go`、`tool.go`、`prompt.go`、`model.go`、
+`orchestrator.go`、`samples.go` 等 11 个文件里的文档路径引用改为新路径。
+
+**代码**：`server/internal/samples/samples.go`（`Path()` 与包注释）、`server/internal/samples/samples_test.go`（`TestPathPointsAtXlsx` 的期望值）、11 个文件的注释路径；`docs/handoff.md`（全文重写）
+**测试**：`go test ./... -count=1` 全绿（修复前 `internal/samples` 5 条失败）；`go build ./...` / `go vet ./...` 通过；`node --test web/test/*.test.js` 52 条、`extension/test/export.test.js` 20 条通过。`contracttest` 因 Docker Desktop 未运行 38 条全部跳过，**契约集成未验证**。
+
+---
+
+### 2026-11-06 00:15 · Q18/Q19/Q33–Q35 落地到设计文档 + 全库 MySQL→PG 口径同步（未改实现）
+
+**1. `attempt` 语义重构（Q18）——`02 §2.3` 新增**
+
+`attempt = 0` = 当前版本，`≥1` = 历史版本。重新核查：旧行推到 `max+1`、新建行 `0`；删除当前条目：
+推到 `max+1` 后回填最近历史。**实现时发现决议无法直接落地**：仅靠 `attempt` 无法区分「历史版本」与
+「被删掉的版本」，回填会选错。因此在 `02 §2.3` 补了 `items.deleted_at` 列（用户删除标记）与
+`idx_items_current (task_id, attempt, deleted_at)` 索引，并写清并发取 `max+1` 必须在事务内 `FOR UPDATE`。
+
+同步改：`02 §1.1 / §1.2 / §5.1`、`04 §4`、`05 §1.6`、`06 §2.3`、`09 §2 / §3.2`、`11`、`12` 中
+所有「`attempt + 1`」表述，统一指向 `02 §2.3`。
+
+**2. Q19 / Q33 / Q34 / Q35 写入 `13`**
+
+- `13 §7.3`：`archived` 与 RAG 的关系表（不复制条目行、证据留在 `rag` schema、RAG 可召回归档证据）
+- `13 §7.4.4`：校验两层开关（拓展 `verifyEnabled` + 服务端 `RAG_VERIFY_ENABLED`，均默认开）、
+  隐藏 tab + `chrome.scripting.executeScript` 的具体调用序列、失败完全不可见
+
+**3. 修正上一版的三处设计漏洞**
+
+| 漏洞 | 修正 |
+|---|---|
+| `search` 的原始结果集无处存放（`retrieval_vectors` 只有文本、`web_pages` 要等校验过） | `retrieval_vectors` 加 `result_snapshot jsonb` + `expires_at`（仅 `kind = search_query`） |
+| `web_pages` 被定义为「只收校验通过的页面」，但服务端 `fetch` 成功本就证明了可达，白等一轮校验 | 引入 `verify_source`：`server_fetch` 直通、`client_probe` 走队列（`13 §7`） |
+| `search` 的 `summary` 曾被允许作为正文来源 | 收紧：`summary` 不作为正文，必须等 `client_probe` 读回真实正文（`13 §4.2`） |
+
+**4. 新增 ADR-040 / ADR-041 / ADR-042**
+
+- ADR-040：PG 17 + pgvector 取代 ADR-019（含 6 条语义差异处理表），ADR-019 标注失效
+- ADR-041：跨用户复用但不声明来源
+- ADR-042：用其他用户的浏览器做入库前校验（含「未验证」标注）
+
+**5. 全库 MySQL → PostgreSQL 口径同步**
+
+`01 §5–7`（架构图、选型表）、`02 §4`（表结构约定）、`04 §1`、`09 §4`、`10 §2–3 / §6`（compose、DSN、备份）、
+`README` 口径检查点与锁定决策表、`README` 文档索引，共 15 处；MySQL 只保留在 ADR-019 的历史原文与
+ADR-040 的差异对照表里。
+
+**6. `discuss/discussion.md`**
+
+Q1–Q35 全部拍板，**当前无待拍板项**；只剩动作项 A1–A19。新增 §2.1「A11 的五个实现要点」
+（`idgen.ItemID` 后缀会与历史版本撞车、五处读路径、事务内取 `max+1` 等）。
+
+**代码**：无（全部为设计文档与决策记录；`server/`、`web/`、`extension/` 未改动）
+**测试**：无。未改代码，故无可跑测试。本轮执行：`go build ./...` 通过；`migrations/` 实际表数与索引数复核（24 表 / 32 索引 / 14 唯一键 / 0 外键）；逐条确认 A1–A19 的行号引用与代码一致。`13 §13` 的迁移步骤、§7.4 的校验方案**均未实现、未实测**，已在文中标注。
+
+---
+
+### 2026-11-05 21:03 · RAG 设计定稿（Q22–Q32 全部拍板）+ 讨论文件清理
+
+**1. `docs/design/13-历史证据库与RAG.md` 升到 v3**
+
+- **Q29 修正**：向量化原文按档位——`full` / `norm` → 子事实点（`kind = fact_point`），`lite` → 待查证事实点（`kind = claim_text`）。v2 稿把 `norm` 归到 `claim_text`，是误读
+- **Q31 改写**：「仅当链接被保留时保存」按**写入条件**实现。`web_pages` 只收通过入库前校验的行，链接表去掉 `retained` 列（存在即保留且已校验）
+- **新增 §7.4 入库前校验**：用**另一个用户的浏览器**在隐藏 tab 打开待入库链接，读正文、按 03 §4.3 的 `raw_key_text` 子串匹配判相关；通过才写库。派发规则（非来源用户、单连接并发 ≤1、作业中不派）、判定表、失败原因均落到设计
+- **新增 WS 协议**：`verify.assign`（下行）/ `verify.result`（上行），与 Q21 的 `probe.report` 并列但语义不同
+- **Q19 的 archived 副本库**：用 `rag` schema 隔离，不新建 database（跨 schema 同事务、同备份）
+- **Q32 切片向量**：只保留 `kind = 'page_chunk'` 的扩展位，**不排期**
+- 新增指标 `rag_verify_pass/fail`、`rag_verify_latency_ms`、`rag_verify_no_verifier` 与三条判据
+
+**2. `discuss/discussion.md` 清理（522 行 → 约 130 行）**
+
+- 删除已答问题的问题描述（Q1–Q32）、已完成的同步事项、与 `feat.md §3` 重复的缺口表
+- 保留：未拍板的 **Q18-补**（重新核查读路径 a/b）、**Q19-补**（`archived` 是否拆分）、**Q33–Q35**（校验激励 / 校验方式 / 是否提示用户）
+- 新增 §2「已决但未落地」动作项 **A1–A15**，每条带文件行号
+- 原文备份到 `discuss/archive/discussion-2026-11-05-full.md`
+
+**3. 路径修复**
+
+`docs/design/` 下 10 处 `manual/` 悬空引用（`external/`、`ValidateRules/`、`replay-report.md`、`discussion.md`）改为新路径；`docs/design/README.md` 索引与 `discussion.md` 指针同步。
+
+**代码**：无（设计与文档，未改 `server/`、`web/`、`extension/`）
+**测试**：无。未改代码，故无可跑测试。本轮执行了只读核验：`go build ./...` 通过；`itemView`、`ownedTask`、`finishTask`、`gateway.go` 的 review 分支、`idgen.ItemID` 逐一确认 A1–A15 的状态描述与实际代码一致。`13 §7.4` 的校验方案**未实现、未实测**，已在文档中标为待验证。
+
+---
+
+### 2026-11-05 20:18 · PostgreSQL 迁移与 RAG 历史证据库设计稿（未改实现）
+
+**背景**：拍板迁移到 PostgreSQL 并启用 `pgvector` 做 RAG。本条目只产出设计与待确认项，**没有改动任何代码或迁移文件**。
+
+**1. 设计稿 `docs/design/13-历史证据库与RAG.md`（新建，13 节）**
+
+- 数据源四类（S1 `search` 结果 / S2 `fetch` 正文 / S3 客户端正文 / S4 页面可达性），明确 S3/S4 等 Q21 的 `probe.report` 落地后再做
+- 存储模型按 Q28 提案重写为三表：`retrieval_vectors`（向量化原文 + 向量）、`web_pages`（规范化 URL + 正文 + `expires_at`）、`vector_page_links`（多对多 + `retained`）
+- 四层读取路径（Redis → PG 精确 → 向量召回 → 上游）；L3 **只作参考材料注入，不冒充 `fetch` 结果**——否则 03 §4.3 的 `raw_key_text` 子串匹配会得到假命中
+- 正文来源优先级（`fetch` > `search` summary）存为 `content_source` 标注，规则放应用层，不写进 SQL
+- 智谱 Embedding-2：`POST /api/paas/v4/embeddings`、Bearer、固定 1024 维、单条 ≤ 512 tokens、单请求数组 ≤ 8K tokens（已从官方文档核实）
+- 平台迁移面：约 110 处 SQL 调用点、0 外键、5 条会静默改变行为的语义差异（大小写、`TRUNCATE`、隔离级别、`ON UPDATE`、迁移切分器）
+
+**2. 讨论项 `discuss/discussion.md` 新增 §1.6（Q22–Q28）与 §1.7（Q29–Q32）**
+
+Q22–Q28 已由 `discuss/discussResult.md` 拍板，正文按决议改写。Q29–Q32 是 Q28 提案落地后新发现的四处需确认：
+档位映射（`full` 子事实点 / `norm`、`lite` 待查证事实点）、外链形态、`retained` 是写入还是注入条件、切片向量何时做。
+
+**3. 目录搬迁后的引用修复**
+
+`manual/` → `docs/` + `discuss/` 搬迁后，`docs/design/` 下有 10 处悬空引用（`manual/external/`、`manual/ValidateRules/`、`manual/replay-report.md`、`manual/discussion.md`），已逐处改为新路径；`docs/design/README.md` 文档索引补第 13 行。
+
+**代码**：无（设计与文档，未改 `server/`、`web/`、`extension/`）
+**测试**：无。未改代码，故无可跑的测试；本轮只执行了只读核验——`go test ./...` 全绿（`contracttest` 因未设 `MSFV_CONTRACT_DSN` 为 9 通过 / 38 跳过）、`npm test` 52 条通过、`extension` 20 条通过。设计与迁移步骤（13 §13）**尚未执行**，标为待验证。
+
 ---
 
 ## 3. 已知缺口
@@ -744,6 +1007,19 @@ token 与延迟上升是因为**成功产出了结果**（修复前 11 条根本
 | 29 | 无 `server/prompts/*.md`（MVP-PLAN §3 交付物） | 提示词硬编码在 `internal/domain/prompt/defaults.go` | 按 07 §1.1 拆九个区块；启动时加载，DB 版本仍可覆盖 |
 | 30 | 无 `docs/MVP-ACCEPTANCE.md`（MVP-PLAN §3 交付物） | `docs/` 只有 MVP-PLAN/feat/handoff | 逐条对应 §4 的 7 条写验收记录，含命令、测试名、实测日期、遗留说明 |
 | 31 | 无限流中间件 | `routes.go` 只有 trace + recovery | 至少 per-user/IP 令牌桶；MVP 可后置但应显式记录 |
+| 32 | **条目 DTO 的 `task_id` 与 `GET /tasks/{id}` 不兼容** | `itemView` 填 `ExternalTaskID`（`task_handlers.go:515、539`），`ownedTask` 只查 `public_id` | 见 `manual/discussion.md` Q13；建议让 `ownedTask` 同时接受两种 id |
+| 33 | **page 任务会被置为 `completed`** | `finishTask` 不区分来源（`orchestrator.go:460`），违反 02 §1.6 | 加 `if task.Source != enum.SourceXlsx { return }`；见 Q14 |
+| 34 | **`submitted` 状态无写入点** | 全仓库只有 `enum.ItemSubmitted` 定义；`item.review` 的 `confirm` 只写 `confirmed` | 进度口径 `(submitted+archived)/total` 永远到不了 1；见 Q15 |
+| 35 | **用户端 DTO 缺 `claim_text`** | `itemView` / `service.UserView` 均不返回；05 §1.6 要求条目详情展示陈述 | Alpha 验收第 1 条受阻；见 Q7 |
+| 36 | **条目列表无法按用户态筛选** | `GET /tasks/{id}/items?status=` 是单值内部状态，而 05 §1.6 的「处理中」跨三个状态 | 建议加 `state=`；见 Q9 |
+| 37 | `credit_ledger.type` 无枚举约束 | 05 §1.5 只给中文名，06 §2.2 示例用 `consume`，迁移里是自由 `VARCHAR(24)` | 定英文枚举并写进 02 §5；见 Q10 |
+| 38 | `E_PAYMENT_UNAVAILABLE` 不在 06 §4 表内 | `handleRecharge` 实际返回该码 | 补进错误码表；见 Q11 |
+| 39 | 05 §1.6 的四个用户态未覆盖 `editing` | 02 §2.2 有该状态，`handleItemReview` 会写它 | 定归属后补表；见 Q8 |
+| 40 | **证据反馈不回流到用户可见的 `illusion`** | `POST /feedback` 只改 `evidence_links`（`tasks.go:521`），而 `itemView` 的 `illusion` 来自 `items.illusion_json`（`task_handlers.go:497-500`），该 JSON 里的 `feedback` 在解析时就写死 `unreviewed`（`parse.go:293`）。扁平 `evidence_links` 数组也不带 `feedback` 字段 | 用户标完「无关」刷新后仍显示未反馈。修法二选一：投影时用 `evidence_links` 的 feedback 覆盖（`ProjectIllusion` 加一个 `byContent` 参数），或者 `illusion_json` 只存文本、feedback 单一事实源在 `evidence_links` |
+| 41 | **`paused` 没有出口** | 余额不足 → `setTaskPaused`（`orchestrator.go:458`）；`ProcessItem` 见 paused 直接 return（`orchestrator.go:98-101`）。全仓无任何路径把它改回 `running` | 充值后任务永久卡死。需要一个 `task.resume`（WS）或余额补足后自动恢复 |
+| 42 | **`consume_records.api_key_id` 恒为 NULL** | `ChargeAndReady` 唯一调用点传 `0`（`orchestrator.go:387`），`keyArg` 因此为 nil（`billing.go:118-121`） | 02 里「按 key 的消费明细」这一维不成立。把请求携带的 key 传到 orchestrator 即可 |
+| 43 | **`xlsx_uploads` / `item_results` / `prompt_versions` / `domain_rules` / `system_config` 无任何读写** | 全仓 grep 确认：`xlsx_uploads` 零引用；`item_results` 只 INSERT 不 SELECT；另外三张表只在注释里出现 | `item_results.links_json` 实际存的是整个 illusion（`billing.go:169`），名不副实。要么接入读取路径，要么在 02 标记为「预留」 |
+| 44 | **`total_items` 与实时聚合双口径** | `/stats` 返回 `tasks.total_items`（`task_handlers.go:152`），`/tasks/{id}` 用 `CountItems` 聚合；前者只在 `submitOne` 加一（`service.go:192`），recheck / delete 都不动 | 选一个作为权威；建议弃用 `total_items`，或改为触发器维护 |
 
 ---
 

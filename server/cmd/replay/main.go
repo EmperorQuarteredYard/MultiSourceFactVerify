@@ -32,6 +32,7 @@ import (
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/config"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/budget"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/enum"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/pricing"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/prompt"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/events"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/idgen"
@@ -44,6 +45,8 @@ import (
 // Report is the machine-readable output.
 type Report struct {
 	GeneratedAt    string       `json:"generated_at"`
+	Source         string       `json:"source"`
+	HasReference   bool         `json:"has_reference"`
 	Provider       string       `json:"provider"`
 	PromptVersion  string       `json:"prompt_version"`
 	Rows           int          `json:"rows"`
@@ -110,10 +113,11 @@ type ItemResult struct {
 func main() {
 	var (
 		limit   = flag.Int("limit", 20, "number of rows to run")
-		all     = flag.Bool("all", false, "run all 100 rows")
+		all     = flag.Bool("all", false, "run every row in the source")
 		stub    = flag.Bool("stub", false, "force the stub model and tools (no network)")
 		outPath = flag.String("out", "", "report path (default testdata/samples/replay-report.json)")
 		rigor   = flag.String("rigor", "full", "rigor tier")
+		claims  = flag.String("claims", "", "read a plain-text claim list (one per line) instead of example.xlsx")
 	)
 	flag.Parse()
 
@@ -128,14 +132,27 @@ func main() {
 		cfg.ModelProvider = "stub"
 		cfg.ToolProvider = "stub"
 	}
-	if *all {
-		*limit = samples.ExpectedRows
-	}
 
-	set, err := samples.Load(samples.Path())
+	// Two sources: the business workbook (with reference answers) and a plain
+	// claim list (no reference). Only the former can be scored against a human
+	// answer, which the report marks explicitly.
+	var (
+		set    *samples.Set
+		source string
+	)
+	if *claims != "" {
+		set, err = samples.LoadClaims(*claims)
+		source = *claims
+	} else {
+		set, err = samples.Load(samples.Path())
+		source = samples.Path()
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "load samples: %v\n", err)
 		os.Exit(2)
+	}
+	if *all {
+		*limit = len(set.Rows)
 	}
 	if *limit > len(set.Rows) {
 		*limit = len(set.Rows)
@@ -170,6 +187,8 @@ func main() {
 		Blocks:        prompt.DefaultBlocks(),
 		Limits:        budget.Limits{MaxSearch: cfg.MaxSearchPerItem, MaxFetch: cfg.MaxFetchPerItem, MaxChars: cfg.FetchTextMaxChars, MaxTokens: cfg.MaxTokensPerItem},
 		Prices:        cfg.Prices(),
+		ToolRates:     cfg.ToolRates(),
+		ModelRates:    pricing.DefaultModelRates(),
 		ServerVersion: cfg.ServerVersion,
 		PromptVersion: cfg.PromptVersion,
 		ItemTimeout:   time.Duration(cfg.ItemTimeoutSeconds) * time.Second,
@@ -178,6 +197,8 @@ func main() {
 
 	rep := Report{
 		GeneratedAt:   time.Now().UTC().Format(time.RFC3339),
+		Source:        source,
+		HasReference:  *claims == "",
 		Provider:      cfg.ModelProvider,
 		PromptVersion: cfg.PromptVersion,
 		Rows:          *limit,

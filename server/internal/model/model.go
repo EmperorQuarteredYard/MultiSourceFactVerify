@@ -1,5 +1,5 @@
 // Package model defines the provider-agnostic chat interface and its adapters.
-// Authority: manual/design/04 §4.1.
+// Authority: docs/design/04 §4.1.
 package model
 
 import (

@@ -1,5 +1,5 @@
 // Package prompt assembles the system prompt from editable blocks.
-// Authority: manual/design/07 §1–2, §6.
+// Authority: docs/design/07 §1–2, §6.
 package prompt
 
 import (

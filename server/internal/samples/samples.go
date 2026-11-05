@@ -1,4 +1,4 @@
-// Package samples loads manual/example.xlsx, the business-provided 100-row
+// Package samples loads docs/Examples/example.xlsx, the business-provided 100-row
 // sample set with human reference answers (see testdata/samples/README.md).
 //
 // The source workbook is read directly: an earlier CSV export of the same data
@@ -9,6 +9,7 @@ package samples
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -74,11 +75,11 @@ func (s *Set) Count() Counts {
 func Path() string {
 	_, file, _, ok := runtime.Caller(0)
 	if !ok {
-		return filepath.Join("..", "..", "..", "manual", "example.xlsx")
+		return filepath.Join("..", "..", "..", "docs", "Examples", "example.xlsx")
 	}
 	// server/internal/samples/samples.go → repo root
 	root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(file))))
-	return filepath.Join(root, "manual", "example.xlsx")
+	return filepath.Join(root, "docs", "Examples", "example.xlsx")
 }
 
 // Load reads and normalizes the workbook. Only the first sheet is used; the
@@ -128,7 +129,7 @@ func Load(path string) (*Set, error) {
 			Explanation:     cell(3),
 		}
 		// The five adoption states come from the same mapping the model parser
-		// uses (02 §5.2, and the agent prompt in manual/ValidateRules). The
+		// uses (02 §5.2, and the agent prompt in docs/ValidateRules). The
 		// reference file happens to use only 采纳 / 改写, but nothing here may
 		// assume that: 无法确定 / 无需查证 / 语义不明 must load unchanged.
 		adoption, ok := enum.AdoptionFromModel(row.AdoptionDisplay)
@@ -166,6 +167,38 @@ func isBlankRecord(rec []string) bool {
 		}
 	}
 	return true
+}
+
+// LoadClaims reads a plain-text claim list: one claim per line, blank lines
+// ignored, no reference answer.
+//
+// This exists for spot checks against statements that did not come from the
+// business workbook. Rows carry no 采纳情况 / 查证说明, so every comparison in a
+// replay report degrades to "no reference" rather than to a wrong verdict —
+// callers must not treat the resulting set as a conformance fixture.
+func LoadClaims(path string) (*Set, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	set := &Set{}
+	text := strings.TrimPrefix(string(data), "\ufeff") // strip a leading BOM
+	for _, line := range strings.Split(text, "\n") {
+		claim := strings.TrimSpace(line)
+		if claim == "" {
+			continue
+		}
+		n := len(set.Rows) + 1
+		set.Rows = append(set.Rows, Row{
+			Line:   n,
+			FactID: fmt.Sprintf("C%04d", n),
+			Claim:  claim,
+		})
+	}
+	if len(set.Rows) == 0 {
+		return nil, fmt.Errorf("%s: no claims found", path)
+	}
+	return set, nil
 }
 
 // splitLinks handles the one-per-line convention documented in 03 §5.5. A few

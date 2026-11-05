@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/pricing"
 )
 
 // adminItem is the admin view of one item: the user-visible projection plus the
@@ -44,6 +45,17 @@ func (s *Server) handleAdminGetItem(w http.ResponseWriter, r *http.Request) {
 	v["last_error_code"] = it.LastErrorCode
 	v["last_error_class"] = it.LastErrorClass
 	v["created_at"] = it.CreatedAt.UTC().Format(time.RFC3339)
+
+	// Tool spend for this item: the call list plus the priced split. Without
+	// this the console can say "12 fetches" but not "12 fetches cost 6 fen".
+	toolCalls, err := s.DB.RecentToolCalls(r.Context(), it.PublicID, "", 200)
+	if err != nil {
+		writeErr(w, r, apperr.Internal(err))
+		return
+	}
+	v["tool_calls"] = toolCalls
+	v["tool_cost"] = s.toolCostFor(r, it.ID)
+
 	v["detail"] = map[string]any{
 		"user_id":      it.UserID,
 		"internal_id":  it.ID,
@@ -51,6 +63,106 @@ func (s *Server) handleAdminGetItem(w http.ResponseWriter, r *http.Request) {
 		"illusion_raw": it.IllusionJSON,
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// toolCostFor returns the latest cost row for an item, split into tool and
+// model spend, plus the per-item total. Returns nil when no row exists yet.
+func (s *Server) toolCostFor(r *http.Request, itemID int64) any {
+	row, err := s.DB.ItemCost(r.Context(), itemID)
+	if err != nil {
+		return nil
+	}
+	return row
+}
+
+// handleAdminToolCalls lists tool invocations (search/fetch), filterable by item
+// and kind. This is what makes the tool half of the cost auditable: "which
+// URLs did we pay to fetch, how many came from cache, what did they return".
+func (s *Server) handleAdminToolCalls(w http.ResponseWriter, r *http.Request) {
+	limit := queryInt(r, "limit", 100, 1, 500)
+	kind := r.URL.Query().Get("kind")
+	if kind != "" && kind != "search" && kind != "fetch" {
+		writeErr(w, r, apperr.Validation("kind 只能是 search 或 fetch"))
+		return
+	}
+	calls, err := s.DB.RecentToolCalls(r.Context(), r.URL.Query().Get("item_id"), kind, limit)
+	if err != nil {
+		writeErr(w, r, apperr.Internal(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"calls": calls, "next_cursor": nil})
+}
+
+// handleAdminToolUsage aggregates tool usage and spend for the dashboard.
+//
+// The window defaults to 24h; `since` accepts an RFC3339 timestamp for longer
+// looks. Cost columns only exist from migration 0004 onward, so the response
+// states the window it measured instead of implying a lifetime total.
+func (s *Server) handleAdminToolUsage(w http.ResponseWriter, r *http.Request) {
+	since := time.Now().UTC().Add(-24 * time.Hour)
+	if v := r.URL.Query().Get("since"); v != "" {
+		ts, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			writeErr(w, r, apperr.Validation("since 需为 RFC3339 时间"))
+			return
+		}
+		since = ts
+	}
+
+	usage, err := s.DB.ToolTotals(r.Context(), &since)
+	if err != nil {
+		writeErr(w, r, apperr.Internal(err))
+		return
+	}
+	toolMu, modelMu, err := s.DB.ToolCostSplit(r.Context(), &since)
+	if err != nil {
+		writeErr(w, r, apperr.Internal(err))
+		return
+	}
+	domains, err := s.DB.TopToolDomains(r.Context(), &since, 20)
+	if err != nil {
+		writeErr(w, r, apperr.Internal(err))
+		return
+	}
+	perDay, err := s.DB.CacheShiftByDay(r.Context(), since)
+	if err != nil {
+		writeErr(w, r, apperr.Internal(err))
+		return
+	}
+
+	total := usage.Searches + usage.Fetches
+	hitRate := 0.0
+	if total > 0 {
+		hitRate = float64(usage.CacheHits) / float64(total)
+	}
+	rates := s.Settings.ToolRates
+	if !rates.Set() {
+		rates = pricing.DefaultToolRates()
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"since":  since.Format(time.RFC3339),
+		"window": "custom",
+		"totals": map[string]any{
+			"searches": usage.Searches, "fetches": usage.Fetches,
+			"cache_hits": usage.CacheHits, "cache_hit_rate": hitRate,
+			"failures": usage.Failures, "chars_out": usage.CharsOut,
+		},
+		// Split so "is this expensive because of retrieval or tokens" is
+		// answerable without a second query.
+		"cost": map[string]any{
+			"tool_micros":  toolMu,
+			"model_micros": modelMu,
+			"total_micros": toolMu + modelMu,
+			"currency":     "CNY",
+		},
+		"rates": map[string]any{
+			"search_per_call": rates.Search,
+			"fetch_per_call":  rates.Fetch,
+		},
+		"top_domains": domains,
+		"per_day":     perDay,
+	})
 }
 
 // handleAdminGetUser summarises one user for billing and support work.

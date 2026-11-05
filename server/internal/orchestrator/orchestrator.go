@@ -1,10 +1,12 @@
 // Package orchestrator runs one item through the verification chain:
 // queue → verifying → model/tools loop → parse → store → ready → charge.
-// Authority: manual/design/04 §3, §4.2–4.5, 08 §1, 09 §4.
+// Authority: docs/design/04 §3, §4.2–4.5, 08 §1, 09 §4.
 package orchestrator
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,14 +30,18 @@ import (
 
 // Options configures one orchestrator instance.
 type Options struct {
-	DB            *store.DB
-	Bus           *events.Bus
-	Router        *model.Router
-	Tools         tools.Searcher
-	Fetcher       tools.Fetcher
-	Blocks        *prompt.Blocks
-	Limits        budget.Limits
-	Prices        pricing.Table
+	DB      *store.DB
+	Bus     *events.Bus
+	Router  *model.Router
+	Tools   tools.Searcher
+	Fetcher tools.Fetcher
+	Blocks  *prompt.Blocks
+	Limits  budget.Limits
+	Prices  pricing.Table
+	// ToolRates / ModelRates price the per-item cost log (09 §8). They never
+	// affect what a user is charged; observe-only.
+	ToolRates     pricing.ToolRates
+	ModelRates    pricing.ModelRates
 	ServerVersion string
 	PromptVersion string
 	ItemTimeout   time.Duration
@@ -57,6 +63,12 @@ func New(opts Options) *Orchestrator {
 	}
 	if !opts.Prices.Valid() {
 		opts.Prices = pricing.Default()
+	}
+	if !opts.ToolRates.Set() {
+		opts.ToolRates = pricing.DefaultToolRates()
+	}
+	if opts.ModelRates == (pricing.ModelRates{}) {
+		opts.ModelRates = pricing.DefaultModelRates()
 	}
 	return &Orchestrator{opts: opts}
 }
@@ -111,13 +123,14 @@ func (o *Orchestrator) ProcessItem(ctx context.Context, itemID int64) error {
 
 	res, meter, provider, tokensIn, tokensOut, err := o.verify(ctx, it)
 	if err != nil {
-		return o.handleFailure(ctx, it, err)
+		return o.handleFailure(ctx, it, err, meter, provider, tokensIn, tokensOut)
 	}
 
 	// Budget exhausted without a parseable result → failed, not billed (04 §4.2).
 	if meter.Exhausted && res == nil {
 		_ = o.opts.DB.UpdateItemBudget(ctx, it.ID, meter.Searches, meter.Fetches, meter.Tokens, true)
 		_ = o.opts.DB.UpdateItemState(ctx, it.ID, enum.ItemFailed, apperr.CodeBudgetExhausted, string(apperr.ClassModel))
+		o.logCost(it, meter, provider, tokensIn, tokensOut)
 		o.publishItemUpdate(ctx, it)
 		return nil
 	}
@@ -177,6 +190,8 @@ func (o *Orchestrator) verify(ctx context.Context, it *store.Item) (*parse.Resul
 			lastText = resp.Text
 			break
 		}
+		// The split prices this call; the cap above already counted the sum.
+		meter.AddUsage(resp.Usage.CacheHitTokens, resp.Usage.CacheMissTokens, resp.Usage.OutputTokens)
 		if len(resp.ToolCalls) == 0 {
 			lastText = resp.Text
 			break
@@ -185,7 +200,7 @@ func (o *Orchestrator) verify(ctx context.Context, it *store.Item) (*parse.Resul
 		// Echo the assistant turn, then append tool results.
 		msgs = append(msgs, model.Message{Role: model.RoleAssistant, Content: resp.Text, ToolCalls: resp.ToolCalls})
 		for _, tc := range resp.ToolCalls {
-			out := o.runTool(ctx, meter, tc)
+			out := o.runTool(ctx, it, meter, tc)
 			msgs = append(msgs, model.Message{Role: model.RoleTool, ToolCallID: tc.ID, ToolName: tc.Name, Content: out})
 		}
 		if meter.Exhausted {
@@ -215,7 +230,10 @@ func (o *Orchestrator) verify(ctx context.Context, it *store.Item) (*parse.Resul
 
 // runTool executes one tool call, returning text for the model. Budget denials
 // are returned as text, never as errors (04 §4.2).
-func (o *Orchestrator) runTool(ctx context.Context, meter *budget.Meter, tc model.ToolCall) string {
+//
+// Every invocation is also written to tool_call_logs so the tool half of the
+// cost can be audited per item (09 §8, migration 0004). Logging is best-effort.
+func (o *Orchestrator) runTool(ctx context.Context, it *store.Item, meter *budget.Meter, tc model.ToolCall) string {
 	switch tc.Name {
 	case "search":
 		if !meter.AllowSearch() {
@@ -228,11 +246,22 @@ func (o *Orchestrator) runTool(ctx context.Context, meter *budget.Meter, tc mode
 			return "参数解析失败：search 需要 query 字段。"
 		}
 		meter.RecordSearch()
+		started := time.Now()
 		resp, err := o.opts.Tools.Search(ctx, args.Query, 8)
 		if err != nil {
+			o.logTool(it, &store.ToolCallLog{
+				Kind: "search", Target: args.Query, LatencyMS: msSince(started),
+				ErrorCode: toolErrCode(err),
+			})
 			return "检索失败：" + err.Error() + "。请换用其他查询串或基于已有证据收敛。"
 		}
-		return renderSearch(resp)
+		text := renderSearch(resp)
+		o.logTool(it, &store.ToolCallLog{
+			Kind: "search", Target: args.Query, FromCache: resp.FromCache,
+			ResultCount: len(resp.Results), CharsOut: len([]rune(text)),
+			LatencyMS: msSince(started),
+		})
+		return text
 
 	case "fetch":
 		if !meter.AllowFetch() {
@@ -245,8 +274,13 @@ func (o *Orchestrator) runTool(ctx context.Context, meter *budget.Meter, tc mode
 			return "参数解析失败：fetch 需要 url 字段。"
 		}
 		meter.RecordFetch()
+		started := time.Now()
 		resp, err := o.opts.Fetcher.Fetch(ctx, args.URL)
 		if err != nil {
+			o.logTool(it, &store.ToolCallLog{
+				Kind: "fetch", Target: args.URL, Domain: store.DomainOf(args.URL),
+				LatencyMS: msSince(started), ErrorCode: toolErrCode(err),
+			})
 			return "抓取失败：" + err.Error() + "。请改用其他来源或基于已有证据收敛。"
 		}
 		text, truncated := meter.Truncate(resp.Text)
@@ -254,7 +288,13 @@ func (o *Orchestrator) runTool(ctx context.Context, meter *budget.Meter, tc mode
 		if truncated {
 			note = "\n\n[正文已截断]"
 		}
-		return fmt.Sprintf("标题：%s\n\n正文：\n%s%s", resp.Title, text, note)
+		out := fmt.Sprintf("标题：%s\n\n正文：\n%s%s", resp.Title, text, note)
+		o.logTool(it, &store.ToolCallLog{
+			Kind: "fetch", Target: args.URL, Domain: store.DomainOf(args.URL),
+			FromCache: resp.FromCache, ResultCount: 1, CharsOut: len([]rune(out)),
+			LatencyMS: msSince(started),
+		})
+		return out
 
 	default:
 		return "未知工具：" + tc.Name
@@ -279,6 +319,31 @@ func renderSearch(resp *tools.SearchResponse) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// logTool records one tool invocation. Never fails the item.
+func (o *Orchestrator) logTool(it *store.Item, l *store.ToolCallLog) {
+	l.ItemID = it.ID
+	l.UserID = it.UserID
+	l.TargetHash = sha256Hex(l.Target)
+	o.opts.DB.LogToolCall(context.Background(), l)
+}
+
+// msSince is a small helper so the call sites read as one expression.
+func msSince(started time.Time) int { return int(time.Since(started).Milliseconds()) }
+
+// toolErrCode maps a tool failure to a stable code for the log row.
+func toolErrCode(err error) string {
+	var te *tools.ToolError
+	if errors.As(err, &te) {
+		return "E_TOOL_" + strings.ToUpper(te.Kind)
+	}
+	return "E_TOOL"
+}
+
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
 }
 
 // persistResult writes the parsed result, evidence, explanation, then charges.
@@ -332,14 +397,31 @@ func (o *Orchestrator) persistResult(ctx context.Context, it *store.Item, res *p
 		return false, err
 	}
 	_ = dropped
-	o.opts.DB.LogCost(ctx, it.ID, provider, meter.Searches, meter.Fetches, tokensIn, tokensOut, 0)
+	o.logCost(it, meter, provider, tokensIn, tokensOut)
 	return charged, nil
 }
 
+// logCost writes the per-item cost row. A failed item that burned tokens and
+// tool calls still spent money, so this runs on every terminal path — otherwise
+// the console would under-report exactly the expensive failures. Observation
+// only: it never moves a balance (09 §2).
+func (o *Orchestrator) logCost(it *store.Item, meter *budget.Meter, provider string, tokensIn, tokensOut int) {
+	if meter == nil {
+		return
+	}
+	toolMu := o.opts.ToolRates.CostMicros(meter.Searches, meter.Fetches)
+	modelMu := o.opts.ModelRates.CostMicros(meter.CacheHitTokens, meter.CacheMissTokens, tokensOut)
+	o.opts.DB.LogCost(context.Background(), it.ID, provider, meter.Searches, meter.Fetches,
+		tokensIn, tokensOut, toolMu, modelMu)
+}
+
 // handleFailure maps an error to a state transition and notification.
-func (o *Orchestrator) handleFailure(ctx context.Context, it *store.Item, err error) error {
+// meter/tokensIn/tokensOut may be nil/0 when the failure happened before any
+// model call; the cost row is still written so a failed item's spend is visible.
+func (o *Orchestrator) handleFailure(ctx context.Context, it *store.Item, err error, meter *budget.Meter, provider string, tokensIn, tokensOut int) error {
 	ae := toAppError(err)
 	o.opts.DB.LogErrorEvent(ctx, it.PublicID, ae.Code, string(ae.Class), it.TaskID, it.ID, err.Error(), "")
+	o.logCost(it, meter, provider, tokensIn, tokensOut)
 
 	switch ae.Class {
 	case apperr.ClassTransient, apperr.ClassModel:

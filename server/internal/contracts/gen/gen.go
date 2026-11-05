@@ -1,5 +1,5 @@
 // Package gen turns the hand-written contract fixtures into the two generated
-// artifacts described by manual/design/12 §5:
+// artifacts described by docs/design/12 §5:
 //
 //   - apifox-test-cases.json — one interface case per request-bearing fixture
 //   - requests.http         — the same requests in HTTP-file syntax

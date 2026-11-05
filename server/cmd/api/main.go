@@ -186,6 +186,7 @@ func runAPI() {
 			PublicSignup:   cfg.PublicSignup,
 			CreditLowWarn:  cfg.CreditLowWarn,
 			Prices:         cfg.Prices(),
+			ToolRates:      cfg.ToolRates(),
 		},
 	}
 	server.Signup = &httpapi.SignupService{

@@ -182,7 +182,7 @@ func TestValidateRejectsInconsistencies(t *testing.T) {
 }
 
 // TestAdoptionAllowsEveryEnumValue pins that the reference set is not limited to
-// 采纳 / 改写. The agent prompt in manual/ValidateRules allows five outcomes
+// 采纳 / 改写. The agent prompt in docs/ValidateRules allows five outcomes
 // (采纳 / 改写 / 无法确定 / 无需查证 / 语义不明), matching 02 §5.2, so a future
 // fixture that uses 无法确定 must load without changes.
 func TestAdoptionAllowsEveryEnumValue(t *testing.T) {
@@ -305,7 +305,7 @@ func TestLoadRejectsUnknownAdoption(t *testing.T) {
 
 func TestPathPointsAtXlsx(t *testing.T) {
 	if !strings.HasSuffix(Path(), "example.xlsx") {
-		t.Fatalf("Path() = %q, want …/manual/example.xlsx", Path())
+		t.Fatalf("Path() = %q, want …/docs/Examples/example.xlsx", Path())
 	}
 	if _, err := os.Stat(Path()); err != nil {
 		t.Fatalf("fixture missing: %v", err)
@@ -322,6 +322,59 @@ func TestLinkDomainsDeduplicates(t *testing.T) {
 	got := r.LinkDomains()
 	if len(got) != 2 || got[0] != "example.com" || got[1] != "news.cctv.cn" {
 		t.Fatalf("LinkDomains() = %v", got)
+	}
+}
+
+func writeTemp(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "claims.txt")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write temp claims: %v", err)
+	}
+	return path
+}
+
+// TestLoadClaims covers the plain-text source used for spot checks: one claim
+// per line, blank lines ignored, no reference answer.
+func TestLoadClaims(t *testing.T) {
+	path := writeTemp(t, "第一条陈述。\n\n  第二条陈述。  \n\n")
+	set, err := LoadClaims(path)
+	if err != nil {
+		t.Fatalf("LoadClaims: %v", err)
+	}
+	if len(set.Rows) != 2 {
+		t.Fatalf("rows = %d, want 2 (blank lines must be skipped)", len(set.Rows))
+	}
+	if set.Rows[0].Claim != "第一条陈述。" || set.Rows[1].Claim != "第二条陈述。" {
+		t.Fatalf("claims not trimmed: %q / %q", set.Rows[0].Claim, set.Rows[1].Claim)
+	}
+	if set.Rows[0].FactID != "C0001" || set.Rows[1].FactID != "C0002" {
+		t.Fatalf("fact ids = %q / %q, want C0001 / C0002", set.Rows[0].FactID, set.Rows[1].FactID)
+	}
+	for _, r := range set.Rows {
+		if r.Adoption != "" || r.Explanation != "" || len(r.Links) != 0 {
+			t.Fatalf("row %s carries a reference answer; a claim list must not", r.FactID)
+		}
+	}
+}
+
+// A file saved by Notepad / a Windows editor may start with a BOM. It must not
+// end up inside the first claim, or the model sees a stray glyph.
+func TestLoadClaimsStripsBOM(t *testing.T) {
+	path := writeTemp(t, "\ufeff第一条陈述。\n第二条陈述。\n")
+	set, err := LoadClaims(path)
+	if err != nil {
+		t.Fatalf("LoadClaims: %v", err)
+	}
+	if set.Rows[0].Claim != "第一条陈述。" {
+		t.Fatalf("first claim = %q, want the BOM stripped", set.Rows[0].Claim)
+	}
+}
+
+func TestLoadClaimsRejectsEmptyFile(t *testing.T) {
+	path := writeTemp(t, "\n  \n\n")
+	if _, err := LoadClaims(path); err == nil {
+		t.Fatal("LoadClaims accepted a file with no claims")
 	}
 }
 

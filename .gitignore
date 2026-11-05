@@ -27,6 +27,15 @@ CLAUDE.md
 
 # 草稿等
 temp/
+discuss/
 
 # 回放报告是观测产物，随环境变化，不入库
 /server/testdata/samples/replay-report.json
+
+# 静态前端的生成物（由 tools/build-web-assets.js 产出，不手改）
+/web/shared/mock/contracts.js
+/web/shared/vendor/
+/extension/vendor/
+
+# 回放报告是观测产物（同上），按次留档但不入库
+/server/testdata/samples/replay-claims-*.json

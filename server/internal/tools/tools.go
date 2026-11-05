@@ -1,5 +1,5 @@
 // Package tools wraps the DeepSeek web search and fetch APIs behind a stable
-// interface, with per-item resource budgets. Authority: manual/design/08.
+// interface, with per-item resource budgets. Authority: docs/design/08.
 package tools
 
 import (

@@ -382,9 +382,125 @@
       "auth": {},
       "items": [
         {
-          "name": "【契约】POST /api/v1/auth/login",
+          "name": "【契约】GET /admin/v1/tool-calls",
           "api": {
             "id": "100007",
+            "method": "get",
+            "path": "/admin/v1/tool-calls",
+            "parameters": {
+              "query": []
+            },
+            "auth": {},
+            "commonParameters": {
+              "query": [],
+              "body": [],
+              "cookie": [],
+              "header": [
+                {
+                  "description": "",
+                  "name": "Authorization",
+                  "required": true,
+                  "value": "Bearer {{jwt}}"
+                }
+              ]
+            },
+            "responses": [
+              {
+                "id": "600007",
+                "name": "成功",
+                "code": 200,
+                "contentType": "json",
+                "jsonSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "responseExamples": [],
+            "requestBody": {
+              "type": "none",
+              "parameters": []
+            },
+            "description": "05 §2.9、09 §8 · 管理端工具调用明细；可按 item_id 与 kind 过滤。缓存命中同样记录，否则无法证明缓存生效",
+            "tags": [
+              "rest"
+            ],
+            "status": "testing",
+            "serverId": "",
+            "operationId": "",
+            "sourceUrl": "",
+            "ordering": 100007,
+            "cases": [
+              {
+                "id": "200007",
+                "name": "默认用例",
+                "description": "05 §2.9、09 §8 · 管理端工具调用明细；可按 item_id 与 kind 过滤。缓存命中同样记录，否则无法证明缓存生效\n\n断言：\n- kind 只能是 search 或 fetch，其它值返回 400 E_VALIDATION\n- 每条包含 target / domain / from_cache / chars_out / latency_ms\n- fetch 带 domain，search 的 domain 为空\n- 普通用户访问返回 403 E_FORBIDDEN"
+              }
+            ],
+            "mocks": []
+          }
+        },
+        {
+          "name": "【契约】GET /admin/v1/tool-usage",
+          "api": {
+            "id": "100008",
+            "method": "get",
+            "path": "/admin/v1/tool-usage",
+            "parameters": {
+              "query": []
+            },
+            "auth": {},
+            "commonParameters": {
+              "query": [],
+              "body": [],
+              "cookie": [],
+              "header": [
+                {
+                  "description": "",
+                  "name": "Authorization",
+                  "required": true,
+                  "value": "Bearer {{jwt}}"
+                }
+              ]
+            },
+            "responses": [
+              {
+                "id": "600008",
+                "name": "成功",
+                "code": 200,
+                "contentType": "json",
+                "jsonSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "responseExamples": [],
+            "requestBody": {
+              "type": "none",
+              "parameters": []
+            },
+            "description": "05 §2.9、09 §8、08 §4 · 管理端工具用量与成本拆分；search/fetch 单价按次、无峰谷，与模型 token 成本分开计价",
+            "tags": [
+              "rest"
+            ],
+            "status": "testing",
+            "serverId": "",
+            "operationId": "",
+            "sourceUrl": "",
+            "ordering": 100008,
+            "cases": [
+              {
+                "id": "200008",
+                "name": "默认用例",
+                "description": "05 §2.9、09 §8、08 §4 · 管理端工具用量与成本拆分；search/fetch 单价按次、无峰谷，与模型 token 成本分开计价\n\n断言：\n- cost.tool_micros + cost.model_micros == cost.total_micros\n- rates 反映配置的按次单价，不带峰谷区分\n- since 标明统计窗口，不暗示全量累计\n- 普通用户访问返回 403 E_FORBIDDEN"
+              }
+            ],
+            "mocks": []
+          }
+        },
+        {
+          "name": "【契约】POST /api/v1/auth/login",
+          "api": {
+            "id": "100009",
             "method": "post",
             "path": "/api/v1/auth/login",
             "parameters": {
@@ -406,7 +522,7 @@
             },
             "responses": [
               {
-                "id": "600007",
+                "id": "600009",
                 "name": "成功",
                 "code": 200,
                 "contentType": "json",
@@ -441,10 +557,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100007,
+            "ordering": 100009,
             "cases": [
               {
-                "id": "200007",
+                "id": "200009",
                 "name": "默认用例",
                 "description": "06 §2.1 · 登录成功返回 token；错误凭据返回 E_UNAUTHORIZED，且不区分邮箱或密码错误\n\n断言：\n- 使用错误密码时返回 401 且 code == 'E_UNAUTHORIZED'\n- 错误文案不透露是邮箱不存在还是密码错误"
               }
@@ -455,7 +571,7 @@
         {
           "name": "【契约】POST /api/v1/auth/refresh",
           "api": {
-            "id": "100008",
+            "id": "100010",
             "method": "post",
             "path": "/api/v1/auth/refresh",
             "parameters": {
@@ -477,7 +593,7 @@
             },
             "responses": [
               {
-                "id": "600008",
+                "id": "600010",
                 "name": "成功",
                 "code": 200,
                 "contentType": "json",
@@ -508,10 +624,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100008,
+            "ordering": 100010,
             "cases": [
               {
-                "id": "200008",
+                "id": "200010",
                 "name": "默认用例",
                 "description": "06 §2.1 · 刷新返回新的 refresh_token；旧 refresh_token 立即失效（一次性轮换）\n\n断言：\n- 再次使用上一个 refresh_token 返回 401 E_UNAUTHORIZED"
               }
@@ -522,7 +638,7 @@
         {
           "name": "【契约】POST /api/v1/auth/register",
           "api": {
-            "id": "100009",
+            "id": "100011",
             "method": "post",
             "path": "/api/v1/auth/register",
             "parameters": {
@@ -544,7 +660,7 @@
             },
             "responses": [
               {
-                "id": "600009",
+                "id": "600011",
                 "name": "成功",
                 "code": 201,
                 "contentType": "json",
@@ -583,10 +699,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100009,
+            "ordering": 100011,
             "cases": [
               {
-                "id": "200009",
+                "id": "200011",
                 "name": "默认用例",
                 "description": "06 §2.1 · 邀请码注册；冷启动模式下邀请码必填，成功后 authority=cobuilder\n\n断言：\n- body.authority == 'cobuilder'\n- body.rigors 包含 'lite'\n- 响应中不存在 password_hash 字段"
               }
@@ -597,7 +713,7 @@
         {
           "name": "【契约】POST /api/v1/auth/register",
           "api": {
-            "id": "100010",
+            "id": "100012",
             "method": "post",
             "path": "/api/v1/auth/register",
             "parameters": {
@@ -619,7 +735,7 @@
             },
             "responses": [
               {
-                "id": "600010",
+                "id": "600012",
                 "name": "成功",
                 "code": 201,
                 "contentType": "json",
@@ -654,10 +770,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100010,
+            "ordering": 100012,
             "cases": [
               {
-                "id": "200010",
+                "id": "200012",
                 "name": "默认用例",
                 "description": "06 §2.1、05 §1.2、B7 · 公开注册开启、不填邀请码；authority=basic 且 rigors 不含 lite\n\n断言：\n- body.authority == 'basic'\n- body.rigors 不包含 'lite'"
               }
@@ -668,7 +784,7 @@
         {
           "name": "【契约】POST /api/v1/auth/register",
           "api": {
-            "id": "100011",
+            "id": "100013",
             "method": "post",
             "path": "/api/v1/auth/register",
             "parameters": {
@@ -690,7 +806,7 @@
             },
             "responses": [
               {
-                "id": "600011",
+                "id": "600013",
                 "name": "HTTP 400",
                 "code": 400,
                 "contentType": "json",
@@ -725,10 +841,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100011,
+            "ordering": 100013,
             "cases": [
               {
-                "id": "200011",
+                "id": "200013",
                 "name": "默认用例",
                 "description": "06 §2.1、05 §1.2 · 公开注册命中临时邮箱域名拦截 → E_REGISTRATION_REJECTED\n\n断言：\n- 响应体不存在 detail 字段"
               }
@@ -739,7 +855,7 @@
         {
           "name": "【契约】GET /api/v1/credits/balance",
           "api": {
-            "id": "100012",
+            "id": "100014",
             "method": "get",
             "path": "/api/v1/credits/balance",
             "parameters": {
@@ -761,7 +877,7 @@
             },
             "responses": [
               {
-                "id": "600012",
+                "id": "600014",
                 "name": "成功",
                 "code": 200,
                 "contentType": "json",
@@ -783,10 +899,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100012,
+            "ordering": 100014,
             "cases": [
               {
-                "id": "200012",
+                "id": "200014",
                 "name": "默认用例",
                 "description": "06 §2.2、05 §1.5 · 余额低于当前档位单价（连一条都跑不了）时 low_level = critical；critical 优先于 warn\n\n断言：\n- body.low_level == 'critical'\n- 余额 \u003c 单价时 estimated_remaining_items 为 0（整除，不向上取整）\n- critical 与 warn 同时满足时取 critical"
               }
@@ -797,7 +913,7 @@
         {
           "name": "【契约】GET /api/v1/credits/balance",
           "api": {
-            "id": "100013",
+            "id": "100015",
             "method": "get",
             "path": "/api/v1/credits/balance",
             "parameters": {
@@ -819,7 +935,7 @@
             },
             "responses": [
               {
-                "id": "600013",
+                "id": "600015",
                 "name": "成功",
                 "code": 200,
                 "contentType": "json",
@@ -841,10 +957,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100013,
+            "ordering": 100015,
             "cases": [
               {
-                "id": "200013",
+                "id": "200015",
                 "name": "默认用例",
                 "description": "06 §2.2、05 §1.5 · 余额低于提醒阈值时 low_level = warn\n\n断言：\n- body.estimated_remaining_items == balance / 当前默认档位单价"
               }
@@ -855,7 +971,7 @@
         {
           "name": "【契约】POST /api/v1/feedback",
           "api": {
-            "id": "100014",
+            "id": "100016",
             "method": "post",
             "path": "/api/v1/feedback",
             "parameters": {
@@ -889,7 +1005,7 @@
             },
             "responses": [
               {
-                "id": "600014",
+                "id": "600016",
                 "name": "成功",
                 "code": 200,
                 "contentType": "json",
@@ -940,10 +1056,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100014,
+            "ordering": 100016,
             "cases": [
               {
-                "id": "200014",
+                "id": "200016",
                 "name": "默认用例",
                 "description": "06 §2.4、04 §7 · 批量反馈逐条返回结果；unrelated 证据从说明与链接中剔除，不调用模型、不计费\n\n断言：\n- 条目 version 递增 1\n- 该证据不再出现在 evidence_links 与 explanation 中\n- 不产生 consume_records"
               }
@@ -954,7 +1070,7 @@
         {
           "name": "【契约】GET /api/v1/items/\u003citem_id\u003e",
           "api": {
-            "id": "100015",
+            "id": "100017",
             "method": "get",
             "path": "/api/v1/items/{{item_id}}",
             "parameters": {
@@ -976,7 +1092,7 @@
             },
             "responses": [
               {
-                "id": "600015",
+                "id": "600017",
                 "name": "成功",
                 "code": 200,
                 "contentType": "json",
@@ -998,10 +1114,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100015,
+            "ordering": 100017,
             "cases": [
               {
-                "id": "200015",
+                "id": "200017",
                 "name": "默认用例",
                 "description": "06 §2.3、02 §1.3、B5 · 条目详情不含 argument 字段，但 explanation 含论证内容\n\n断言：\n- 响应 JSON 中不存在键 'argument'（含嵌套层级）\n- 响应 JSON 中不存在键 'provider'\n- 响应 JSON 中不存在键 'prompt_version'\n- body.explanation 非空（说明由 argument 拼装而来）"
               }
@@ -1012,7 +1128,7 @@
         {
           "name": "【契约】GET /api/v1/items/it_other_9999",
           "api": {
-            "id": "100016",
+            "id": "100018",
             "method": "get",
             "path": "/api/v1/items/it_other_9999",
             "parameters": {
@@ -1034,7 +1150,7 @@
             },
             "responses": [
               {
-                "id": "600016",
+                "id": "600018",
                 "name": "HTTP 404",
                 "code": 404,
                 "contentType": "json",
@@ -1056,10 +1172,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100016,
+            "ordering": 100018,
             "cases": [
               {
-                "id": "200016",
+                "id": "200018",
                 "name": "默认用例",
                 "description": "06 §2.3 · 他人条目返回 E_NOT_FOUND（404），不是 403\n\n断言：\n- 状态码为 404 而非 403\n- 不透露该条目是否真实存在"
               }
@@ -1070,7 +1186,7 @@
         {
           "name": "【契约】POST /api/v1/items/it_208272_N0021/recheck",
           "api": {
-            "id": "100017",
+            "id": "100019",
             "method": "post",
             "path": "/api/v1/items/it_208272_N0021/recheck",
             "parameters": {
@@ -1098,7 +1214,7 @@
             },
             "responses": [
               {
-                "id": "600017",
+                "id": "600019",
                 "name": "成功",
                 "code": 202,
                 "contentType": "json",
@@ -1120,10 +1236,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100017,
+            "ordering": 100019,
             "cases": [
               {
-                "id": "200017",
+                "id": "200019",
                 "name": "默认用例",
                 "description": "06 §2.3、09 §2 · 重新核查生成 attempt+1 的新条目，单独计费；原条目归档保留\n\n断言：\n- body.attempt == 2\n- 原条目 status 变为 archived\n- 新条目使用创建时生效的 prompt_version"
               }
@@ -1134,7 +1250,7 @@
         {
           "name": "【契约】POST /api/v1/items/\u003citem_id\u003e/retry",
           "api": {
-            "id": "100018",
+            "id": "100020",
             "method": "post",
             "path": "/api/v1/items/{{item_id}}/retry",
             "parameters": {
@@ -1162,7 +1278,7 @@
             },
             "responses": [
               {
-                "id": "600018",
+                "id": "600020",
                 "name": "HTTP 409",
                 "code": 409,
                 "contentType": "json",
@@ -1184,10 +1300,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100018,
+            "ordering": 100020,
             "cases": [
               {
-                "id": "200018",
+                "id": "200020",
                 "name": "默认用例",
                 "description": "06 §2.3、09 §3.2、B6 · 条目级重试额度耗尽 → E_RETRY_LIMIT + scope=item\n\n断言：\n- body.scope == 'item'\n- 条目的 manual_retry_count 不再增加"
               }
@@ -1198,7 +1314,7 @@
         {
           "name": "【契约】POST /api/v1/items/\u003citem_id\u003e/retry",
           "api": {
-            "id": "100019",
+            "id": "100021",
             "method": "post",
             "path": "/api/v1/items/{{item_id}}/retry",
             "parameters": {
@@ -1226,7 +1342,7 @@
             },
             "responses": [
               {
-                "id": "600019",
+                "id": "600021",
                 "name": "HTTP 409",
                 "code": 409,
                 "contentType": "json",
@@ -1248,10 +1364,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100019,
+            "ordering": 100021,
             "cases": [
               {
-                "id": "200019",
+                "id": "200021",
                 "name": "默认用例",
                 "description": "06 §2.3、09 §3.2、B6 · 用户级滚动配额耗尽 → E_RETRY_LIMIT + scope=user；配额为 floor(0.5 × 近3天条目数) + 10\n\n断言：\n- body.scope == 'user'\n- 该条目 manual_retry_count 不变（两层互不共享计数）"
               }
@@ -1262,7 +1378,7 @@
         {
           "name": "【契约】POST /api/v1/keys",
           "api": {
-            "id": "100020",
+            "id": "100022",
             "method": "post",
             "path": "/api/v1/keys",
             "parameters": {
@@ -1290,7 +1406,7 @@
             },
             "responses": [
               {
-                "id": "600020",
+                "id": "600022",
                 "name": "成功",
                 "code": 201,
                 "contentType": "json",
@@ -1321,10 +1437,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100020,
+            "ordering": 100022,
             "cases": [
               {
-                "id": "200020",
+                "id": "200022",
                 "name": "默认用例",
                 "description": "06 §2.2、05 §1.3 · 创建 key，完整 key 仅此一次返回\n\n断言：\n- body.key 以 'ak_live_' 开头"
               }
@@ -1335,7 +1451,7 @@
         {
           "name": "【契约】GET /api/v1/keys",
           "api": {
-            "id": "100021",
+            "id": "100023",
             "method": "get",
             "path": "/api/v1/keys",
             "parameters": {
@@ -1357,7 +1473,7 @@
             },
             "responses": [
               {
-                "id": "600021",
+                "id": "600023",
                 "name": "成功",
                 "code": 200,
                 "contentType": "json",
@@ -1379,10 +1495,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100021,
+            "ordering": 100023,
             "cases": [
               {
-                "id": "200021",
+                "id": "200023",
                 "name": "默认用例",
                 "description": "06 §2.2 · 列表不返回完整 key，只返回前缀加掩码\n\n断言：\n- 响应中任一元素都不存在 key 字段"
               }
@@ -1393,7 +1509,7 @@
         {
           "name": "【契约】POST /api/v1/tasks",
           "api": {
-            "id": "100022",
+            "id": "100024",
             "method": "post",
             "path": "/api/v1/tasks",
             "parameters": {
@@ -1427,7 +1543,7 @@
             },
             "responses": [
               {
-                "id": "600022",
+                "id": "600024",
                 "name": "成功",
                 "code": 200,
                 "contentType": "json",
@@ -1466,10 +1582,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100022,
+            "ordering": 100024,
             "cases": [
               {
-                "id": "200022",
+                "id": "200024",
                 "name": "默认用例",
                 "description": "06 §2.3、02 §1.6 · page 模式建任务；(user_id, source, external_task_id) 幂等，重复调用 created=false\n\n断言：\n- body.task_id 非空\n- body.external_task_id == '208272'\n- 不同 Idempotency-Key 再次提交同 external_task_id 时 created == false\n- 响应中不存在 prompt_version 字段"
               }
@@ -1480,125 +1596,9 @@
         {
           "name": "【契约】GET /api/v1/tasks/\u003ctask_id\u003e/export-data?cursor=0\u0026limit=2000",
           "api": {
-            "id": "100023",
-            "method": "get",
-            "path": "/api/v1/tasks/{{task_id}}/export-data?cursor=0\u0026limit=2000",
-            "parameters": {
-              "query": []
-            },
-            "auth": {},
-            "commonParameters": {
-              "query": [],
-              "body": [],
-              "cookie": [],
-              "header": [
-                {
-                  "description": "",
-                  "name": "X-Api-Key",
-                  "required": true,
-                  "value": "{{api_key}}"
-                }
-              ]
-            },
-            "responses": [
-              {
-                "id": "600023",
-                "name": "成功",
-                "code": 200,
-                "contentType": "json",
-                "jsonSchema": {
-                  "type": "object"
-                }
-              }
-            ],
-            "responseExamples": [],
-            "requestBody": {
-              "type": "none",
-              "parameters": []
-            },
-            "description": "06 §2.3、04 §6、B4 · 导出分页数据；不含 argument/provider/prompt_version/成本字段；seq_ok 反映行序连续性",
-            "tags": [
-              "rest"
-            ],
-            "status": "testing",
-            "serverId": "",
-            "operationId": "",
-            "sourceUrl": "",
-            "ordering": 100023,
-            "cases": [
-              {
-                "id": "200023",
-                "name": "默认用例",
-                "description": "06 §2.3、04 §6、B4 · 导出分页数据；不含 argument/provider/prompt_version/成本字段；seq_ok 反映行序连续性\n\n断言：\n- 所有 rows 中不存在键 'argument'\n- 所有 rows 中不存在键 'provider'、'prompt_version'、'tokens_total'\n- next_cursor 为 null 表示取完\n- 行序不连续时 seq_ok == false"
-              }
-            ],
-            "mocks": []
-          }
-        },
-        {
-          "name": "【契约】GET /api/v1/tasks/\u003ctask_id\u003e/items?limit=2",
-          "api": {
-            "id": "100024",
-            "method": "get",
-            "path": "/api/v1/tasks/{{task_id}}/items?limit=2",
-            "parameters": {
-              "query": []
-            },
-            "auth": {},
-            "commonParameters": {
-              "query": [],
-              "body": [],
-              "cookie": [],
-              "header": [
-                {
-                  "description": "",
-                  "name": "X-Api-Key",
-                  "required": true,
-                  "value": "{{api_key}}"
-                }
-              ]
-            },
-            "responses": [
-              {
-                "id": "600024",
-                "name": "成功",
-                "code": 200,
-                "contentType": "json",
-                "jsonSchema": {
-                  "type": "object"
-                }
-              }
-            ],
-            "responseExamples": [],
-            "requestBody": {
-              "type": "none",
-              "parameters": []
-            },
-            "description": "06 §2.3、02 §1.3 · 条目列表按 row_seq 升序；limit 截断时 next_cursor 为最后一条的 item_id，下一页以 ?cursor= 续拉",
-            "tags": [
-              "rest"
-            ],
-            "status": "testing",
-            "serverId": "",
-            "operationId": "",
-            "sourceUrl": "",
-            "ordering": 100024,
-            "cases": [
-              {
-                "id": "200024",
-                "name": "默认用例",
-                "description": "06 §2.3、02 §1.3 · 条目列表按 row_seq 升序；limit 截断时 next_cursor 为最后一条的 item_id，下一页以 ?cursor= 续拉\n\n断言：\n- items 按 row_seq 升序（N0001、N0002、N0003）\n- next_cursor == 本页最后一条的 item_id；下一页用 ?cursor=\u003c该值\u003e\n- 最后一页（返回条数 \u003c limit）的 next_cursor 为 null\n- cursor 指向不属于本任务的条目时返回 400 E_VALIDATION\n- 响应中不存在 argument / provider / prompt_version（含嵌套层级）\n- 跨用户隔离：他人任务返回 E_NOT_FOUND"
-              }
-            ],
-            "mocks": []
-          }
-        },
-        {
-          "name": "【契约】GET /api/v1/tasks?limit=2",
-          "api": {
             "id": "100025",
             "method": "get",
-            "path": "/api/v1/tasks?limit=2",
+            "path": "/api/v1/tasks/{{task_id}}/export-data?cursor=0\u0026limit=2000",
             "parameters": {
               "query": []
             },
@@ -1632,7 +1632,7 @@
               "type": "none",
               "parameters": []
             },
-            "description": "06 §2.3、06 §1（分页） · 任务列表按 id 倒序游标分页：limit 小于总数时返回 next_cursor，下一次请求从该游标继续",
+            "description": "06 §2.3、04 §6、B4 · 导出分页数据；不含 argument/provider/prompt_version/成本字段；seq_ok 反映行序连续性",
             "tags": [
               "rest"
             ],
@@ -1645,18 +1645,18 @@
               {
                 "id": "200025",
                 "name": "默认用例",
-                "description": "06 §2.3、06 §1（分页） · 任务列表按 id 倒序游标分页：limit 小于总数时返回 next_cursor，下一次请求从该游标继续\n\n断言：\n- 排序为 id DESC（后建的任务在前）\n- next_cursor 非空，客户端以 ?cursor=\u003cnext_cursor\u003e 拉下一页\n- 响应中不存在 prompt_version 字段\n- 只返回本人的任务（跨用户隔离）"
+                "description": "06 §2.3、04 §6、B4 · 导出分页数据；不含 argument/provider/prompt_version/成本字段；seq_ok 反映行序连续性\n\n断言：\n- 所有 rows 中不存在键 'argument'\n- 所有 rows 中不存在键 'provider'、'prompt_version'、'tokens_total'\n- next_cursor 为 null 表示取完\n- 行序不连续时 seq_ok == false"
               }
             ],
             "mocks": []
           }
         },
         {
-          "name": "【契约】GET /api/v1/tasks/\u003ctask_id\u003e/stats",
+          "name": "【契约】GET /api/v1/tasks/\u003ctask_id\u003e/items?limit=2",
           "api": {
             "id": "100026",
             "method": "get",
-            "path": "/api/v1/tasks/{{task_id}}/stats",
+            "path": "/api/v1/tasks/{{task_id}}/items?limit=2",
             "parameters": {
               "query": []
             },
@@ -1690,7 +1690,7 @@
               "type": "none",
               "parameters": []
             },
-            "description": "06 §2.3、01 §1.2 · 按 task_id + 日期统计当日提交与完成数；跨用户隔离，他人任务返回 E_NOT_FOUND",
+            "description": "06 §2.3、02 §1.3 · 条目列表按 row_seq 升序；limit 截断时 next_cursor 为最后一条的 item_id，下一页以 ?cursor= 续拉",
             "tags": [
               "rest"
             ],
@@ -1703,6 +1703,122 @@
               {
                 "id": "200026",
                 "name": "默认用例",
+                "description": "06 §2.3、02 §1.3 · 条目列表按 row_seq 升序；limit 截断时 next_cursor 为最后一条的 item_id，下一页以 ?cursor= 续拉\n\n断言：\n- items 按 row_seq 升序（N0001、N0002、N0003）\n- next_cursor == 本页最后一条的 item_id；下一页用 ?cursor=\u003c该值\u003e\n- 最后一页（返回条数 \u003c limit）的 next_cursor 为 null\n- cursor 指向不属于本任务的条目时返回 400 E_VALIDATION\n- 响应中不存在 argument / provider / prompt_version（含嵌套层级）\n- 跨用户隔离：他人任务返回 E_NOT_FOUND"
+              }
+            ],
+            "mocks": []
+          }
+        },
+        {
+          "name": "【契约】GET /api/v1/tasks?limit=2",
+          "api": {
+            "id": "100027",
+            "method": "get",
+            "path": "/api/v1/tasks?limit=2",
+            "parameters": {
+              "query": []
+            },
+            "auth": {},
+            "commonParameters": {
+              "query": [],
+              "body": [],
+              "cookie": [],
+              "header": [
+                {
+                  "description": "",
+                  "name": "X-Api-Key",
+                  "required": true,
+                  "value": "{{api_key}}"
+                }
+              ]
+            },
+            "responses": [
+              {
+                "id": "600027",
+                "name": "成功",
+                "code": 200,
+                "contentType": "json",
+                "jsonSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "responseExamples": [],
+            "requestBody": {
+              "type": "none",
+              "parameters": []
+            },
+            "description": "06 §2.3、06 §1（分页） · 任务列表按 id 倒序游标分页：limit 小于总数时返回 next_cursor，下一次请求从该游标继续",
+            "tags": [
+              "rest"
+            ],
+            "status": "testing",
+            "serverId": "",
+            "operationId": "",
+            "sourceUrl": "",
+            "ordering": 100027,
+            "cases": [
+              {
+                "id": "200027",
+                "name": "默认用例",
+                "description": "06 §2.3、06 §1（分页） · 任务列表按 id 倒序游标分页：limit 小于总数时返回 next_cursor，下一次请求从该游标继续\n\n断言：\n- 排序为 id DESC（后建的任务在前）\n- next_cursor 非空，客户端以 ?cursor=\u003cnext_cursor\u003e 拉下一页\n- 响应中不存在 prompt_version 字段\n- 只返回本人的任务（跨用户隔离）"
+              }
+            ],
+            "mocks": []
+          }
+        },
+        {
+          "name": "【契约】GET /api/v1/tasks/\u003ctask_id\u003e/stats",
+          "api": {
+            "id": "100028",
+            "method": "get",
+            "path": "/api/v1/tasks/{{task_id}}/stats",
+            "parameters": {
+              "query": []
+            },
+            "auth": {},
+            "commonParameters": {
+              "query": [],
+              "body": [],
+              "cookie": [],
+              "header": [
+                {
+                  "description": "",
+                  "name": "X-Api-Key",
+                  "required": true,
+                  "value": "{{api_key}}"
+                }
+              ]
+            },
+            "responses": [
+              {
+                "id": "600028",
+                "name": "成功",
+                "code": 200,
+                "contentType": "json",
+                "jsonSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "responseExamples": [],
+            "requestBody": {
+              "type": "none",
+              "parameters": []
+            },
+            "description": "06 §2.3、01 §1.2 · 按 task_id + 日期统计当日提交与完成数；跨用户隔离，他人任务返回 E_NOT_FOUND",
+            "tags": [
+              "rest"
+            ],
+            "status": "testing",
+            "serverId": "",
+            "operationId": "",
+            "sourceUrl": "",
+            "ordering": 100028,
+            "cases": [
+              {
+                "id": "200028",
+                "name": "默认用例",
                 "description": "06 §2.3、01 §1.2 · 按 task_id + 日期统计当日提交与完成数；跨用户隔离，他人任务返回 E_NOT_FOUND\n\n断言：\n- body.submitted_today == 3\n- date 超出最近 30 天时返回 400 E_VALIDATION\n- 用他人 key 查询返回 404 E_NOT_FOUND"
               }
             ],
@@ -1712,7 +1828,7 @@
         {
           "name": "【契约】POST /api/v1/upload/xlsx",
           "api": {
-            "id": "100027",
+            "id": "100029",
             "method": "post",
             "path": "/api/v1/upload/xlsx",
             "parameters": {
@@ -1746,7 +1862,7 @@
             },
             "responses": [
               {
-                "id": "600027",
+                "id": "600029",
                 "name": "成功",
                 "code": 202,
                 "contentType": "json",
@@ -1830,10 +1946,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100027,
+            "ordering": 100029,
             "cases": [
               {
-                "id": "200027",
+                "id": "200029",
                 "name": "默认用例",
                 "description": "06 §2.3 · 全部行合法：accepted_rows == rows 总数，skipped_rows = 0，rejected_rows 为 null\n\n断言：\n- accepted_rows == rows 总数（3）\n- skipped_rows == 0\n- rejected_rows 为 null（不是空数组，也不是缺键）\n- 任务按 query_id 创建，条目按 row_seq 入队"
               }
@@ -1844,7 +1960,7 @@
         {
           "name": "【契约】POST /api/v1/upload/xlsx",
           "api": {
-            "id": "100028",
+            "id": "100030",
             "method": "post",
             "path": "/api/v1/upload/xlsx",
             "parameters": {
@@ -1878,7 +1994,7 @@
             },
             "responses": [
               {
-                "id": "600028",
+                "id": "600030",
                 "name": "成功",
                 "code": 202,
                 "contentType": "json",
@@ -1962,10 +2078,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100028,
+            "ordering": 100030,
             "cases": [
               {
-                "id": "200028",
+                "id": "200030",
                 "name": "默认用例",
                 "description": "06 §2.3 · 部分行被拒（fact_id 为空 / claim 超长），其余照常接受；rejected_rows 不进导出\n\n断言：\n- accepted_rows == rows 总数 - rejected_rows 数（含 skipped）\n- skipped_rows 中的空陈述行仍生成条目且不调模型、不计费"
               }
@@ -1976,7 +2092,7 @@
         {
           "name": "【契约】POST /api/v1/upload/xlsx",
           "api": {
-            "id": "100029",
+            "id": "100031",
             "method": "post",
             "path": "/api/v1/upload/xlsx",
             "parameters": {
@@ -2010,7 +2126,7 @@
             },
             "responses": [
               {
-                "id": "600029",
+                "id": "600031",
                 "name": "HTTP 400",
                 "code": 400,
                 "contentType": "json",
@@ -2094,10 +2210,10 @@
             "serverId": "",
             "operationId": "",
             "sourceUrl": "",
-            "ordering": 100029,
+            "ordering": 100031,
             "cases": [
               {
-                "id": "200029",
+                "id": "200031",
                 "name": "默认用例",
                 "description": "06 §2.3 · row_seq 不连续 → 整个请求 400 E_VALIDATION（不进入行级校验）\n\n断言：\n- 不创建任何条目"
               }

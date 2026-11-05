@@ -1,6 +1,6 @@
 // Package apperr defines business error codes, their classes, and the single
 // place where codes are folded for user-facing responses.
-// Authority: manual/design/04 §5.1, 06 §4, 05 §2 B2.
+// Authority: docs/design/04 §5.1, 06 §4, 05 §2 B2.
 package apperr
 
 import (

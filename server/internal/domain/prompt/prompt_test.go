@@ -96,7 +96,7 @@ func TestConstraintsCoverTheReviewedRules(t *testing.T) {
 }
 
 // TestRoleAndWorkflowCarryTheHeadRules checks the content migrated from
-// manual/ValidateRules/instruction-head.md.
+// docs/ValidateRules/instruction-head.md.
 func TestRoleAndWorkflowCarryTheHeadRules(t *testing.T) {
 	b := DefaultBlocks()
 	roleRules := []string{"不得以模型内部知识作为证据", "不评价提交者"}

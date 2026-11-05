@@ -1,7 +1,7 @@
 // Package quota tracks the upstream model provider's subscription usage (B9).
 //
 // OpenCode Go exposes GET /v1/usage returning three windows as percentages of
-// the *per-model monthly allowance* (manual/external/opencode-go-api.md §3).
+// the *per-model monthly allowance* (docs/external/opencode-go-api.md §3).
 // The monitor polls it, persists every reading to provider_quota_snapshots, and
 // caches the latest ratio in Redis for the scheduler. Parsing failures are
 // fail-open: they never block verification, they only mark the cached value

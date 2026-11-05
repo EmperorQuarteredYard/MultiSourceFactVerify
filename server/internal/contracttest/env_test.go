@@ -34,6 +34,7 @@ import (
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/contracts"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/enum"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/item"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/pricing"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/events"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/idem"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/idgen"
@@ -130,6 +131,7 @@ func Start(t *testing.T) *Env {
 			PublicSignup:   true,
 			CreditLowWarn:  cfg.CreditLowWarn,
 			Prices:         cfg.Prices(),
+			ToolRates:      pricing.ToolRates{Search: 0.005, Fetch: 0.005},
 		},
 	}
 	srv.Signup = &httpapi.SignupService{

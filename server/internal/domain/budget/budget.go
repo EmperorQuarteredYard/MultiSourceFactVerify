@@ -27,6 +27,12 @@ type Meter struct {
 	Searches int
 	Fetches  int
 	Tokens   int
+	// CacheHitTokens / CacheMissTokens / OutputTokens split Tokens the way the
+	// provider bills it. They are observation-only: the budget cap itself uses
+	// the plain sum in Tokens (04 §4.2).
+	CacheHitTokens  int
+	CacheMissTokens int
+	OutputTokens    int
 	// Exhausted marks that the token cap ended the item.
 	Exhausted bool
 }
@@ -71,6 +77,15 @@ func (m *Meter) AddTokens(n int) bool {
 		m.Exhausted = true
 	}
 	return !m.Exhausted
+}
+
+// AddUsage accumulates one call's token split. The budget cap uses the same
+// sum as AddTokens, so the two can be called together without double counting
+// only if the caller passes the total once (see verify()).
+func (m *Meter) AddUsage(cacheHit, cacheMiss, output int) {
+	m.CacheHitTokens += cacheHit
+	m.CacheMissTokens += cacheMiss
+	m.OutputTokens += output
 }
 
 // Truncate cuts a fetched body to MaxChars. The full body remains in object

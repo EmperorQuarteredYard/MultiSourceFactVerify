@@ -1,5 +1,5 @@
 // Package httpapi contains the REST transport: routing, middleware, and DTOs.
-// Authority: manual/design/06. Responses use explicit DTOs only; internal
+// Authority: docs/design/06. Responses use explicit DTOs only; internal
 // structs are never serialized directly (06 §5).
 package httpapi
 
@@ -80,6 +80,8 @@ type Settings struct {
 	PublicSignup   bool
 	CreditLowWarn  int
 	Prices         pricing.Table
+	// ToolRates prices search/fetch for cost attribution (09 §8). Observe-only.
+	ToolRates pricing.ToolRates
 }
 
 // price resolves the unit price for a rigor through the configured table, so the

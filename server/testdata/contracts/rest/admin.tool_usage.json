@@ -1,0 +1,43 @@
+{
+  "id": "rest.admin.tool_usage",
+  "doc": "05 §2.9、09 §8、08 §4",
+  "notes": "管理端工具用量与成本拆分；search/fetch 单价按次、无峰谷，与模型 token 成本分开计价",
+  "request": {
+    "method": "GET",
+    "path": "/admin/v1/tool-usage",
+    "headers": { "Authorization": "Bearer <jwt>" }
+  },
+  "fixtures": {
+    "users": [{ "email": "admin@example.com", "authority": "cobuilder", "role": "admin" }]
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "since": "<iso8601>",
+      "window": "custom",
+      "totals": {
+        "searches": 0,
+        "fetches": 0,
+        "cache_hits": 0,
+        "cache_hit_rate": 0,
+        "failures": 0,
+        "chars_out": 0
+      },
+      "cost": {
+        "tool_micros": 0,
+        "model_micros": 0,
+        "total_micros": 0,
+        "currency": "CNY"
+      },
+      "rates": { "search_per_call": 0.005, "fetch_per_call": 0.005 },
+      "top_domains": [],
+      "per_day": []
+    },
+    "assertions": [
+      "cost.tool_micros + cost.model_micros == cost.total_micros",
+      "rates 反映配置的按次单价，不带峰谷区分",
+      "since 标明统计窗口，不暗示全量累计",
+      "普通用户访问返回 403 E_FORBIDDEN"
+    ]
+  }
+}

@@ -312,10 +312,17 @@ func (d *DB) LogErrorEvent(ctx context.Context, traceID, code, class string, tas
 }
 
 // LogCost appends an item_cost_logs row (observation only; never billed).
-func (d *DB) LogCost(ctx context.Context, itemID int64, provider string, search, fetch, tokensIn, tokensOut int, estMicros int64) {
+//
+// toolCostMu / modelCostMu split the total so the admin console can answer
+// "is this item expensive because of retrieval or because of tokens" without
+// joining two tables. Pass 0 for both on the pre-0004 path.
+func (d *DB) LogCost(ctx context.Context, itemID int64, provider string, search, fetch, tokensIn, tokensOut int, toolCostMu, modelCostMu int64) {
+	total := toolCostMu + modelCostMu
 	_, _ = d.ExecContext(ctx,
-		`INSERT INTO item_cost_logs (item_id, provider, search_calls, fetch_calls, tokens_in, tokens_out, est_cost_micros)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`, itemID, provider, search, fetch, tokensIn, tokensOut, estMicros)
+		`INSERT INTO item_cost_logs (item_id, provider, search_calls, fetch_calls, tool_cost_micros,
+		 model_cost_micros, tokens_in, tokens_out, est_cost_micros)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, itemID, provider, search, fetch, toolCostMu, modelCostMu,
+		tokensIn, tokensOut, total)
 }
 
 // Audit appends an audit_logs row.

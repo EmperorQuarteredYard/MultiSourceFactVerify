@@ -1,5 +1,5 @@
 // Package config loads process configuration from environment variables.
-// See manual/design/10-部署与工程结构.md §3.
+// See docs/design/10-部署与工程结构.md §3.
 package config
 
 import (
@@ -45,6 +45,10 @@ type Config struct {
 	FetchTextMaxChars  int
 	MaxTokensPerItem   int
 	ItemTimeoutSeconds int
+
+	// Tool pricing (09 §8). Per call, no peak/idle split; observe-only.
+	ToolSearchYuan float64
+	ToolFetchYuan  float64
 
 	JWTSecret         string
 	AccessTokenTTL    time.Duration
@@ -113,6 +117,8 @@ func Load() (*Config, error) {
 		FetchTextMaxChars:   envInt("FETCH_TEXT_MAX_CHARS", 8000),
 		MaxTokensPerItem:    envInt("MAX_TOKENS_PER_ITEM", 32768),
 		ItemTimeoutSeconds:  envInt("ITEM_TIMEOUT_SECONDS", 240),
+		ToolSearchYuan:      envFloat("TOOL_SEARCH_YUAN_PER_CALL", 0.005),
+		ToolFetchYuan:       envFloat("TOOL_FETCH_YUAN_PER_CALL", 0.005),
 		JWTSecret:           env("JWT_SECRET", "dev-only-change-me"),
 		AccessTokenTTL:      time.Duration(envInt("ACCESS_TOKEN_TTL_SECONDS", 900)) * time.Second,
 		RefreshTokenTTL:     time.Duration(envInt("REFRESH_TOKEN_TTL_HOURS", 168)) * time.Hour,
@@ -159,6 +165,15 @@ func (c *Config) Prices() pricing.Table {
 		return pricing.Default()
 	}
 	return t
+}
+
+// ToolRates returns the configured per-call tool rates (09 §8).
+func (c *Config) ToolRates() pricing.ToolRates {
+	r := pricing.ToolRates{Search: c.ToolSearchYuan, Fetch: c.ToolFetchYuan}
+	if !r.Set() {
+		return pricing.DefaultToolRates()
+	}
+	return r
 }
 
 // LiteAllowed reports whether an authority level may use the lite rigor.

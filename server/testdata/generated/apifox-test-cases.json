@@ -8,7 +8,7 @@
       "budget": 2,
       "errors": 6,
       "parse": 6,
-      "rest": 23,
+      "rest": 25,
       "ws": 7
     }
   },
@@ -116,6 +116,46 @@
       "assertions": [
         "响应中不存在 detail 字段",
         "error_events 中记录的 code 为 E_TIMEOUT"
+      ]
+    },
+    {
+      "contract_id": "rest.admin.tool_calls",
+      "group": "rest",
+      "doc": "05 §2.9、09 §8",
+      "name": "【契约】GET /admin/v1/tool-calls",
+      "description": "05 §2.9、09 §8 · 管理端工具调用明细；可按 item_id 与 kind 过滤。缓存命中同样记录，否则无法证明缓存生效",
+      "request_type": "http",
+      "method": "GET",
+      "path": "/admin/v1/tool-calls",
+      "headers": {
+        "Authorization": "Bearer {{jwt}}"
+      },
+      "expected_status": 200,
+      "assertions": [
+        "kind 只能是 search 或 fetch，其它值返回 400 E_VALIDATION",
+        "每条包含 target / domain / from_cache / chars_out / latency_ms",
+        "fetch 带 domain，search 的 domain 为空",
+        "普通用户访问返回 403 E_FORBIDDEN"
+      ]
+    },
+    {
+      "contract_id": "rest.admin.tool_usage",
+      "group": "rest",
+      "doc": "05 §2.9、09 §8、08 §4",
+      "name": "【契约】GET /admin/v1/tool-usage",
+      "description": "05 §2.9、09 §8、08 §4 · 管理端工具用量与成本拆分；search/fetch 单价按次、无峰谷，与模型 token 成本分开计价",
+      "request_type": "http",
+      "method": "GET",
+      "path": "/admin/v1/tool-usage",
+      "headers": {
+        "Authorization": "Bearer {{jwt}}"
+      },
+      "expected_status": 200,
+      "assertions": [
+        "cost.tool_micros + cost.model_micros == cost.total_micros",
+        "rates 反映配置的按次单价，不带峰谷区分",
+        "since 标明统计窗口，不暗示全量累计",
+        "普通用户访问返回 403 E_FORBIDDEN"
       ]
     },
     {

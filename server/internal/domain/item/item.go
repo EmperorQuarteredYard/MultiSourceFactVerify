@@ -1,5 +1,5 @@
 // Package item models the item result structure and assembles the user-visible
-// explanation. Authority: manual/design/02 §1.2–§1.5, 04 §4.4–4.5.
+// explanation. Authority: docs/design/02 §1.2–§1.5, 04 §4.4–4.5.
 package item
 
 import "strings"

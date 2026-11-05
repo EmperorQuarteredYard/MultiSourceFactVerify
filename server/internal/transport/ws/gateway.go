@@ -1,5 +1,5 @@
 // Package ws implements the WebSocket gateway: hello, claim.submit, replay, and
-// event fan-out. Authority: manual/design/06 §3.
+// event fan-out. Authority: docs/design/06 §3.
 package ws
 
 import (

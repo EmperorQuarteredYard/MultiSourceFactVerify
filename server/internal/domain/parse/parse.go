@@ -1,5 +1,5 @@
 // Package parse extracts and validates the model's JSON result.
-// Authority: manual/design/04 §4.4, 07 §3, 12 §4.4.
+// Authority: docs/design/04 §4.4, 07 §3, 12 §4.4.
 package parse
 
 import (

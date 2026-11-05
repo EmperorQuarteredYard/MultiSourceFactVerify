@@ -1,0 +1,26 @@
+{
+  "id": "rest.admin.tool_calls",
+  "doc": "05 §2.9、09 §8",
+  "notes": "管理端工具调用明细；可按 item_id 与 kind 过滤。缓存命中同样记录，否则无法证明缓存生效",
+  "request": {
+    "method": "GET",
+    "path": "/admin/v1/tool-calls",
+    "headers": { "Authorization": "Bearer <jwt>" }
+  },
+  "fixtures": {
+    "users": [{ "email": "admin@example.com", "authority": "cobuilder", "role": "admin" }]
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "calls": [],
+      "next_cursor": null
+    },
+    "assertions": [
+      "kind 只能是 search 或 fetch，其它值返回 400 E_VALIDATION",
+      "每条包含 target / domain / from_cache / chars_out / latency_ms",
+      "fetch 带 domain，search 的 domain 为空",
+      "普通用户访问返回 403 E_FORBIDDEN"
+    ]
+  }
+}

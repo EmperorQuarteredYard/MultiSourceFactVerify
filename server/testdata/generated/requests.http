@@ -56,6 +56,26 @@ POST {{baseUrl}}/api/v1/items/{{item_id}}/retry
 POST {{baseUrl}}/api/v1/items/{{item_id}}/retry
 X-Api-Key: {{api_key}}
 
+### rest.admin.tool_calls · 05 §2.9、09 §8
+# 管理端工具调用明细；可按 item_id 与 kind 过滤。缓存命中同样记录，否则无法证明缓存生效
+# 期望状态：200
+# 断言：kind 只能是 search 或 fetch，其它值返回 400 E_VALIDATION
+# 断言：每条包含 target / domain / from_cache / chars_out / latency_ms
+# 断言：fetch 带 domain，search 的 domain 为空
+# 断言：普通用户访问返回 403 E_FORBIDDEN
+GET {{baseUrl}}/admin/v1/tool-calls
+Authorization: Bearer {{jwt}}
+
+### rest.admin.tool_usage · 05 §2.9、09 §8、08 §4
+# 管理端工具用量与成本拆分；search/fetch 单价按次、无峰谷，与模型 token 成本分开计价
+# 期望状态：200
+# 断言：cost.tool_micros + cost.model_micros == cost.total_micros
+# 断言：rates 反映配置的按次单价，不带峰谷区分
+# 断言：since 标明统计窗口，不暗示全量累计
+# 断言：普通用户访问返回 403 E_FORBIDDEN
+GET {{baseUrl}}/admin/v1/tool-usage
+Authorization: Bearer {{jwt}}
+
 ### rest.auth.login · 06 §2.1
 # 登录成功返回 token；错误凭据返回 E_UNAUTHORIZED，且不区分邮箱或密码错误
 # 期望状态：200

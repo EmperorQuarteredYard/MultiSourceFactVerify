@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "name": "多源事实核验 · 侧边栏",
+  "description": "在作业平台上完成「读题 → 核查 → 回填 → 提交」的闭环。Alpha 静态演示版：所有数据由本地 mock 提供。",
+  "version": "0.1.0-alpha",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "sidePanel",
+    "tabs",
+    "tabGroups",
+    "scripting",
+    "webNavigation",
+    "downloads"
+  ],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "打开核验侧边栏"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/selectors.js", "src/claim-adapter.js", "src/evidence-probe.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["demo/*", "vendor/*", "lib/*"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
