@@ -1077,6 +1077,31 @@ Q22–Q28 已由 `discuss/discussResult.md` 拍板，正文按决议改写。Q29
 
 ---
 
+### 2026-11-06 16:40 · A5 / A7 / A15 落地：错误码表补 `E_PAYMENT_UNAVAILABLE`、任务 id 双形态、注入码标预留
+
+**1. A5（Q11）`E_PAYMENT_UNAVAILABLE`**
+
+`handleRecharge` 早就在返回这个码，但 06 §4 的错误码表里没有它，`apperr` 也没有常量。
+现在：`apperr.CodePaymentUnavailable` 常量 + `PaymentUnavailable()` 构造器 + 分类表（`permanent`）+
+`HTTPStatus` 映射（409）；06 §4 表补一行；新增契约样本 `errors/payment.unavailable.json`，
+同时由 `apperr` 的表驱动测试与 REST 契约测试读取（后者走真实 HTTP 路径）。
+
+**2. A7（Q13）任务 id 双形态**
+
+`ownedTask` 之前只按内部 `public_id` 查，而条目 DTO 的 `task_id` 填的是 `external_task_id`，
+前端拿条目里的 `task_id` 去调 `/tasks/{id}/…` 会 404。现在先按 `public_id` 查，未命中再按
+`(user_id, source, external_task_id)` 查，page 与 xlsx 两种来源都试。两种形态都先按当前用户过滤，
+不会因为 `external_task_id` 跨用户重名而读到他人任务。06 §2.2 补说明。
+
+**3. A15（Q4）注入检测码标「预留」**
+
+04 §5.1 的 `E_INJECTION_DETECTED` 行加「预留：MVP 无检测实现」，与代码现状一致。
+
+**代码**：`internal/domain/apperr/apperr.go`（`CodePaymentUnavailable`、`PaymentUnavailable()`、分类与状态映射）、`internal/transport/httpapi/{credits_handlers,task_handlers}.go`、`testdata/contracts/errors/payment.unavailable.json`、`internal/domain/apperr/contracts_test.go`（`errorFor` 补分支）
+**测试**：`internal/domain/apperr/contracts_test.go`（表驱动读新样本）、`internal/contracttest/rest_test.go`（`errors.payment.unavailable` 走真实 HTTP）、`internal/contracttest/taskid_test.go`（3 条：双 id 解析一致、跨用户 404、xlsx 来源也能按外部 id 查到）。实测 `go test ./... -count=1` 全绿、`contracttest` 全绿、`npm test` 52 条通过。
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。

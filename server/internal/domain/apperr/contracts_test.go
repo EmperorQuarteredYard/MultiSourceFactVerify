@@ -120,6 +120,8 @@ func errorFor(code, scope string) *apperr.Error {
 		return apperr.RetryLimit(scope)
 	case apperr.CodeNotFound:
 		return apperr.NotFound()
+	case apperr.CodePaymentUnavailable:
+		return apperr.PaymentUnavailable()
 	case apperr.CodeInternal:
 		return apperr.Internal(nil)
 	default:

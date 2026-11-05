@@ -66,7 +66,7 @@ func (s *Server) handleLedger(w http.ResponseWriter, r *http.Request) {
 // handleRecharge is a placeholder: payments are out of MVP scope. It records the
 // intent so clients get a deterministic response.
 func (s *Server) handleRecharge(w http.ResponseWriter, r *http.Request) {
-	writeErr(w, r, apperr.New("E_PAYMENT_UNAVAILABLE", apperr.ClassPermanent, "充值功能尚未开放"))
+	writeErr(w, r, apperr.PaymentUnavailable())
 }
 
 func (s *Server) handleUploadXlsx(w http.ResponseWriter, r *http.Request) {

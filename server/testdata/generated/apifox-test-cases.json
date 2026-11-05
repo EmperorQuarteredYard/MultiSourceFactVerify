@@ -6,7 +6,7 @@
     "counts": {
       "billing": 4,
       "budget": 2,
-      "errors": 6,
+      "errors": 7,
       "parse": 6,
       "rest": 25,
       "ws": 7
@@ -116,6 +116,25 @@
       "assertions": [
         "响应中不存在 detail 字段",
         "error_events 中记录的 code 为 E_TIMEOUT"
+      ]
+    },
+    {
+      "contract_id": "errors.payment.unavailable",
+      "group": "errors",
+      "doc": "06 §4、06 §2.2",
+      "name": "【契约】POST /api/v1/credits/recharge",
+      "description": "06 §4、06 §2.2 · 充值占位接口返回 E_PAYMENT_UNAVAILABLE / 409，原样返回不折叠（Q11）",
+      "request_type": "http",
+      "method": "POST",
+      "path": "/api/v1/credits/recharge",
+      "headers": {
+        "Idempotency-Key": "idem-recharge-001",
+        "X-Api-Key": "{{api_key}}"
+      },
+      "expected_status": 409,
+      "assertions": [
+        "状态码 409（不是 500，也不是 402）",
+        "code 原样返回，不折叠成 E_INTERNAL"
       ]
     },
     {

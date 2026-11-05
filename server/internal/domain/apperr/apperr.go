@@ -36,6 +36,7 @@ const (
 	CodePlanExpired         = "E_PLAN_EXPIRED"
 	CodeKeyInvalid          = "E_KEY_INVALID"
 	CodeContentRejected     = "E_CONTENT_REJECTED"
+	CodePaymentUnavailable  = "E_PAYMENT_UNAVAILABLE"
 	CodeInternal            = "E_INTERNAL"
 
 	// User-facing protocol codes.
@@ -105,6 +106,11 @@ func RetryLimit(scope string) *Error {
 func KeyInvalid() *Error {
 	return New(CodeKeyInvalid, ClassUserAction, "凭证无效，请重新填入 key")
 }
+// PaymentUnavailable is the recharge placeholder: the endpoint exists so clients
+// get a deterministic answer, but no payment channel is wired (06 §4).
+func PaymentUnavailable() *Error {
+	return New(CodePaymentUnavailable, ClassPermanent, "充值功能尚未开放")
+}
 func InviteInvalid() *Error {
 	return New(CodeInviteInvalid, ClassPermanent, "邀请码无效、已过期或用尽")
 }
@@ -153,6 +159,7 @@ var classificationByCode = map[string]Class{
 	CodePlanExpired:          ClassUserAction,
 	CodeKeyInvalid:           ClassUserAction,
 	CodeContentRejected:      ClassPermanent,
+	CodePaymentUnavailable:   ClassPermanent,
 	CodeInternal:             ClassInternal,
 	CodeUnauthorized:         ClassUserAction,
 	CodeForbidden:            ClassPermanent,
@@ -221,7 +228,7 @@ func HTTPStatus(code string) int {
 		return http.StatusNotFound
 	case CodeValidation, CodeInviteInvalid, CodeRegistrationRejected:
 		return http.StatusBadRequest
-	case CodeConflict, CodeRetryLimit:
+	case CodeConflict, CodeRetryLimit, CodePaymentUnavailable:
 		return http.StatusConflict
 	case CodeRateLimit, CodeConcurrencyExceeded:
 		return http.StatusTooManyRequests

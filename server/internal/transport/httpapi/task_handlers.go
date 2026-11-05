@@ -463,11 +463,27 @@ func (s *Server) checkRigor(authority, rigor string) error {
 	return nil
 }
 
+// ownedTask resolves a task by either id the client may hold (Q13 / A7):
+//
+//   - the internal `public_id` (`t_…`), returned by `POST /tasks`;
+//   - the external `external_task_id` (`208272`, the work platform's id),
+//     which the item DTO exposes as `task_id` and the workbench already has.
+//
+// Both resolve to the same task, and the ownership check happens after
+// resolution so neither form leaks another user's task.
 func (s *Server) ownedTask(r *http.Request, publicID string) (*store.Task, error) {
 	u := mustUser(r)
 	t, err := s.DB.TaskByPublicID(r.Context(), publicID)
 	if err != nil {
-		return nil, apperr.NotFound()
+		// Not an internal id: try the external one, scoped to this user so the
+		// lookup cannot cross accounts (task ids are shared across users).
+		t, err = s.DB.TaskByExternal(r.Context(), u.ID, enum.SourcePage, publicID)
+		if err != nil {
+			t, err = s.DB.TaskByExternal(r.Context(), u.ID, enum.SourceXlsx, publicID)
+			if err != nil {
+				return nil, apperr.NotFound()
+			}
+		}
 	}
 	// Other users' tasks are indistinguishable from missing ones (06 §2.3).
 	if t.UserID != u.ID {

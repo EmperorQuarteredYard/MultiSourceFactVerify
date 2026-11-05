@@ -56,6 +56,15 @@ POST {{baseUrl}}/api/v1/items/{{item_id}}/retry
 POST {{baseUrl}}/api/v1/items/{{item_id}}/retry
 X-Api-Key: {{api_key}}
 
+### errors.payment.unavailable · 06 §4、06 §2.2
+# 充值占位接口返回 E_PAYMENT_UNAVAILABLE / 409，原样返回不折叠（Q11）
+# 期望状态：409
+# 断言：状态码 409（不是 500，也不是 402）
+# 断言：code 原样返回，不折叠成 E_INTERNAL
+POST {{baseUrl}}/api/v1/credits/recharge
+Idempotency-Key: idem-recharge-001
+X-Api-Key: {{api_key}}
+
 ### rest.admin.tool_calls · 05 §2.9、09 §8
 # 管理端工具调用明细；可按 item_id 与 kind 过滤。缓存命中同样记录，否则无法证明缓存生效
 # 期望状态：200
