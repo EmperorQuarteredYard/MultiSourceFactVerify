@@ -727,6 +727,7 @@
       item_id: it.item_id,
       task_id: it.task_id,
       fact_id: it.fact_id,
+      claim_text: it.claim_text,
       status: it.status,
       adoption_status: it.adoption_status,
       rewritten_claim: it.rewritten_claim,
@@ -735,7 +736,6 @@
       evidence_links: it.evidence_links,
       version: it.version,
       // DEMO-only fields the Alpha UI needs and the server does not return yet.
-      claim_text: it.claim_text,
       state: it.state,
       row_seq: it.row_seq,
       last_error_code: it.last_error_code || '',

@@ -179,12 +179,13 @@ X-Api-Key: {{api_key}}
 }
 
 ### rest.items.get · 06 §2.3、02 §1.3、B5
-# 条目详情不含 argument 字段，但 explanation 含论证内容
+# 条目详情不含 argument 字段，但 explanation 含论证内容；claim_text 下发用户自己的陈述（Q7）
 # 期望状态：200
 # 断言：响应 JSON 中不存在键 'argument'（含嵌套层级）
 # 断言：响应 JSON 中不存在键 'provider'
 # 断言：响应 JSON 中不存在键 'prompt_version'
 # 断言：body.explanation 非空（说明由 argument 拼装而来）
+# 断言：body.claim_text 为提交时的陈述原文（Q7）
 GET {{baseUrl}}/api/v1/items/{{item_id}}
 X-Api-Key: {{api_key}}
 

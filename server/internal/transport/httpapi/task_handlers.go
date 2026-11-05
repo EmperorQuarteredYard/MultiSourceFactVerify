@@ -549,6 +549,7 @@ func (s *Server) itemView(r *http.Request, it *store.Item) (map[string]any, erro
 		"item_id":         it.PublicID,
 		"task_id":         taskPublicID,
 		"fact_id":         it.FactID,
+		"claim_text":      it.ClaimText,
 		"status":          it.Status,
 		"adoption_status": adoption,
 		"rewritten_claim": rewritten,

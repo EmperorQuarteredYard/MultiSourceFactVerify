@@ -177,6 +177,7 @@ type UserView struct {
 	ItemID         string        `json:"item_id"`
 	TaskID         string        `json:"task_id"`
 	FactID         string        `json:"fact_id"`
+	ClaimText      string        `json:"claim_text"`
 	Status         string        `json:"status"`
 	AdoptionStatus string        `json:"adoption_status"`
 	RewrittenClaim string        `json:"rewritten_claim"`

@@ -741,7 +741,7 @@
         h('div.card', {}, [
           h('div.row', {}, [ui.stateBadge(it), ui.adoptionBadge(it.adoption_status), h('span.spacer'),
             h('button.small', { onclick: function () { location.hash = '#/tasks/' + it.task_id; } }, '返回任务')]),
-          h('p.claim-text', { style: { marginTop: '10px' } }, it.claim_text || '（陈述原文：当前用户端 DTO 不返回，见 Q7）'),
+          h('p.claim-text', { style: { marginTop: '10px' } }, it.claim_text || '（无陈述原文）'),
           it.rewritten_claim
             ? h('div', {}, [
                 h('div.small.muted', {}, '改写后陈述'),
