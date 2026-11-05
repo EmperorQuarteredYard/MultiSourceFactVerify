@@ -132,7 +132,7 @@ func (d *DB) ChargeAndReady(ctx context.Context, it *Item, expectedVersion int, 
 	return true, tx.Commit()
 }
 
-func updateItemResultTx(ctx context.Context, tx *sql.Tx, it *Item, expectedVersion int) (bool, error) {
+func updateItemResultTx(ctx context.Context, tx *Tx, it *Item, expectedVersion int) (bool, error) {
 	res, err := tx.ExecContext(ctx,
 		`UPDATE items SET status = ?, adoption_status = ?, rewritten_claim = ?, illusion_json = ?,
 		 explanation_raw = ?, explanation = ?, version = version + 1, provider = ?,

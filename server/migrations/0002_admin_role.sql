@@ -1,8 +1,7 @@
--- 0002: admin role (ADR-039).
+-- 0002: admin role (ADR-039)。
 --
--- The admin console runs in the same process and reuses the normal JWT, so the
--- only addition is a role column. Existing users default to `user`.
+-- 管理端与用户端同进程、复用同一套 JWT，所以只多一个 role 列；既有用户默认 user。
 ALTER TABLE users
-  ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'user' AFTER status;
+  ADD COLUMN role varchar(16) NOT NULL DEFAULT 'user';
 
 CREATE INDEX idx_users_role ON users (role);

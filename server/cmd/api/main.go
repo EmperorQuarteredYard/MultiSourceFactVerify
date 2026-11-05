@@ -140,7 +140,7 @@ func runAPI() {
 
 	db, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
-		logger.Error("mysql unavailable", "err", err)
+		logger.Error("postgres unavailable", "err", err)
 		os.Exit(1)
 	}
 	defer db.Close()

@@ -17,7 +17,7 @@ RUN go mod download
 COPY . .
 
 # Static binaries: the runtime image needs no libc and no Go toolchain.
-# CGO is off because the MySQL driver is pure Go.
+# CGO is off because the pgx driver is pure Go.
 ENV CGO_ENABLED=0 GOOS=linux
 RUN go build -trimpath -ldflags="-s -w" -o /out/api        ./cmd/api \
  && go build -trimpath -ldflags="-s -w" -o /out/worker     ./cmd/worker \

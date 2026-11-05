@@ -243,7 +243,7 @@ func (s *Server) handleInviteUpgrade(w http.ResponseWriter, r *http.Request) {
 
 // consumeInvite validates and reserves one use of an invite code.
 func (s *Server) consumeInvite(ctx context.Context, code string, userID int64) error {
-	code = strings.TrimSpace(code)
+	code = NormalizeInviteCode(code)
 	if code == "" {
 		return apperr.InviteInvalid()
 	}
@@ -268,6 +268,15 @@ func (s *Server) linkInviteUsage(ctx context.Context, code string, userID int64)
 		return s.DB.RecordInviteUsage(ctx, v.(int64), userID)
 	}
 	return nil
+}
+
+// NormalizeInviteCode is the single canonical form for invite codes.
+//
+// The MySQL schema compared with utf8mb4_0900_ai_ci, so INV-TEST-001 and
+// inv-test-001 were the same row. PostgreSQL is case-sensitive, so the code is
+// upper-cased on both write and lookup rather than relying on the collation.
+func NormalizeInviteCode(code string) string {
+	return strings.ToUpper(strings.TrimSpace(code))
 }
 
 // pendingInviteCodeID bridges invite consumption to the post-insert usage row.
@@ -371,6 +380,10 @@ func validEmail(s string) bool {
 	return at > 0 && at < len(s)-1 && strings.Contains(s[at+1:], ".")
 }
 
+// isDuplicate reports a unique-constraint violation. MySQL said "Duplicate
+// entry"; PostgreSQL says `duplicate key value violates unique constraint
+// "uk_…"` (SQLSTATE 23505) — both contain "duplicate", so the check stays a
+// string match rather than dragging the driver's error type into transport.
 func isDuplicate(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "duplicate")
 }

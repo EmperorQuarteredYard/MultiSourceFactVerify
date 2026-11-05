@@ -94,7 +94,7 @@ func Load() (*Config, error) {
 	c := &Config{
 		HTTPAddr:            env("HTTP_ADDR", ":18080"),
 		LogLevel:            env("LOG_LEVEL", "info"),
-		DatabaseURL:         env("DATABASE_URL", "msfv:msfv_pass@tcp(127.0.0.1:13306)/msfv?charset=utf8mb4&parseTime=true&loc=UTC"),
+		DatabaseURL:         env("DATABASE_URL", "postgres://msfv:msfv_pass@127.0.0.1:15432/msfv?sslmode=disable"),
 		RedisURL:            env("REDIS_URL", "redis://127.0.0.1:16379/0"),
 		OpenCodeBaseURL:     strings.TrimRight(env("OPENCODE_BASE_URL", "https://opencode.ai/zen/go/v1"), "/"),
 		OpenCodeAPIKey:      env("OPENCODE_API_KEY", ""),

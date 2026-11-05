@@ -4,7 +4,7 @@
 //
 // Integration tests need a dedicated database and Redis database:
 //
-//	MSFV_CONTRACT_DSN='msfv:msfv_pass@tcp(127.0.0.1:13306)/msfv_contract?charset=utf8mb4&parseTime=true&loc=UTC'
+//	MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable'
 //	MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15'
 //	go test ./internal/contracttest -run TestRESTContracts -v
 //
@@ -184,7 +184,7 @@ func (e *Env) Reset(t *testing.T) {
 	ctx := context.Background()
 	rows, err := e.DB.QueryContext(ctx,
 		`SELECT table_name FROM information_schema.tables
-		 WHERE table_schema = DATABASE() AND table_name <> 'schema_migrations'`)
+		 WHERE table_schema = current_schema() AND table_name <> 'schema_migrations'`)
 	if err != nil {
 		t.Fatalf("list tables: %v", err)
 	}
@@ -199,9 +199,16 @@ func (e *Env) Reset(t *testing.T) {
 	if err := rows.Close(); err != nil {
 		t.Fatalf("close table list: %v", err)
 	}
-	for _, n := range names {
-		if _, err := e.DB.ExecContext(ctx, "TRUNCATE TABLE `"+n+"`"); err != nil {
-			t.Fatalf("truncate %s: %v", n, err)
+	// One statement, RESTART IDENTITY so seeded ids start from 1 again, CASCADE
+	// because PostgreSQL keeps the identity sequences owned by the columns.
+	if len(names) > 0 {
+		quoted := make([]string, 0, len(names))
+		for _, n := range names {
+			quoted = append(quoted, `"`+n+`"`)
+		}
+		if _, err := e.DB.ExecContext(ctx,
+			"TRUNCATE TABLE "+strings.Join(quoted, ", ")+" RESTART IDENTITY CASCADE"); err != nil {
+			t.Fatalf("truncate tables: %v", err)
 		}
 	}
 	if err := e.Redis.FlushDB(ctx).Err(); err != nil {
@@ -514,7 +521,7 @@ func (e *Env) SeedData(t *testing.T, c contracts.Contract, shape *contractShape)
 		day := time.Now().UTC().Format("2006-01-02")
 		if _, err := e.DB.ExecContext(ctx,
 			`INSERT INTO retry_quota_usage (user_id, usage_date, used_count) VALUES (?, ?, ?)
-			 ON DUPLICATE KEY UPDATE used_count = VALUES(used_count)`,
+			 ON CONFLICT (user_id, usage_date) DO UPDATE SET used_count = EXCLUDED.used_count`,
 			s.Users[0].ID, day, *fx.RetryQuotaUsedToday); err != nil {
 			t.Fatalf("seed retry quota: %v", err)
 		}

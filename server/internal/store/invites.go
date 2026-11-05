@@ -5,12 +5,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
 // ConsumeInviteCode validates an invite code and reserves one use atomically.
 // Validation and reservation share a transaction to prevent over-issuing (04 §2.3).
 func (d *DB) ConsumeInviteCode(ctx context.Context, code string, now time.Time) (bool, int64, error) {
+	code = strings.ToUpper(strings.TrimSpace(code))
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return false, 0, err
@@ -54,6 +56,7 @@ func (d *DB) RecordInviteUsage(ctx context.Context, codeID, userID int64) error 
 
 // CreateInviteCode inserts a code. Used by seeds and admin tooling.
 func (d *DB) CreateInviteCode(ctx context.Context, code string, maxUses int, expiresAt *time.Time, note string) error {
+	code = strings.ToUpper(strings.TrimSpace(code))
 	_, err := d.ExecContext(ctx,
 		`INSERT INTO invite_codes (code, max_uses, used_count, expires_at, status, note) VALUES (?, ?, 0, ?, 'active', ?)`,
 		code, maxUses, expiresAt, note)

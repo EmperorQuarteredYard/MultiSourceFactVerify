@@ -1,10 +1,8 @@
--- 0003: cache-aware token accounting.
+-- 0003: cache-aware token accounting。
 --
--- DeepSeek bills cache-hit input at 0.02 yuan/Mtok versus 1 yuan/Mtok for a
--- miss (idle tier), so cost cannot be derived from a single input count. The
--- two columns let the replay report compute real spend instead of an estimate.
+-- DeepSeek 对缓存命中的输入按 0.02 元/Mtok 计费、未命中按 1 元/Mtok（闲置档），
+-- 单一 tokens_in 无法推导成本，所以拆成两列。per-item 汇总仍留在 items.tokens_total
+-- （预算表的数字），成本由 model_call_logs 逐次计算。
 ALTER TABLE model_call_logs
-  ADD COLUMN cache_hit_tokens  INT NOT NULL DEFAULT 0 AFTER tokens_in,
-  ADD COLUMN cache_miss_tokens INT NOT NULL DEFAULT 0 AFTER cache_hit_tokens;
--- Per-item totals stay in items.tokens_total (the budget meter's number).
--- Cost is computed from model_call_logs, where each call keeps its own split.
+  ADD COLUMN cache_hit_tokens  int NOT NULL DEFAULT 0,
+  ADD COLUMN cache_miss_tokens int NOT NULL DEFAULT 0;

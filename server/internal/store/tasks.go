@@ -58,15 +58,11 @@ func (d *DB) TaskByPublicID(ctx context.Context, publicID string) (*Task, error)
 
 // CreateTask inserts a task.
 func (d *DB) CreateTask(ctx context.Context, t *Task) error {
-	res, err := d.ExecContext(ctx,
+	err := d.QueryRowContext(ctx,
 		`INSERT INTO tasks (public_id, user_id, source, external_task_id, status, rigor, prompt_version, total_items)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.PublicID, t.UserID, t.Source, t.ExternalTaskID, t.Status, t.Rigor, t.PromptVersion, t.TotalItems)
-	if err != nil {
-		return err
-	}
-	t.ID, _ = res.LastInsertId()
-	return nil
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		t.PublicID, t.UserID, t.Source, t.ExternalTaskID, t.Status, t.Rigor, t.PromptVersion, t.TotalItems).Scan(&t.ID)
+	return err
 }
 
 // GetOrCreateTask implements the (user_id, source, external_task_id) idempotency.
@@ -271,17 +267,12 @@ func scanItemRow(sc interface{ Scan(...any) error }) (*Item, error) {
 
 // CreateItem inserts an item and returns its generated id.
 func (d *DB) CreateItem(ctx context.Context, it *Item) error {
-	res, err := d.ExecContext(ctx,
+	return d.QueryRowContext(ctx,
 		`INSERT INTO items (public_item_id, user_id, task_id, fact_id, attempt, row_seq, claim_text, workflow,
 		 status, prompt_version, rigor, provider, version)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		it.PublicID, it.UserID, it.TaskID, it.FactID, it.Attempt, it.RowSeq, it.ClaimText, it.Workflow,
-		it.Status, it.PromptVersion, it.Rigor, it.Provider, it.Version)
-	if err != nil {
-		return err
-	}
-	it.ID, _ = res.LastInsertId()
-	return nil
+		it.Status, it.PromptVersion, it.Rigor, it.Provider, it.Version).Scan(&it.ID)
 }
 
 // ItemByPublicID loads an item by its external id.

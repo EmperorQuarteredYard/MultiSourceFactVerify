@@ -32,15 +32,10 @@ func (d *DB) CreateUser(ctx context.Context, u *User) error {
 	if u.Role == "" {
 		u.Role = "user"
 	}
-	res, err := d.ExecContext(ctx,
+	return d.QueryRowContext(ctx,
 		`INSERT INTO users (public_id, email, password_hash, authority, status, role, credit_balance, registered_via)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.PublicID, u.Email, u.PasswordHash, u.Authority, u.Status, u.Role, u.CreditBalance, u.RegisteredVia)
-	if err != nil {
-		return err
-	}
-	u.ID, _ = res.LastInsertId()
-	return nil
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		u.PublicID, u.Email, u.PasswordHash, u.Authority, u.Status, u.Role, u.CreditBalance, u.RegisteredVia).Scan(&u.ID)
 }
 
 // SetUserRole changes a user's role. Used by the admin bootstrap command.
@@ -109,14 +104,10 @@ type APIKey struct {
 }
 
 func (d *DB) CreateAPIKey(ctx context.Context, k *APIKey) error {
-	res, err := d.ExecContext(ctx,
-		`INSERT INTO api_keys (user_id, public_id, key_prefix, key_hash, note, status) VALUES (?, ?, ?, ?, ?, ?)`,
-		k.UserID, k.PublicID, k.KeyPrefix, k.KeyHash, k.Note, k.Status)
-	if err != nil {
-		return err
-	}
-	k.ID, _ = res.LastInsertId()
-	return nil
+	return d.QueryRowContext(ctx,
+		`INSERT INTO api_keys (user_id, public_id, key_prefix, key_hash, note, status)
+		 VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+		k.UserID, k.PublicID, k.KeyPrefix, k.KeyHash, k.Note, k.Status).Scan(&k.ID)
 }
 
 // APIKeyByHash resolves an active key by its SHA-256 hash.

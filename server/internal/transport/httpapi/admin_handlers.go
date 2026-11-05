@@ -197,13 +197,13 @@ func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM tasks`).Scan(&tasks)
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM items`).Scan(&items)
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM items WHERE status = 'failed'`).Scan(&failed)
-	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM items WHERE budget_exhausted = 1`).Scan(&budgetExhausted)
+	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM items WHERE budget_exhausted`).Scan(&budgetExhausted)
 	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM items WHERE status = 'ready'`).Scan(&ready)
 
 	// Per-provider call and failure counts: the basis for "which model are we
 	// actually using, and is it healthy".
 	providerRows, err := s.DB.QueryContext(ctx,
-		`SELECT provider, COUNT(1), SUM(error_code <> '') FROM model_call_logs GROUP BY provider`)
+		`SELECT provider, COUNT(1), count(*) FILTER (WHERE error_code <> '') FROM model_call_logs GROUP BY provider`)
 	providers := []map[string]any{}
 	if err == nil {
 		defer providerRows.Close()

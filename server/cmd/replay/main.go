@@ -163,7 +163,7 @@ func main() {
 
 	db, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "mysql: %v\n", err)
+		fmt.Fprintf(os.Stderr, "postgres: %v\n", err)
 		os.Exit(2)
 	}
 	defer db.Close()

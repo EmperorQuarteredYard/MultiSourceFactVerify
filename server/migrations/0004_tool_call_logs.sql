@@ -1,34 +1,32 @@
--- 0004: per-call tool logging.
+-- 0004: 调用级工具记录。
 --
--- Until now only the counts (items.search_calls / fetch_calls) and an empty
--- item_cost_logs row survived, so nobody could answer "what did we query, what
--- did we fetch, and what did it cost" — the exact questions behind the tool
--- cost analysis in manual/replay-report.md §14.
+-- 在此之前只留下计数（items.search_calls / fetch_calls）与一行空的 item_cost_logs，
+-- 没人能回答「我们查了什么、抓了什么、花了多少」——正是 docs/design/08 §5 成本分析
+-- 要回答的问题。
 --
--- One row per upstream tool invocation. A cache hit is recorded too: it is the
--- only way to prove the cache is working and to measure what it saves.
+-- 每次上游工具调用一行。缓存命中同样记一行：这是证明缓存生效、衡量它省下多少的
+-- 唯一途径。
 CREATE TABLE IF NOT EXISTS tool_call_logs (
-  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-  item_id      BIGINT UNSIGNED NOT NULL,
-  user_id      BIGINT UNSIGNED NOT NULL,
-  kind         VARCHAR(16)     NOT NULL,              -- search | fetch
-  target       VARCHAR(1024)   NOT NULL DEFAULT '',   -- query (search) or url (fetch)
-  target_hash  CHAR(64)        NOT NULL DEFAULT '',   -- sha256 of the normalised target
-  domain       VARCHAR(255)    NOT NULL DEFAULT '',   -- fetch only; empty for search
-  from_cache   TINYINT(1)      NOT NULL DEFAULT 0,
-  result_count INT             NOT NULL DEFAULT 0,    -- search: hits; fetch: 1
-  chars_out    INT             NOT NULL DEFAULT 0,    -- characters handed to the model
-  latency_ms   INT             NOT NULL DEFAULT 0,
-  error_code   VARCHAR(48)     NOT NULL DEFAULT '',
-  created_at   DATETIME(3)     NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  KEY idx_tool_item (item_id),
-  KEY idx_tool_kind_time (kind, created_at),
-  KEY idx_tool_hash (target_hash),
-  KEY idx_tool_domain (domain)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+  id           bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  item_id      bigint          NOT NULL,
+  user_id      bigint          NOT NULL,
+  kind         varchar(16)     NOT NULL,              -- search | fetch
+  target       varchar(1024)   NOT NULL DEFAULT '',   -- query（search）或 url（fetch）
+  target_hash  char(64)        NOT NULL DEFAULT '',   -- 归一化 target 的 sha256
+  domain       varchar(255)    NOT NULL DEFAULT '',   -- 仅 fetch；search 为空
+  from_cache   boolean         NOT NULL DEFAULT false,
+  result_count int             NOT NULL DEFAULT 0,    -- search：命中数；fetch：1
+  chars_out    int             NOT NULL DEFAULT 0,    -- 交给模型的字符数
+  latency_ms   int             NOT NULL DEFAULT 0,
+  error_code   varchar(48)     NOT NULL DEFAULT '',
+  created_at   timestamptz     NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_tool_item ON tool_call_logs (item_id);
+CREATE INDEX idx_tool_kind_time ON tool_call_logs (kind, created_at);
+CREATE INDEX idx_tool_hash ON tool_call_logs (target_hash);
+CREATE INDEX idx_tool_domain ON tool_call_logs (domain);
 
--- Cost is split so a reader can tell tool spend from model spend without
--- re-deriving it from two tables. est_cost_micros stays the total.
+-- 成本拆分：让读者不必从两张表反推工具花费与模型花费。est_cost_micros 仍是总额。
 ALTER TABLE item_cost_logs
-  ADD COLUMN tool_cost_micros  BIGINT NOT NULL DEFAULT 0 AFTER fetch_calls,
-  ADD COLUMN model_cost_micros BIGINT NOT NULL DEFAULT 0 AFTER tool_cost_micros;
+  ADD COLUMN tool_cost_micros  bigint NOT NULL DEFAULT 0,
+  ADD COLUMN model_cost_micros bigint NOT NULL DEFAULT 0;

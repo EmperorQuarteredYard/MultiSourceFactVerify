@@ -64,11 +64,13 @@ type ToolCallRow struct {
 
 // ToolTotals aggregates tool usage over a window. `since` nil means all time.
 func (d *DB) ToolTotals(ctx context.Context, since *time.Time) (ToolUsage, error) {
+	// PostgreSQL has no boolean-to-int cast in aggregates; FILTER expresses the
+	// same thing and can use the indexes directly.
 	q := `SELECT
-	        COALESCE(SUM(kind = 'search'), 0),
-	        COALESCE(SUM(kind = 'fetch'), 0),
-	        COALESCE(SUM(from_cache = 1), 0),
-	        COALESCE(SUM(error_code <> ''), 0),
+	        count(*) FILTER (WHERE kind = 'search'),
+	        count(*) FILTER (WHERE kind = 'fetch'),
+	        count(*) FILTER (WHERE from_cache),
+	        count(*) FILTER (WHERE error_code <> ''),
 	        COALESCE(SUM(chars_out), 0)
 	      FROM tool_call_logs`
 	args := []any{}
@@ -98,7 +100,7 @@ func (d *DB) ToolCostSplit(ctx context.Context, since *time.Time) (toolMu, model
 
 // TopToolDomains returns the most-fetched domains in the window.
 func (d *DB) TopToolDomains(ctx context.Context, since *time.Time, limit int) ([]map[string]any, error) {
-	q := `SELECT domain, COUNT(1), SUM(from_cache = 1)
+	q := `SELECT domain, COUNT(1), count(*) FILTER (WHERE from_cache)
 	        FROM tool_call_logs
 	       WHERE kind = 'fetch' AND domain <> ''`
 	args := []any{}
@@ -214,8 +216,9 @@ type CacheShift struct {
 // omitted rather than filled with zeroes.
 func (d *DB) CacheShiftByDay(ctx context.Context, since time.Time) ([]CacheShift, error) {
 	rows, err := d.QueryContext(ctx,
-		`SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS day,
-		        SUM(kind = 'search'), SUM(kind = 'fetch'), SUM(from_cache = 1)
+		`SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+		        count(*) FILTER (WHERE kind = 'search'), count(*) FILTER (WHERE kind = 'fetch'),
+		        count(*) FILTER (WHERE from_cache)
 		   FROM tool_call_logs
 		  WHERE created_at >= ?
 		  GROUP BY day ORDER BY day ASC`, since)
