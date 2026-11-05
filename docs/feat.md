@@ -1059,6 +1059,24 @@ Q22–Q28 已由 `discuss/discussResult.md` 拍板，正文按决议改写。Q29
 
 ---
 
+### 2026-11-06 16:05 · A1 落地：用户端条目 DTO 补 `claim_text`
+
+**背景**：Q7 拍板「用户端补 `claim_text`」（`discuss/discussion.md` A1）。之前只有管理端 `handleAdminGetItem`
+返回它，用户站与 sidepanel 打开条目时看不到「要核查的是哪句话」——workbench 能从页面读到，xlsx 模式完全看不到。
+
+**改动**
+
+- `httpapi.itemView` 与 `service.UserView`（`domain/item.UserView`）都补 `claim_text`
+- 02 §1.3 的「保留」清单加 `claim_text`，示例补字段，并写明为什么它不算内部信息（B1）
+- `rest.items.get` 契约加 `body.claim_text` 期望与断言
+- 用户站去掉「陈述原文：当前用户端 DTO 不返回，见 Q7」的占位文案；mock 的 `toUserItem` 把 `claim_text`
+  从「DEMO-only 字段」移到正式字段
+
+**代码**：`internal/transport/httpapi/task_handlers.go`（`itemView`）、`internal/service/service.go`（`UserView`）、`internal/domain/item/item.go`（`UserView`）、`testdata/contracts/rest/items.get.json`、`web/{user/app.js,shared/mock/api.js}`
+**测试**：`internal/contracttest/rest_test.go`（`rest.items.get` 契约现在断言 `claim_text`）；实测 `go test ./... -count=1` 全绿、`contracttest` 全绿、`npm test` 52 条通过。
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。
