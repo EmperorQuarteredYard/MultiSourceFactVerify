@@ -464,7 +464,7 @@ func (d *DB) GrantCreditsAndAudit(ctx context.Context, operator, userPublicID st
 	if err := d.QueryRowContext(ctx, `SELECT id FROM users WHERE public_id = ?`, userPublicID).Scan(&userID); err != nil {
 		return 0, ErrNotFound
 	}
-	balance, err := d.GrantCredits(ctx, userID, delta, "grant", "admin", operator, reason)
+	balance, err := d.GrantCredits(ctx, userID, delta, LedgerGrant, "admin", operator, reason)
 	if err != nil {
 		return 0, err
 	}

@@ -4,6 +4,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
@@ -85,7 +86,14 @@ func (s *Server) handleLedger(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, apperr.Validation("from 必须早于 to"))
 		return
 	}
-	entries, err := s.DB.Ledger(r.Context(), u.ID, r.URL.Query().Get("type"), win, cursor, limit)
+	// `type` is one of the four ledger types; an unknown value must not fall
+	// through as "no filter" and quietly return everything.
+	kind := r.URL.Query().Get("type")
+	if kind != "" && !store.IsLedgerType(kind) {
+		writeErr(w, r, apperr.Validation("type 取值必须是 "+strings.Join(store.LedgerTypes, " / ")))
+		return
+	}
+	entries, err := s.DB.Ledger(r.Context(), u.ID, kind, win, cursor, limit)
 	if err != nil {
 		writeErr(w, r, apperr.Internal(err))
 		return

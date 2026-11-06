@@ -1466,6 +1466,26 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 
 ---
 
+### 2026-11-07 02:30 · 缺口 37 / A4：`credit_ledger.type` 收成四枚举
+
+改动前：02 §5.1 写了 `recharge / consume / grant / refund`，但列是自由 `VARCHAR(24)`。
+写错一个字母照样落库，而管理端计费概览是按字面量聚合的（`CASE WHEN type = 'grant'`），
+那一行就被静默漏掉；`GET /credits/ledger?type=` 传任意值也只会返回空页，与「真的没有」无法区分。
+
+| 项 | 落点 |
+|---|---|
+| 约束 | 迁移 `0006_credit_ledger_type.sql`：`CHECK (type IN (...))`；迁移先用 `DO` 块按 `delta` / `ref_type` 归一化存量脏值，否则约束加不上 |
+| 常量 | `store.LedgerRecharge` / `LedgerConsume` / `LedgerGrant` / `LedgerRefund` + `IsLedgerType`；`ChargeAndReady` 不再内联 `'consume'` |
+| 写路径 | `GrantCredits` 先校验，未知类型直接报错（而不是等数据库抛约束冲突） |
+| 读路径 | `GET /credits/ledger?type=` 非法值返回 `400 E_VALIDATION` |
+
+**代码**：`server/migrations/0006_credit_ledger_type.sql`、`server/internal/store/{billing,admin}.go`、
+`server/internal/transport/httpapi/credits_handlers.go`
+**测试**：`server/internal/contracttest/ledger_type_test.go`（3 条：数据库约束、Go 层拒绝、接口 400 + 合法筛选）；
+`contracttest` 89 → 92 条顶层通过
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。
@@ -1510,7 +1530,7 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 | 34 | **`submitted` 状态无写入点** | 全仓库只有 `enum.ItemSubmitted` 定义；`item.review` 的 `confirm` 只写 `confirmed` | 进度口径 `(submitted+archived)/total` 永远到不了 1；见 Q15 |
 | 35 | ~~用户端 DTO 缺 `claim_text`~~ | 2026-11-06 复核：`itemView`（`task_handlers.go`）、`service.UserView`、`orchestrator.userView` 均返回 `claim_text`。**orchestrator 那一路此前把 `task_id` 也写成空串**，已一并修复 | 已关闭 |
 | 36 | ~~条目列表无法按用户态筛选~~ | 2026-11-07 修复：`GET /tasks/{id}/items?state=processing\|pending\|done\|archived` 由 `enum.UserStateOf` / `InternalStatusesOf` 在服务端翻译后查库（`ListItems` 接受多状态）；非法值 400；`status=` 保留多值供管理端；用户站改发 `state=` | 已关闭（`contracttest/state_filter_test.go` 4 条） |
-| 37 | `credit_ledger.type` 无枚举约束 | 05 §1.5 只给中文名，06 §2.2 示例用 `consume`，迁移里是自由 `VARCHAR(24)` | 定英文枚举并写进 02 §5；见 Q10 |
+| 37 | ~~`credit_ledger.type` 无枚举约束~~ | 2026-11-07 修复：迁移 `0006_credit_ledger_type.sql` 加 `ck_credit_ledger_type` CHECK；`store.Ledger*` 四个常量 + `IsLedgerType`；`GrantCredits` 与 `GET /credits/ledger?type=` 都先校验，非法值分别报错与 400 | 已关闭（`contracttest/ledger_type_test.go` 3 条） |
 | 38 | `E_PAYMENT_UNAVAILABLE` 不在 06 §4 表内 | `handleRecharge` 实际返回该码 | 补进错误码表；见 Q11 |
 | 39 | 05 §1.6 的四个用户态未覆盖 `editing` | 02 §2.2 有该状态，`handleItemReview` 会写它 | 定归属后补表；见 Q8 |
 | 40 | ~~证据反馈不回流到用户可见的 `illusion`~~ | 2026-11-06 修复：新增 `item.ProjectIllusionWithFeedback`，REST `itemView` / `service.UserView` / `orchestrator.userView` 三个读取路径都用 `evidence_links` 的 feedback 覆盖；`illusion_json` 保持模型原始输出不改。真机验证：标 `related` 后 `illusion.feedback` 立即变 | 已关闭（`contracttest/projection_test.go` 的 `TestIllusionFeedbackFollowsEvidenceLinks` 守护） |

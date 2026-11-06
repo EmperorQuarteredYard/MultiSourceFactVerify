@@ -23,10 +23,38 @@ type LedgerEntry struct {
 	CreatedAt    string `json:"created_at"`
 }
 
+// Ledger type values (02 §5.1, Q10). The column is constrained to exactly these
+// four by migration 0006, so a typo used to be a silent write that the admin
+// billing roll-up then missed (gap 37).
+const (
+	LedgerRecharge = "recharge"
+	LedgerConsume  = "consume"
+	LedgerGrant    = "grant"
+	LedgerRefund   = "refund"
+)
+
+// LedgerTypes lists the accepted values, for validation messages.
+var LedgerTypes = []string{LedgerRecharge, LedgerConsume, LedgerGrant, LedgerRefund}
+
+// IsLedgerType reports whether kind is one of the four stored ledger types.
+func IsLedgerType(kind string) bool {
+	for _, k := range LedgerTypes {
+		if k == kind {
+			return true
+		}
+	}
+	return false
+}
+
 // GrantCredits adds credits (recharge / grant / refund) in one transaction.
+// kind must be one of LedgerTypes: a negative delta is a consume and does not
+// belong here (ChargeAndReady writes it).
 func (d *DB) GrantCredits(ctx context.Context, userID int64, delta int, kind, refType, refID, note string) (int, error) {
 	if delta <= 0 {
 		return 0, errors.New("grant delta must be positive")
+	}
+	if !IsLedgerType(kind) {
+		return 0, errors.New("unknown credit_ledger.type: " + kind)
 	}
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
@@ -137,8 +165,8 @@ func (d *DB) ChargeAndReady(ctx context.Context, it *Item, expectedVersion int, 
 		return false, err
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO credit_ledger (user_id, delta, balance_after, type, ref_type, ref_id) VALUES (?, ?, ?, 'consume', 'item', ?)`,
-		it.UserID, -price, newBalance, it.PublicID); err != nil {
+		`INSERT INTO credit_ledger (user_id, delta, balance_after, type, ref_type, ref_id) VALUES (?, ?, ?, ?, 'item', ?)`,
+		it.UserID, -price, newBalance, LedgerConsume, it.PublicID); err != nil {
 		return false, err
 	}
 	var keyArg any
