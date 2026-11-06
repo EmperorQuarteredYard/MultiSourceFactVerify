@@ -48,7 +48,7 @@
 | Alpha·sidepanel（静态） | 已实现 | manifest / background / 工作台 / 样例页 / 配置 / 日志；WS 模拟与三级校验可跑通 | `extension/{manifest.json,background.js,sidepanel.html}`、`extension/sidepanel/app.js`、`extension/src/*`、`extension/demo/platform.html` | `web/test/{adapter,pages}.test.js` |
 | Alpha·mock 层 | 已实现 | 契约派生 + 一致性检查；25 条用户路由 + 15 条管理端/缺口路由 + WS 事件 | `tools/build-web-assets.js`、`web/shared/mock/*.js` | `web/test/mock.test.js`（37 条） |
 | 工具调用记录与成本归因 | 已实现 | `tool_call_logs` 每次调用一行；`item_cost_logs` 拆工具/模型成本；管理端两个只读接口 | `migrations/0004_tool_call_logs.sql`、`internal/store/toolcalls.go`、`internal/orchestrator/orchestrator.go` | `internal/contracttest/toolcost_test.go`（8 条）；契约 `rest/admin.tool_{usage,calls}.json` |
-| Alpha·服务端缺口 | **未实现** | `docs/ALPHA-PLAN.md` D-1…D-13 与 F-1…F-3 均未动手；Q7/Q9/Q13 待拍板 | — | — |
+| Alpha·服务端缺口 | 已实现 | 2026-11-06：D-1…D-13 全部落地；F-1…F-3 已修（A7/A8/A9） | `internal/store/admin.go`、`internal/transport/httpapi/{admin_console,preferences}.go` | `internal/contracttest/{account,admin_console}_test.go` |
 
 > 契约集成测试需要专用库与 Redis 非 0 号库，见 `server/.env.example` 末尾的 `MSFV_CONTRACT_DSN` / `MSFV_CONTRACT_REDIS_URL`；未设置时自动跳过。
 
@@ -1146,6 +1146,30 @@ Q22–Q28 已由 `discuss/discussResult.md` 拍板，正文按决议改写。Q29
 
 **代码**：`internal/transport/httpapi/preferences.go`（新建）、`internal/transport/httpapi/{auth_handlers,credits_handlers,routes}.go`、`internal/store/{config,users,billing}.go`、`testdata/contracts/rest/{keys.disable,keys.delete}.json`、`docs/design/06-接口与协议.md`
 **测试**：`internal/contracttest/account_test.go`（5 条：`/me` 的 role 前后、偏好默认与覆写并反映到余额阈值、非法值 400/403、Key 禁用与删除的审计、ledger 时间窗与参数校验）；契约 `rest.keys.disable`、`rest.keys.delete`。实测 `go test ./... -count=1` 全绿、`contracttest` 全绿（22 秒）。
+
+---
+
+### 2026-11-06 19:40 · Alpha D 节完成：D-5～D-13 管理端接口落地
+
+**背景**：D 节此前只有 D-9b 落地，其余 12 条都是「界面能点、后端没有」。本轮补齐管理端全部只读接口与两条写操作。
+
+| # | 接口 | 关键点 |
+|---|---|---|
+| D-5 | `GET /admin/v1/users` | 按邮箱 / `user_id` / 状态 / 等级筛选；游标是内部 id（不对外暴露），响应只给 `next_cursor` |
+| D-6 | `GET /admin/v1/items` | 联 `tasks` / `users` 给出 `task_id`（外部）与 `user_id`（公开）；按 `fact_id` / `item_id` / 状态 / 任务 / 用户 / 时间筛选；**只取 `attempt = 0 AND deleted_at IS NULL`** |
+| D-7 | `GET /admin/v1/audit` | 按操作人 / 动作 / 时间；响应附带表里实际出现的动作字典，供前端渲染下拉框 |
+| D-8 | `GET /admin/v1/billing` | 四档余额分布（固定分档，便于跨日对比）、今日与 30 天的消费 / 赠送 / 退款 / 条目数；「失败不计费」= `status = failed` 且无 `consume_records` |
+| D-9 | `GET /admin/v1/providers` | 按 `(provider, model, prompt_version)` 聚合调用数 / 失败数 / token / P50；P50 用 PG 的 `percentile_cont`，MySQL 上需要自连接 |
+| D-10 | `GET /admin/v1/quota` | 每个 `(provider, model, window)` 取最新一条（`DISTINCT ON`）；超过两个轮询周期标 `stale`；服务端算好 `tightest` |
+| D-11 | `GET /admin/v1/prompts` | 只返回区块元数据（key / 标题 / 字符数）与拼装顺序，**不返回正文**（06 §5）；版本列表读 `prompt_versions` |
+| D-12 | `POST /admin/v1/credits/grant` | 余额、流水、审计同一事务；数量 1–100000 |
+| D-13 | `PATCH /admin/v1/users/{id}/role` | 记 `role_change` 审计；**禁止撤销自己的管理员权限**，否则最后一个管理员可以把控制台锁死 |
+
+`store` 新增 `admin.go` 承载这些读模型（查询可直接对真实库验证，控制台的数字与接口不会各算各的）。
+管理端「缺口」页同步为「已实现」，mock 的 `/me` 补 `preferences`；`ALPHA-PLAN` 的 D 节改为逐条标状态。
+
+**代码**：`internal/store/admin.go`（新建）、`internal/transport/httpapi/admin_console.go`（新建）、`internal/transport/httpapi/{routes,server}.go`、`cmd/api/main.go`、`internal/contracttest/env_test.go`、`web/{admin/app.js,shared/mock/api.js}`、`docs/ALPHA-PLAN.md`
+**测试**：`internal/contracttest/admin_console_test.go`（9 条：用户筛选与分页、条目联表与筛选、审计筛选与动作字典、计费分档与今日赠送、providers 的调用/失败/P50/token、quota 取最新与 stale、提示词不泄漏正文、赠送写流水与审计、改角色与自降被拒）。实测 `go test ./... -count=1` 全绿、`contracttest` 全绿（27 秒）、`npm test` 52 条通过。
 
 ---
 

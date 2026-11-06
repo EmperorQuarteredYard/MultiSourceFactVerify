@@ -251,26 +251,26 @@ Chrome MV3，`side_panel` 常驻（03 §1）。Alpha 要的是**能在真实页�
 
 ## D. 服务端补齐
 
-A 与 B 需要的接口，按被依赖的先后排：
+**状态：全部落地（2026-11-06）。** A 与 B 需要的接口，按被依赖的先后排：
 
-| # | 接口 | 被谁用 | 说明 |
-|---|---|---|---|
-| D-1 | `PATCH /me/preferences` | A3 低额度预警设置 | 阈值覆写、提醒开关、默认档位 |
-| D-2 | `GET /me` 增加 `role` 字段 | B1 登录后判断是否管理员 | 当前只返回 `authority` / `rigors` |
-| D-3 | `DELETE /keys/{id}` 物理删除 | A2 删除 key | 先定语义：06 §2.2 把该路由定义为「禁用」（discussion Q12） |
-| D-4 | `GET /credits/ledger` 支持 `from` / `to` | A3 消费明细筛选 | 06 §2.2 已定义，实现只读了 `type` —— **修实现，不加接口** |
-| D-5 | `GET /admin/v1/users`（列表 + 筛选） | B4 | 按邮箱 / 状态 / 注册时间 |
-| D-6 | `GET /admin/v1/items`（列表 + 筛选） | B3 | 按任务 / 状态 / 时间 / `fact_id` |
-| D-7 | `GET /admin/v1/audit` | B5 | 按操作人 / 动作 / 时间 |
-| D-8 | `GET /admin/v1/billing` | B2 计费概览 | 余额分布、当日消费、不计费条目 |
-| D-9 | `GET /admin/v1/providers` | B2 模型与成本 | 按 `(provider, model, prompt_version)` 聚合 |
-| D-9b | ~~`GET /admin/v1/tool-usage` / `tool-calls`~~ | B2 工具成本 | ✅ 2026-10-24 已实现（migration 0004 + `tool_call_logs`） |
-| D-10 | `GET /admin/v1/quota` | B2 额度水位 | 读 `provider_quota_snapshots` |
-| D-11 | `GET /admin/v1/prompts` | B6 提示词只读 | 默认区块内容 + 拼装预览 + 版本列表 |
-| D-12 | `POST /admin/v1/credits/grant` | B4 赠送积分 | 二次确认 + 审计 |
-| D-13 | `PATCH /admin/v1/users/{id}/role` | B4 修改角色 | 取代 CLI，记审计 |
+| # | 接口 | 被谁用 | 说明 | 状态 |
+|---|---|---|---|---|
+| D-1 | `PATCH /me/preferences` | A3 低额度预警设置 | 阈值覆写、提醒开关、默认档位；存 `system_config` 的 `user_prefs:<public_id>` | ✅ |
+| D-2 | `GET /me` 增加 `role` 字段 | B1 登录后判断是否管理员 | 同时补 `email` / `credits` / `preferences` | ✅ |
+| D-3 | `DELETE /keys/{id}` 物理删除 + `PATCH /keys/{id}` 禁用 | A2 删除 key | Q12 定案：两个动词分开，各自记审计 | ✅ |
+| D-4 | `GET /credits/ledger` 支持 `from` / `to` | A3 消费明细筛选 | `from` 含、`to` 不含；接受 RFC3339 与 `YYYY-MM-DD` | ✅ |
+| D-5 | `GET /admin/v1/users`（列表 + 筛选） | B4 | 按邮箱 / `user_id` / 状态 / 等级筛选，游标分页 | ✅ |
+| D-6 | `GET /admin/v1/items`（列表 + 筛选） | B3 | 按 `fact_id` / `item_id` / 状态 / 任务 / 用户 / 时间；只取当前版本 | ✅ |
+| D-7 | `GET /admin/v1/audit` | B5 | 按操作人 / 动作 / 时间；附带动作字典 | ✅ |
+| D-8 | `GET /admin/v1/billing` | B2 计费概览 | 余额分布、今日与 30 天消费 / 赠送 / 退款、失败不计费 | ✅ |
+| D-9 | `GET /admin/v1/providers` | B2 模型与成本 | 按 `(provider, model, prompt_version)` 聚合，P50 用 `percentile_cont` | ✅ |
+| D-9b | `GET /admin/v1/tool-usage` / `tool-calls` | B2 工具成本 | 已实现（2026-10-24，migration 0004 + `tool_call_logs`） | ✅ |
+| D-10 | `GET /admin/v1/quota` | B2 额度水位 | 每个窗口取最新一条；超两个轮询周期标 `stale` | ✅ |
+| D-11 | `GET /admin/v1/prompts` | B6 提示词只读 | 区块元数据与拼装顺序；**不返回提示词正文**（06 §5） | ✅ |
+| D-12 | `POST /admin/v1/credits/grant` | B4 赠送积分 | 余额、流水、审计同事务；数量 1–100000 | ✅ |
+| D-13 | `PATCH /admin/v1/users/{id}/role` | B4 修改角色 | 记审计；禁止撤销自己的管理员权限 | ✅ |
 
-D-2、D-4 是小改动；D-3 需要先定语义；D-5~D-11 是新增只读聚合；D-12、D-13 是写操作，需要审计与权限确认。
+实现位置：读模型在 `server/internal/store/admin.go`，handler 在 `server/internal/transport/httpapi/admin_console.go`（D-5…D-13）与 `preferences.go`（D-1）。测试见 `server/internal/contracttest/{account,admin_console}_test.go`。
 
 **D 之外的三个实现缺陷**（做静态前端时发现，不属于新接口，但会挡住验收）：
 
