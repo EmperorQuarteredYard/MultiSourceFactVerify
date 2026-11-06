@@ -71,6 +71,7 @@ function loadPage(scripts) {
 }
 
 const SHARED = [
+  'web/shared/api/client.js',
   'web/shared/mock/contracts.js',
   'web/shared/mock/scenario.js',
   'web/shared/mock/api.js',

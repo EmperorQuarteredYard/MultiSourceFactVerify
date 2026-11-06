@@ -10,7 +10,9 @@
 <div id="root"></div>
 <div class="toast-host" id="toasts"></div>
 
-<!-- Mock runtime: no network leaves the page. -->
+<!-- Request layer (H-1): demo answers in-page from contracts; ?api=live goes to
+     the real backend at ?apiBase= (default http://127.0.0.1:18080). -->
+<script src="../shared/api/client.js"></script>
 <script src="../shared/mock/contracts.js"></script>
 <script src="../shared/mock/scenario.js"></script>
 <script src="../shared/mock/api.js"></script>

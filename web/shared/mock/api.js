@@ -120,9 +120,12 @@
       return login(world, body, false);
     }
     if (m === 'POST' && path === '/auth/refresh') {
-      var auth = bearer(world, headers);
-      if (!auth) return fail(world, 'unauthorized');
-      return envelope(world, 200, loginBody(world, auth.kind));
+      // 06 §2.1: the refresh token travels in the body, not in the Authorization
+      // header, and the pair rotates. The demo accepts the demo pair only.
+      var rt = String((body && body.refresh_token) || '');
+      if (rt === 'rf_admin') return envelope(world, 200, loginBody(world, 'admin'));
+      if (rt === 'rf_user' || rt === 'rf_demo_new') return envelope(world, 200, loginBody(world, 'user'));
+      return fail(world, 'unauthorized');
     }
 
     // Account (06 §2.5). `role` is what lets the admin console decide whether to
@@ -184,13 +187,11 @@
       return envelope(world, 201, created);
     }
     var keyMatch = /^\/keys\/([^/]+)$/.exec(path);
-    if (keyMatch && m === 'DELETE') {
+    if (keyMatch && m === 'PATCH') {
+      // Q12 / D-3: PATCH disables (frequent, reversible).
       if (!bearer(world, headers)) return fail(world, 'unauthorized');
-      if (query.get('purge') === '1') {
-        // GAP D-3: physical delete. 06 §2.2 defines DELETE as "disable", so the
-        // demo requires ?purge=1 to make the distinction visible.
-        world.keys = world.keys.filter(function (k) { return k.id !== keyMatch[1]; });
-        return envelope(world, 200, { id: keyMatch[1], deleted: true });
+      if (!body || body.status !== 'disabled') {
+        return fail(world, 'validation', { message: 'status 只接受 disabled' });
       }
       for (var i = 0; i < world.keys.length; i++) {
         if (world.keys[i].id === keyMatch[1]) {
@@ -199,6 +200,15 @@
         }
       }
       return fail(world, 'not_found');
+    }
+    if (keyMatch && m === 'DELETE') {
+      // Q12 / D-3: DELETE removes the key permanently. The old `?purge=1`
+      // spelling is gone — it was the pre-decision shape.
+      if (!bearer(world, headers)) return fail(world, 'unauthorized');
+      var before = world.keys.length;
+      world.keys = world.keys.filter(function (k) { return k.id !== keyMatch[1]; });
+      if (world.keys.length === before) return fail(world, 'not_found');
+      return envelope(world, 200, { id: keyMatch[1], deleted: true });
     }
 
     // Credits (06 §2.2).
@@ -824,8 +834,21 @@
 
     var original = G.fetch;
     G.fetch = impl;
-    return {
+    var handle = {
       world: world,
+      latency: latency,
+      baseUrl: base,
+      /**
+       * Direct router access for `web/shared/api/client.js` (H-1). The installed
+       * `fetch` stays for code that calls fetch itself; the shared client uses
+       * this so switching to live mode is observable in one place.
+       */
+      route: function (method, path, query, headers, body) {
+        var p = String(path || '');
+        if (p.indexOf(base) === 0) p = p.slice(base.length);
+        if (p.indexOf('/api/v1') === 0) p = p.slice('/api/v1'.length);
+        return route(world, method, p, query || new URLSearchParams(''), headers || {}, body);
+      },
       reset: function () { world = newWorld(); this.world = world; return world; },
       uninstall: function () { G.fetch = original; },
       /** Force one specific error on the next retry call (demo affordance). */
@@ -833,6 +856,8 @@
       clearForceError: function () { world.forceError = null; },
       log: log,
     };
+    if (G.MSFV && G.MSFV.client) G.MSFV.client.registerMock(handle);
+    return handle;
   }
 
   return {

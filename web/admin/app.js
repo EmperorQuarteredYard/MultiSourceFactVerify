@@ -21,33 +21,20 @@
   var mock = MSFV.api.install({
     log: function (line) { if (window.console) console.debug('[mock-admin] ' + line); },
   });
+  var client = MSFV.client;
+  client.configure({ session: session, mock: mock });
   var app = { me: null };
 
   function token() {
-    var s = session.get('session', null);
-    return s && s.access_token ? s.access_token : null;
+    return client.token();
   }
 
+  /**
+   * 管理端路径带自己的 `/admin/v1` 前缀，共享层按前缀决定是否拼 `/api/v1`
+   * （后者不挂在 `/api/v1` 下）。
+   */
   function request(method, path, body) {
-    var headers = { 'Content-Type': 'application/json' };
-    if (token()) headers.Authorization = 'Bearer ' + token();
-    var prefix = path.indexOf('/admin/') === 0 ? '' : '/api/v1';
-    return fetch(prefix + path, {
-      method: method,
-      headers: headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    }).then(function (res) {
-      return res.json().then(function (data) {
-        if (!res.ok) {
-          var err = new Error(data.message || ('HTTP ' + res.status));
-          err.code = data.code;
-          err.status = res.status;
-          err.body = data;
-          throw err;
-        }
-        return data;
-      });
-    });
+    return client.request(method, path, body);
   }
 
   function toast(msg, tone) { ui.toast(toasts, msg, tone); }
@@ -126,7 +113,7 @@
 
   function shell(active, content) {
     return h('div.app', {}, [
-      demoBar(),
+      modeBar(),
       h('header.topbar', {}, [
         h('span.brand', {}, '多源事实核验'),
         h('span.badge.danger', {}, '管理端'),
@@ -156,14 +143,25 @@
     ]);
   }
 
-  function demoBar() {
-    return h('div.demo-bar', {}, [
-      h('strong', {}, '静态演示'),
-      h('span.hint', {}, '数据来自本地 mock；管理端可见 argument / provider / prompt_version / detail（05 §2.9）。'),
+  function modeBar() {
+    var cfg = client.config();
+    if (!cfg.live) {
+      return h('div.demo-bar', {}, [
+        h('strong', {}, '演示模式'),
+        h('span.hint', {}, '数据来自页面内 mock；管理端可见 argument / provider / prompt_version / detail（05 §2.9）。'),
+        h('span.spacer'),
+        h('button.small', {
+          onclick: function () { mock.reset(); toast('演示数据已重置'); render(); },
+        }, '重置数据'),
+      ]);
+    }
+    return h('div.demo-bar', { class: 'live' }, [
+      h('strong', {}, '已连接后端'),
+      h('span.hint', {}, cfg.baseUrl),
       h('span.spacer'),
       h('button.small', {
-        onclick: function () { mock.reset(); toast('演示数据已重置'); render(); },
-      }, '重置数据'),
+        onclick: function () { location.search = '?api=demo'; },
+      }, '切回演示'),
     ]);
   }
 
@@ -469,14 +467,22 @@
 
   function itemsView(outlet, ctx) {
     var q = (ctx.query && ctx.query.get('q')) || '';
-    var state = (ctx.query && ctx.query.get('state')) || '';
+    var status = (ctx.query && ctx.query.get('status')) || '';
     var search = h('input', { type: 'text', value: q, placeholder: 'fact_id / item_id' });
     var listSlot = h('div', {}, '加载中…');
+
+    // 管理端看内部状态，不看用户四态：`status=` 是 GET /admin/v1/items 的过滤键，
+    // 取值来自 02 §5.1 的内部枚举。
+    var STATUSES = [
+      { v: '', l: '全部' }, { v: 'queued', l: 'queued' }, { v: 'verifying', l: 'verifying' },
+      { v: 'ready', l: 'ready' }, { v: 'failed', l: 'failed' }, { v: 'blocked', l: 'blocked' },
+      { v: 'submitted', l: 'submitted' }, { v: 'archived', l: 'archived' },
+    ];
 
     function load() {
       var params = [];
       if (search.value.trim()) params.push('q=' + encodeURIComponent(search.value.trim()));
-      if (state) params.push('state=' + encodeURIComponent(state));
+      if (status) params.push('status=' + encodeURIComponent(status));
       return request('GET', '/admin/v1/items' + (params.length ? '?' + params.join('&') : ''))
         .then(function (data) {
           ui.mount(listSlot, data.items.length ? h('table', {}, [
@@ -504,23 +510,23 @@
         h('div.row', {}, [
           search,
           h('button.primary', {
-            onclick: function () { location.hash = '#/items?q=' + encodeURIComponent(search.value.trim()) + (state ? '&state=' + state : ''); render(); },
+            onclick: function () { location.hash = '#/items?q=' + encodeURIComponent(search.value.trim()) + (status ? '&status=' + status : ''); render(); },
           }, '搜索'),
-          h('div.segmented', {}, [
-            { v: '', l: '全部' }, { v: 'processing', l: '处理中' },
-            { v: 'pending', l: '待处理' }, { v: 'done', l: '已完成' }, { v: 'archived', l: '已归档' },
-          ].map(function (opt) {
+          h('div.segmented', {}, STATUSES.map(function (opt) {
             return h('button', {
-              class: state === opt.v ? 'on' : '',
+              class: status === opt.v ? 'on' : '',
               onclick: function () {
-                location.hash = '#/items' + (search.value ? '?q=' + encodeURIComponent(search.value) : '') + (opt.v ? (search.value ? '&' : '?') + 'state=' + opt.v : '');
+                var parts = [];
+                if (search.value.trim()) parts.push('q=' + encodeURIComponent(search.value.trim()));
+                if (opt.v) parts.push('status=' + opt.v);
+                location.hash = '#/items' + (parts.length ? '?' + parts.join('&') : '');
                 render();
               },
             }, opt.l);
           })),
         ]),
         h('p.small.faint', { style: { marginTop: '8px' } },
-          '条目列表与搜索由 GET /admin/v1/items 提供；本页演示版用页面内 mock 应答。'),
+          'GET /admin/v1/items 只取当前版本（attempt = 0），按 fact_id / item_id 搜索，可按内部状态、任务、用户与时间筛选。'),
       ]),
       h('div.card.flush', {}, listSlot),
     ]));
@@ -780,7 +786,8 @@
     ui.mount(outlet, page('用户', id, h('div.card', {}, '加载中…')));
     Promise.all([
       request('GET', '/admin/v1/users/' + encodeURIComponent(id)),
-      request('GET', '/admin/v1/items'),
+      // 05 §2.4：详情页只列该用户的条目。不带 user_id 会把全站条目列进来。
+      request('GET', '/admin/v1/items?user_id=' + encodeURIComponent(id) + '&limit=50'),
     ]).then(function (res) {
       var u = res[0];
       var items = res[1].items;
@@ -822,13 +829,20 @@
   // ---- Audit（05 §2.1 审计） ---------------------------------------------
 
   function auditView(outlet) {
-    var action = h('select', { style: { width: 'auto' } }, [
-      h('option', { value: '' }, '全部动作'),
-    ].concat(['item_edit', 'invite_upgrade', 'credit_grant', 'role_change', 'register'].map(function (a) {
-      return h('option', { value: a }, a);
-    })));
+    // 动作字典来自 `GET /admin/v1/audit` 的 `actions`（库里的 distinct 值），
+    // 不再在前端写死一份：新增动作时这里不会悄悄漏掉。
+    var action = h('select', { style: { width: 'auto' } }, [h('option', { value: '' }, '全部动作')]);
     var actor = h('input', { type: 'text', placeholder: '操作人 ID' });
     var listSlot = h('div', {}, '加载中…');
+    var actionsLoaded = false;
+
+    function fillActions(actions) {
+      if (actionsLoaded || !Array.isArray(actions)) return;
+      actionsLoaded = true;
+      actions.forEach(function (a) {
+        action.appendChild(h('option', { value: a }, a));
+      });
+    }
 
     function load() {
       var params = [];
@@ -836,6 +850,7 @@
       if (actor.value.trim()) params.push('actor=' + encodeURIComponent(actor.value.trim()));
       return request('GET', '/admin/v1/audit' + (params.length ? '?' + params.join('&') : ''))
         .then(function (data) {
+          fillActions(data.actions);
           ui.mount(listSlot, data.entries.length ? h('table', {}, [
             h('thead', {}, h('tr', {}, [
               h('th', {}, '时间'), h('th', {}, '操作人'), h('th', {}, '动作'),
@@ -969,7 +984,7 @@
   function showError(err) {
     if (!err) return;
     if (err.status === 401) {
-      session.remove('session');
+      client.clearSession();
       location.hash = '#/login';
       render();
       return;
@@ -977,6 +992,10 @@
     if (err.code === 'E_FORBIDDEN') {
       location.hash = '#/forbidden';
       render();
+      return;
+    }
+    if (err.code === 'E_NETWORK') {
+      toast('连不上后端（' + client.config().baseUrl + '）。切回演示模式可用 ?api=demo。', 'error');
       return;
     }
     toast((err.code ? err.code + ' · ' : '') + err.message, 'error');

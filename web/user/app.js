@@ -2,7 +2,11 @@
  * 用户站。
  *
  * 没有构建步骤、没有依赖：打开 `web/user/index.html` 即可运行。
- * 数据全部来自 `web/shared/mock/`，不会发出任何网络请求。
+ *
+ * 数据来源由 `web/shared/api/client.js` 决定（ALPHA-PLAN H-1）：默认 demo，
+ * 请求由页面内 mock 应答、不发出网络请求；加上 `?api=live` 或把
+ * `<body data-msfv-mode="live">` 打开后，同一个 `request()` 会打到真实后端，
+ * 地址用 `?apiBase=http://127.0.0.1:18080` 指定。
  *
  * 页面职责按 05 §1：账号、Key、积分、任务与条目、用户手册。
  * 契约边界（B2/B5/B8、05 §1.6 用户态映射）在渲染层强制执行，而不是靠
@@ -21,34 +25,26 @@
   var mock = MSFV.api.install({
     log: function (line) { if (window.console) console.debug('[mock] ' + line); },
   });
+  var client = MSFV.client;
+  client.configure({ session: session, mock: mock });
   var app = { balance: null, me: null };
 
   // ---- Request helpers ----------------------------------------------------
 
-  function token() {
-    var s = session.get('session', null);
-    return s && s.access_token ? s.access_token : null;
+  function auth() {
+    return client.config();
   }
 
+  function token() {
+    return client.token();
+  }
+
+  /**
+   * Every user-side call goes through the shared client: it injects the bearer
+   * token, refreshes once on 401, and gives both modes the same error object.
+   */
   function request(method, path, body) {
-    var headers = { 'Content-Type': 'application/json' };
-    if (token()) headers.Authorization = 'Bearer ' + token();
-    return fetch('/api/v1' + path, {
-      method: method,
-      headers: headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    }).then(function (res) {
-      return res.json().then(function (data) {
-        if (!res.ok) {
-          var err = new Error(data.message || ('HTTP ' + res.status));
-          err.code = data.code;
-          err.status = res.status;
-          err.body = data;
-          throw err;
-        }
-        return data;
-      });
-    });
+    return client.request(method, path, body);
   }
 
   function toast(msg, tone) { ui.toast(toasts, msg, tone); }
@@ -150,18 +146,29 @@
   }
 
   function demoBar() {
-    return h('div.demo-bar', {}, [
-      h('strong', {}, '静态演示'),
-      h('span.hint', {}, '所有请求由本地 mock 应答，不连接后端；数据来自 server/testdata/contracts。'),
+    var cfg = client.config();
+    if (!cfg.live) {
+      return h('div.demo-bar', {}, [
+        h('strong', {}, '演示模式'),
+        h('span.hint', {}, '请求由页面内 mock 应答，不连接后端；数据来自 server/testdata/contracts。'),
+        h('span.spacer'),
+        h('button.small', {
+          onclick: function () {
+            mock.reset();
+            app.balance = null;
+            toast('演示数据已重置');
+            render();
+          },
+        }, '重置数据'),
+      ]);
+    }
+    return h('div.demo-bar', { class: 'live' }, [
+      h('strong', {}, '已连接后端'),
+      h('span.hint', {}, cfg.baseUrl),
       h('span.spacer'),
       h('button.small', {
-        onclick: function () {
-          mock.reset();
-          app.balance = null;
-          toast('演示数据已重置');
-          render();
-        },
-      }, '重置数据'),
+        onclick: function () { location.search = '?api=demo'; },
+      }, '切回演示'),
     ]);
   }
 
@@ -377,7 +384,8 @@
         okLabel: '禁用',
       }).then(function (ok) {
         if (!ok) return;
-        request('DELETE', '/keys/' + k.id).then(function () {
+        // Q12 / D-3：禁用走 PATCH（可恢复的日常操作），删除才是 DELETE。
+        request('PATCH', '/keys/' + k.id, { status: 'disabled' }).then(function () {
           toast('已禁用', 'ok');
           render();
         }).catch(showError);
@@ -387,11 +395,11 @@
     function deleteKey(k) {
       ui.confirmDialog({
         title: '删除 Key（物理删除）',
-        message: 'DELETE 为物理删除，不可恢复；禁用请用 PATCH（05 §1.3）。这里演示删除后的列表。',
+        message: '删除不可恢复：该 key 立即失效且无法再查看。只想临时停用请用「禁用」。',
         okLabel: '删除',
       }).then(function (ok) {
         if (!ok) return;
-        request('DELETE', '/keys/' + k.id + '?purge=1').then(function () {
+        request('DELETE', '/keys/' + k.id).then(function () {
           toast('已删除', 'ok');
           render();
         }).catch(showError);
@@ -489,7 +497,6 @@
 
     loadLedger();
     refreshBalance().then(paintCredits);
-    request('GET', '/me/preferences').catch(function () { return null; });
 
     function paintCredits() {
       var top = document.getElementById('credits-top');
@@ -639,6 +646,28 @@
     return false;
   }
 
+  /**
+   * 05 §1.6 的四态映射。服务端只接受单值内部 `status=`（多值 `state=` 尚未实现，
+   * 见 ALPHA-PLAN A4 / discussion A3），所以四态筛选在前端做：一次拉全量再过滤。
+   * 内部状态本身不下发也不显示，这里先映射再过滤，展示的永远是用户态。
+   */
+  var USER_STATE_OF = {
+    queued: 'processing', verifying: 'processing', retry_wait: 'processing',
+    blocked: 'pending', failed: 'pending',
+    ready: 'done', confirmed: 'done', submitted: 'done',
+    archived: 'archived',
+  };
+
+  function userStateOf(item) {
+    if (item.state) return item.state; // mock 已带用户态
+    return USER_STATE_OF[item.status] || 'done';
+  }
+
+  function filterByUserState(items, state) {
+    if (!state) return items;
+    return items.filter(function (it) { return userStateOf(it) === state; });
+  }
+
   function taskDetailView(outlet, ctx) {
     var taskId = ctx.params[0];
     var stateFilter = (ctx.query && ctx.query.get('state')) || '';
@@ -647,9 +676,12 @@
     Promise.all([
       request('GET', '/tasks/' + encodeURIComponent(taskId)),
       request('GET', '/tasks/' + encodeURIComponent(taskId) + '/stats'),
-      request('GET', '/tasks/' + encodeURIComponent(taskId) + '/items?limit=50' + (stateFilter ? '&state=' + stateFilter : '')),
+      // 全量拉取后在前端按四态过滤（05 §1.6）：服务端 `status=` 是单值内部状态，
+      // 发 `state=` 会被忽略，从而静默返回全部条目。
+      request('GET', '/tasks/' + encodeURIComponent(taskId) + '/items?limit=200'),
     ]).then(function (res) {
-      var task = res[0], stats = res[1], items = res[2];
+      var task = res[0], stats = res[1], pageData = res[2];
+      var items = { items: filterByUserState(pageData.items || [], stateFilter) };
       ui.mount(outlet, page('任务 ' + (task.external_task_id || task.task_id), '来源 ' + task.source + ' · 档位 ' + ui.rigorLabel(task.rigor), [
         h('div.grid.cols-4', { style: { marginBottom: '14px' } }, [
           statTile('进度', Math.round((task.progress || 0) * 100) + '%', 'submitted+archived / total'),
@@ -901,6 +933,19 @@
     return (tail ? tail[1] : out).toLowerCase();
   }
 
+  /**
+   * 补齐 `column_mapping` 的七个键（06 §2.3）。未映射的列写空串——服务端只校验
+   * 键是否存在，值留空表示该列不参与导入；缺键则整个请求 400。
+   * 空陈述的行由服务端标 `no_need`，所以 claim 必须映射。
+   */
+  function completeMapping(mapping) {
+    var out = {};
+    COLUMN_KEYS.forEach(function (col) {
+      out[col.key] = mapping[col.key] || '';
+    });
+    return out;
+  }
+
   function uploadView(outlet) {
     var parsed = { headers: [], rows: [] };
     var mapping = {};
@@ -974,7 +1019,9 @@
       });
       request('POST', '/upload/xlsx', {
         query_id: 'Q-' + new Date().toISOString().slice(0, 10),
-        column_mapping: mapping,
+        // 06 §2.3：服务端要求七个键齐全（值可为空串，表示该列未映射），
+        // 只传命中的列会被整个请求拒掉。回写列先原样保留映射，未映射记空。
+        column_mapping: completeMapping(mapping),
         rows: rows,
         rigor: 'full',
       }).then(function (res) {
@@ -1041,9 +1088,18 @@
 
   function settingsView(outlet) {
     var me = app.me || session.get('me', {});
+    // 偏好随 GET /me 返回（06 §2.5）；没有独立的 GET /me/preferences。
+    var prefs = me.preferences || {};
     var code = h('input', { type: 'text', placeholder: 'INV-DEMO' });
-    var warnOverride = h('input', { type: 'number', placeholder: '留空跟随系统', value: '' });
-    var warnEnabled = h('input', { type: 'checkbox', checked: true });
+    var warnOverride = h('input', {
+      type: 'number', placeholder: '留空跟随系统',
+      value: prefs.low_credit_warn === undefined || prefs.low_credit_warn === null ? '' : String(prefs.low_credit_warn),
+    });
+    var warnEnabled = h('input', { type: 'checkbox', checked: prefs.low_credit_notify !== false });
+    var defaultRigor = h('select', {}, (me.rigors || ['full', 'norm']).map(function (r) {
+      return h('option', { value: r, selected: r === (prefs.default_rigor || 'full') }, ui.rigorLabel(r));
+    }));
+    defaultRigor.value = prefs.default_rigor || 'full';
 
     ui.mount(outlet, page('账号设置', '邀请码升级与低额度预警', [
       h('div.card', {}, [
@@ -1073,17 +1129,27 @@
       ]),
       h('div.card', {}, [
         h('h2', {}, '低额度预警'),
-        h('p.small.faint', {}, '服务端 PATCH /me/preferences 已实现（D-1）；本页演示版用页面内 mock 应答。'),
+        h('p.small.faint', {}, '保存调用 PATCH /me/preferences，只提交被改动的项；返回的是合并默认值后的生效值（D-1）。'),
         h('label.check', { style: { marginBottom: '10px' } }, [warnEnabled, '启用提醒']),
         h('label.field', {}, [h('span', {}, '按积分绝对值覆写提醒阈值'), warnOverride]),
+        h('label.field', {}, [h('span', {}, '新任务默认档位'), defaultRigor]),
         h('button', {
           onclick: function () {
-            request('PATCH', '/me/preferences', {
-              low_warn_enabled: warnEnabled.checked,
-              low_warn_override: warnOverride.value === '' ? null : Number(warnOverride.value),
-            }).then(function (p) {
-              toast('已保存：' + JSON.stringify(p), 'ok');
-            }).catch(showError);
+            // 字段名以服务端 DTO 为准：low_credit_notify / low_credit_warn /
+            // default_rigor。未知字段会被 400 拒掉（decodeJSON 不允许未知键）。
+            var body = {
+              low_credit_notify: warnEnabled.checked,
+              default_rigor: defaultRigor.value,
+            };
+            if (warnOverride.value !== '') body.low_credit_warn = Number(warnOverride.value);
+            request('PATCH', '/me/preferences', body)
+              .then(function (p) {
+                toast('已保存：提醒阈值 ' + p.low_credit_warn + '，默认档位 ' +
+                  ui.rigorLabel(p.default_rigor), 'ok');
+                return refreshMe();
+              })
+              .then(function () { render(); })
+              .catch(showError);
           },
         }, '保存'),
       ]),
@@ -1143,10 +1209,14 @@
 
   function showError(err) {
     if (!err) return;
-    if (err.code === 'E_UNAUTHORIZED') {
-      session.remove('session');
+    if (err.code === 'E_UNAUTHORIZED' || err.status === 401) {
+      client.clearSession();
       location.hash = '#/login';
       render();
+      return;
+    }
+    if (err.code === 'E_NETWORK') {
+      toast('连不上后端（' + client.config().baseUrl + '）。切回演示模式可用 ?api=demo。', 'error');
       return;
     }
     toast((err.code ? err.code + ' · ' : '') + err.message, 'error');
@@ -1204,5 +1274,5 @@
   });
 
   // Expose for the test harness.
-  window.MSFVUserApp = { render: render, request: request, mock: mock };
+  window.MSFVUserApp = { render: render, request: request, mock: mock, client: client };
 })();

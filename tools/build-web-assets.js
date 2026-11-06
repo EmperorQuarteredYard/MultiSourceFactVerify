@@ -29,6 +29,7 @@ const GENERATED = path.join(SHARED_DIR, 'mock', 'contracts.js');
 
 /** Files mirrored verbatim into the extension package. */
 const MIRROR = [
+  'api/client.js',
   'mock/scenario.js',
   'mock/api.js',
   'mock/ws.js',
