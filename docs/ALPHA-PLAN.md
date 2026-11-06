@@ -2,7 +2,7 @@
 
 **目标**：做出**三个可运行的前端**——用户前端、管理员前端、sidepanel 拓展——全部跑在真实后端上。
 
-**当前基线**（2026-11-06）：服务端 **27 条 `/api/v1` 路由 + 14 条 `/admin/v1` 路由**已实现，
+**当前基线**（2026-11-07）：服务端 **28 条 `/api/v1` 路由 + 14 条 `/admin/v1` 路由**已实现，
 本文 D 节的接口缺口**全部关闭**；数据库为 PostgreSQL 17 + pgvector；条目版本语义为
 「`attempt = 0` 是当前版本」（02 §2.3）。
 
@@ -370,7 +370,7 @@ tools/
 
 ```bash
 node tools/build-web-assets.js   # 契约 → web/shared/mock/contracts.js；web/shared → extension/vendor、web/shared/vendor
-npm test                          # 69 条（含 4 条需真实后端、未配置时 skip）
+npm test                          # 85 条（含 4 条需真实后端、未配置时 skip）
 cd extension && npm test          # 20 条（导出测试）
 ```
 

@@ -7,7 +7,8 @@
 数据库决定迁 **PostgreSQL 17 + pgvector**，`attempt` 语义改为「0 = 当前版本」。
 已决未落地的动作项见 `discuss/discussion.md` §2（A1–A19；A11 已落地）。
 
-剩余：page 模式真实站点联调、Apifox 导入实测、真实样本批量回放、服务端多值 `state=`、RAG（P1…）。
+剩余：page 模式真实站点联调、Apifox 导入实测、真实样本批量回放、RAG（P1…）。
+2026-11-07 起，`docs/feat.md` §3 里「确定是缺口、只差动手」的项已按影响逐条修完（41/42/44/36/37/A10/43 的 `xlsx_uploads` 部分/A13），每项单独一次 commit。
 
 记录规则见 `CLAUDE.md`「进度记录」一节：每完成一项就追加一条带时间戳的记录，**每条都要带 `**代码**`（实现位置）与 `**测试**`（测试位置）两行**，历史条目不改，只追加。
 
@@ -1557,6 +1558,42 @@ id 与行都不同）；`contracttest` 92 → 93 条顶层通过；`go test ./..
 `server/internal/transport/ws/gateway.go`（`handleProbeReport`）、`extension/sidepanel/app.js`（`reportProbe`）
 **测试**：`server/internal/contracttest/probe_report_test.go`（4 条：写入与回读、空字段不覆盖、非法枚举与跨用户、
 幂等重放）；`contracttest` 96 → 100 条顶层通过
+
+---
+
+### 2026-11-07 04:40 · 缺口清单复核与基线同步
+
+本轮按「影响排序」把 §3 里**确定是缺口、只差动手**的项逐条修完，每项一次 commit：
+
+| 缺口 | 内容 | commit 主题 |
+|---|---|---|
+| 41 | `paused` 补出口 `task.resume` | `fix(orchestrator)` |
+| 42 | `consume_records.api_key_id` 恒 NULL | `fix(store)` |
+| 44 | `total_items` 改触发器派生 | `fix(store)` |
+| 36 / A2 / A3 | 条目按用户态筛选 `state=` | `feat(httpapi)` |
+| 37 / A4 | `credit_ledger.type` 四枚举 + CHECK | `fix(store)` |
+| A10 / Q17 | `public_item_id` 加用户段 | `fix(idgen)` |
+| 43（部分） | `xlsx_uploads` 接入写入 | `feat(service)` |
+| A13 / Q21 | `probe.report` 上行三级校验 | `feat(ws)` |
+
+**仍未修**（不是「只差动手」，需要新决策或真机）：
+
+| 项 | 为什么没修 |
+|---|---|
+| 缺口 8（三个错误码无触发点） | Q4 已决议「先返回原文、不调用检测」，属预留；`E_CONCURRENCY_EXCEEDED` 需要先定「并发任务数」的口径 |
+| 缺口 43 剩余（`item_results` / `prompt_versions` / `domain_rules`） | 读方分别属于成本归因、提示词灰度、域名规则，都在 Alpha 范围外 |
+| 缺口 11（Apifox 导入实测） | 只能人工在 Apifox 里做一次 |
+| 缺口 13 剩余（真实站点选择器） | 只能真机 |
+| A12 / A16–A19（RAG） | P1 主线，需要建 `rag` schema 与 embedding 接入 |
+| 缺口 18（推理型模型 `content`） | 观察期项，换模型时才需要确认 |
+
+**基线（2026-11-07 实测）**：`go build ./...` / `go vet ./...` 通过；`go test ./... -count=1` 全绿；
+`contracttest` **100 条顶层测试通过**（约 17 秒）；`npm test` **85 条（81 通过 / 4 条 live 未配置时跳过）**；
+`node --test extension/test/export.test.js` 20 条；`go test ./internal/livetest -count=1`（需 `MSFV_LIVE_*`）4 条通过；
+`/api/v1` 路由 28 条（新增 `POST /tasks/{id}/resume`）。
+
+**代码**：本轮无单点代码，见上表各行对应的 commit
+**测试**：本轮新增 `contracttest/{resume,resume_ws,consume_key,total_items,state_filter,ledger_type,item_id_scope,upload_record,probe_report}_test.go` 共 24 条（3+3+4+4+1+3+1+3+4）
 
 ---
 

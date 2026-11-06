@@ -15,7 +15,7 @@
 |---|---|
 | 数据库 | **PostgreSQL 17 + pgvector**（`pgvector/pgvector:pg17`，端口 15432）。MySQL 迁移已归档到 `server/migrations/mysql-archive/`，只作历史参考 |
 | 服务端进程 | **api / worker 跑在容器里**（`docker compose up -d --build api worker`，design/04 §10），与本机 `go run` 二选一 |
-| 服务端 | **27 条 `/api/v1` + 14 条 `/admin/v1` 路由已实现**，`go build` / `go vet` / `go test ./... -count=1` 全绿；`contracttest` 74 条顶层测试通过 |
+| 服务端 | **28 条 `/api/v1` + 14 条 `/admin/v1` 路由已实现**（新增 `POST /tasks/{id}/resume`），`go build` / `go vet` / `go test ./... -count=1` 全绿；`contracttest` **100 条顶层测试通过** |
 | 条目版本 | `attempt = 0` 是当前版本，`> 0` 是历史；删除走「标记 `deleted_at` + 恢复最近历史版本」 |
 | 三个前端 | 零构建原生 JS，**可切演示 / 真实后端**：请求层 `web/shared/api/client.js`（H-1–H-4），默认 mock 演示 |
 | 三端联测 | `server/internal/livetest` 起真实 `cmd/api` + `web/test/live.test.js` 驱动页面同款请求层；4 条场景覆盖 §E 三条验收 |
@@ -28,8 +28,8 @@
 |---|---|
 | `GOROOT="C:/Program Files/Go" go build ./...` / `go vet ./...` | 通过 |
 | `GOROOT="C:/Program Files/Go" go test ./... -count=1` | **全绿** |
-| `contracttest`（需 PG 容器） | **74 条顶层测试通过**，约 25 秒 |
-| `node --test web/test/*.test.js` | **69 条（65 通过 / 4 跳过）** |
+| `contracttest`（需 PG 容器） | **100 条顶层测试通过**，约 25 秒 |
+| `node --test web/test/*.test.js` | **85 条（81 通过 / 4 跳过）** |
 | `cd extension && node --test test/export.test.js` | 20 条通过 |
 | `go test ./internal/livetest -count=1`（需 `MSFV_LIVE_*`） | **4 条全通过** |
 
@@ -118,6 +118,9 @@ MultiSourceFactVerify/
 | ADR-042 | 入库前校验用其他用户的浏览器 | 用服务端 `fetch` 重试 |
 | Q12 | `PATCH /keys/{id}` 禁用、`DELETE /keys/{id}` 物理删除 | 用 `DELETE` 做禁用（旧语义） |
 | Q18 | `items.attempt = 0` 是当前版本，`≥1` 是历史 | 沿用 `attempt + 1` 且读路径不过滤 |
+| Q17 | `public_item_id` 带用户段：`it_<user>_<task>_<fact>` | 去掉用户段（跨用户会撞全局唯一键） |
+| Q21 | 三级校验由客户端 `probe.report` 上报，服务端只存 | 服务端自己打开链接去验 |
+| 缺口 41 | `paused` 的唯一出口是客户端显式 `task.resume` | 以为充值后会自动恢复 |
 
 **B5 是唯一在交接中被做错过一次的**：用户可见说明必须由
 `head` + `verification_note.head` + `argument` + `verification_note.tail` + `tail` 拼装，不要改。
@@ -189,7 +192,7 @@ Authorization: Bearer <ZHIPU_API_KEY>
 | 项 | 状态 | 影响 |
 |---|---|---|
 | page 模式真实站点联调 | **只能真机做** | 结构已知（14 号），反爬/限流表现需真实账号观察 |
-| **服务端多值 `state=` 未实现** | 前端本地四态过滤（条目单任务 ≤5000，单页 200 条） | 条目量大到一页装不下时再回服务端；`discuss/discussion.md` A3 |
+| ~~服务端多值 `state=` 未实现~~ | 2026-11-07 已实现：`?state=` 服务端翻译四态；`status=` 保留多值给管理端 | 已关闭 |
 | `GOROOT` 指向 GOPATH | 环境问题 | 所有 Go 命令必须显式带 `GOROOT="C:/Program Files/Go"` |
 | Docker Desktop 常被关闭 | 环境问题 | 容器起不来时 `contracttest` 全部跳过；先启动 Docker |
 | 作业平台的反爬 / 限流表现 | 只能真机观察，本仓库没有对应记录 | 14 号文档的结构是实测的；站点对自动化请求的响应需在真实账号下观察 |
@@ -311,7 +314,7 @@ go test ./internal/contracttest -count=1
 
 # 4. 前端与扩展端
 cd .. && node tools/build-web-assets.js
-node --test web/test/*.test.js          # 69 条（含 4 条 live，未配置时 skip）
+node --test web/test/*.test.js          # 85 条（含 4 条 live，未配置时 skip）
 cd extension && node --test test/export.test.js   # 20 条
 
 # 5. 三端对真实后端的联测（自行构建并启动 cmd/api，约 3 秒）
