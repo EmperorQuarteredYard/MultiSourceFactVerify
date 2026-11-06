@@ -24,7 +24,7 @@
 |---|---|---|
 | **A. 用户前端** | 注册 / 登录 / Key 管理 / 积分与流水 / 任务与条目 / 用户手册 | 接口齐备；**已接真实后端**（§H） |
 | **B. 管理员前端** | 登录 / 仪表盘 / 条目查询 / 用户查询 / 审计日志 / 提示词只读 | 接口齐备；**已接真实后端**（§H） |
-| **C. sidepanel 拓展** | 配置 / 工作台 / 条目卡片 / 证据行 / 反馈 / 导出 / 日志 | WS 与 REST 齐备；**已接真实后端 + 真实 WS**（§H）；真实站点联调仍需真机 |
+| **C. sidepanel 拓展** | 配置 / 工作台 / 条目卡片 / 证据行 / 反馈 / 导出 / 日志 | WS 与 REST 齐备；**已接真实后端 + 真实 WS**（§H）；**C5/C6/C7 已接真实页面**（§I）；真实站点联调仍需真机 |
 | **D. 服务端补齐** | A/B 需要的缺口接口 | **全部完成** |
 
 ---
@@ -233,12 +233,23 @@ Chrome MV3，`side_panel` 常驻（03 §1）。要的是**能在真实页面上�
 
 `extension/demo/platform.html` 按 14 号文档复刻了一份样例页，适配器与探测脚本可在其上跑通。
 
+**2026-11-06 补完桥接**（此前 C5/C6/C7 只有样例页那一条路，真实页面上既读不到题也回填不了）：
+
+| 项 | 落点 |
+|---|---|
+| sidepanel ↔ 内容脚本 | `extension/sidepanel/page-bridge.js`（新）；`live` 走 background 中继，`demo` 直驱 iframe |
+| background 中继 | `background.js`：`relay` / `query-tab` / `focus-tab` / `probe-evidence` / 证据组 / 下载 |
+| 写入校验、提交判据 | `claim-adapter.js` 的 `writeVerified` / `submitAndWait`（14 §4、§5） |
+| 目标标签页 | 工作台「绑定当前标签页」；回填前先切到前台（03 §7.2） |
+
+尚未验证：真实作业平台上的选择器与反爬表现；`chrome.tabGroups` / `webNavigation` 只在假 `chrome` 对象下测过。
+
 ### C6. 证据探测与三级校验
 
 | 功能 | 说明 |
 |---|---|
 | `evidence-probe.js` | 上报页面状态、内容类型、`raw_key_text` 命中 |
-| 第一层：页面可达性 | ok / error / error_custom / redirect_home / download / login_required |
+| 第一层：页面可达性 | ok / error / error_custom / redirect_home / download / login_required；**导航事实由 background 的 `webNavigation` 采集**（状态码、最终 URL、跳首页、下载） |
 | 第二层：`raw_key_text` 命中 | 子串匹配（不分词、不做语义匹配）；空值 → `n/a` |
 | 第三层：权威性 | 直接取证据项的 `authority` |
 | 颜色编码 | prefix 与 body 两段，颜色走 CSS 变量；**同时配图标或文字**，不靠颜色单一传达 |
@@ -248,9 +259,9 @@ Chrome MV3，`side_panel` 常驻（03 §1）。要的是**能在真实页面上�
 
 | 功能 | 说明 |
 |---|---|
-| tab 组管理 | 组名 `第{fact_id}号`（page 模式）；只为 `related` / `unreviewed` 创建 |
-| 当前组展开、其余折叠 | — |
-| 同一 URL 只保留一个 tab | — |
+| tab 组管理 | 组名 `第{fact_id}号`（page 模式）；只为 `related` / `unreviewed` 创建；**2026-11-06 起由 background 用 `chrome.tabGroups` 真正创建与折叠** |
+| 当前组展开、其余折叠 | 同步时把当前组 `collapsed: false`，其余组置 `collapsed: true` |
+| 同一 URL 只保留一个 tab | 按归一化 URL 去重，重复的旧 tab 关闭 |
 
 > `group.open` 事件**不由服务端下发**，组列表由拓展端自己维护。
 
@@ -400,3 +411,23 @@ MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
 
 **接手前先读**：`docs/handoff.md`（现状与坑）、`docs/design/06-接口与协议.md`（接口与错误码）、
 `docs/design/05-用户站与管理站.md`（页面职责）。
+
+---
+
+## I. sidepanel 接真实页面（2026-11-06）
+
+§H 让三端能连后端；本节让 sidepanel 能真的操作作业平台页面。此前 C5/C6/C7 只对
+`extension/demo/platform.html` 生效——`app.js` 里没有任何 `chrome.runtime.sendMessage`，
+探测用的是样例文本的本地子串匹配，`tabGroups` 权限申请了却没人用。
+
+| # | 事项 | 落点 |
+|---|---|---|
+| I-1 | sidepanel ↔ 内容脚本的消息桥 | `extension/sidepanel/page-bridge.js`（新）；对调用方只暴露 `read` / `write` / `submit` / `probe` |
+| I-2 | background 中继与导航事实 | `extension/background.js`（重写）：`relay`、`query-tab`、`focus-tab`、`probe-evidence`；`webNavigation` 记状态码 / 最终 URL / 跳首页 / 下载 |
+| I-3 | 写入校验与重写（14 §5） | `claim-adapter.writeVerified`：逐字段比对，最多 3 次 / 3 秒 |
+| I-4 | 提交判据（14 §4） | `claim-adapter.submitAndWait`：五条判据任一成立才算平台已接收；不成立则**不发** `item.review` |
+| I-5 | 证据组（C7） | `chrome.tabGroups`：组名 `第{fact_id}号`、后台 tab、同 URL 去重、当前组展开 |
+| I-6 | 绑定目标标签页 | 工作台「绑定当前标签页」；回填前 `focus-tab`（03 §7.2） |
+
+**仍未做**：真实作业平台上的选择器校验与反爬观察（只能真机）；
+`chrome.tabGroups` / `webNavigation` 的单元测试用的是假 `chrome` 对象（`web/test/page-bridge.test.js` 8 条）。

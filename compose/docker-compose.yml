@@ -44,14 +44,22 @@ services:
       - minio-data:/data
     profiles: ["objectstore"]
 
+  # ---- 服务端 ----
+  # 一个镜像，三个入口（见 server/Dockerfile）。三个服务都带 `build:`，所以
+  # `docker compose up -d --build api worker` 在只起服务端时也能自己把镜像建出来；
+  # 镜像不存在时不需要先起 migrate 来"顺带"构建。
+  #
+  # 开发期改 Go 代码后：`docker compose -f compose/docker-compose.yml up -d --build api worker`。
+  # 构建上下文只包含 server/（go.mod、源码、migrations），server/.env 由 .dockerignore 挡住。
   migrate:
-    build:
+    build: &server-build
       context: ../server
+      dockerfile: Dockerfile
     image: msfv-server:dev
     container_name: msfv-migrate
     entrypoint: ["/app/api", "migrate"]
     env_file: ../server/.env
-    environment:
+    environment: &server-env
       DATABASE_URL: ${DATABASE_URL:-postgres://msfv:msfv_pass@postgres:5432/msfv?sslmode=disable}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
     depends_on:
@@ -62,14 +70,14 @@ services:
     restart: "no"
 
   api:
+    build: *server-build
     image: msfv-server:dev
     container_name: msfv-api
     entrypoint: ["/app/api"]
     env_file: ../server/.env
     environment:
+      <<: *server-env
       HTTP_ADDR: ":18080"
-      DATABASE_URL: ${DATABASE_URL:-postgres://msfv:msfv_pass@postgres:5432/msfv?sslmode=disable}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
     ports:
       - "${API_PORT:-18080}:18080"
     depends_on:
@@ -85,15 +93,14 @@ services:
     restart: unless-stopped
 
   worker:
+    build: *server-build
     image: msfv-server:dev
     container_name: msfv-worker
     # The image entry point is /app/api; override it rather than appending an
     # argument, otherwise the api binary receives "/app/worker" as its argv[1].
     entrypoint: ["/app/worker"]
     env_file: ../server/.env
-    environment:
-      DATABASE_URL: ${DATABASE_URL:-postgres://msfv:msfv_pass@postgres:5432/msfv?sslmode=disable}
-      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    environment: *server-env
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -102,7 +109,3 @@ services:
 volumes:
   pg-data:
   minio-data:
-
-  # ---- 服务端 ----
-  # 镜像只有一个，入口点不同（见 server/Dockerfile）。migrate 是一次性任务，
-  # api / worker 依赖它成功退出后才启动。

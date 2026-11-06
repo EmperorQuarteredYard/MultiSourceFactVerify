@@ -588,18 +588,34 @@ func (o *Orchestrator) userView(ctx context.Context, it *store.Item) (*item.User
 		}
 		return false
 	}
-	return &item.UserView{
+	feedbackOf := map[string]string{}
+	for _, r := range rows {
+		feedbackOf[r.ContentID] = r.Feedback
+	}
+	// The workbench keys everything off the ids the user already holds (B1):
+	// `task_id` is the platform's external id, and `claim_text` is what the
+	// side panel compares against the page. Leaving them empty made every
+	// `item.result` render with a blank task and a blank claim, while
+	// `item.created` (built from the same item by the service) had both.
+	view := &item.UserView{
 		ItemID:         it.PublicID,
-		TaskID:         "",
 		FactID:         it.FactID,
+		ClaimText:      it.ClaimText,
 		Status:         it.Status,
 		AdoptionStatus: it.AdoptionStatus,
 		RewrittenClaim: it.RewrittenClaim,
-		Illusion:       item.ProjectIllusion(&ill),
-		Explanation:    it.Explanation,
+		Illusion: item.ProjectIllusionWithFeedback(&ill, func(cid, link string) (string, bool) {
+			v, ok := feedbackOf[cid]
+			return v, ok
+		}),
+		Explanation:   it.Explanation,
 		EvidenceLinks:  item.FlattenLinks(&ill, isUnrelated),
 		Version:        it.Version,
-	}, nil
+	}
+	if t, err := o.opts.DB.TaskByID(ctx, it.TaskID); err == nil {
+		view.TaskID = t.ExternalTaskID
+	}
+	return view, nil
 }
 
 func (o *Orchestrator) logCall(ctx context.Context, it *store.Item, provider, modelName string, resp *model.Response, latency int, err error) {

@@ -159,6 +159,131 @@ test('missing buttons return false rather than throwing', () => {
   assert.equal(adapter.clickSubmitAndStop(), false);
 });
 
+// ---- write verification (14 §5) -----------------------------------------
+
+test('writeResult verifies that the values stuck, not just that they were set', () => {
+  const { adapter } = freshModules();
+  buildPlatformPage();
+  // A React component that discards the write and re-renders its old value.
+  const area = global.document.getElementById('verification_explanation');
+  const proto = Object.getPrototypeOf(area);
+  const original = Object.getOwnPropertyDescriptor(proto, 'value');
+  Object.defineProperty(area, 'value', {
+    configurable: true,
+    get() { return 'stale'; },
+    set() { /* swallow the write */ },
+  });
+
+  const res = adapter.writeResult({ adoption_status: 'adopt', explanation: '新说明', links: [] });
+  assert.equal(res.ok, false);
+  assert.ok(res.failed.includes('explanation'), 'a reverted write must be reported');
+  // And the page is left as it was, which is what the caller now knows about.
+  Object.defineProperty(area, 'value', original);
+});
+
+test('evidence links are deduped after normalisation before writing (14 §5)', () => {
+  const { adapter } = freshModules();
+  buildPlatformPage();
+  const res = adapter.writeResult({
+    adoption_status: 'adopt',
+    explanation: '说明',
+    links: ['https://a.example/x', 'https://a.example/x/', ' https://b.example/y ', '', 'https://b.example/y'],
+  });
+  assert.deepEqual(res, { ok: true, failed: [] });
+  assert.equal(global.document.getElementById('evidence_link').value,
+    'https://a.example/x\nhttps://b.example/y');
+});
+
+test('writeVerified retries a write that does not stick', async () => {
+  const { adapter } = freshModules();
+  buildPlatformPage();
+  const area = global.document.getElementById('verification_explanation');
+  const original = Object.getOwnPropertyDescriptor(global.HTMLTextAreaElement.prototype, 'value');
+  // The stub shares one prototype between inputs and textareas, so only the
+  // textarea path is intercepted. The first write to `area` is swallowed (a
+  // React re-render discarding it); later ones survive.
+  const seen = new Map();
+  Object.defineProperty(global.HTMLTextAreaElement.prototype, 'value', {
+    configurable: true,
+    get() {
+      if (this.tagName !== 'TEXTAREA') return original.get.call(this);
+      const r = seen.get(this);
+      return r ? r.value : '';
+    },
+    set(v) {
+      if (this.tagName !== 'TEXTAREA') return original.set.call(this, String(v));
+      const r = seen.get(this) || { count: 0, value: '' };
+      r.count += 1;
+      if (!(this === area && r.count === 1)) r.value = String(v);
+      seen.set(this, r);
+    },
+  });
+
+  const res = await adapter.writeVerified(
+    { adoption_status: 'adopt', explanation: '会重写的说明', links: [] },
+    { attempts: 3, intervalMs: 1, timeoutMs: 50 },
+  );
+  assert.equal(res.ok, true, 'the second attempt should stick');
+  assert.equal(res.attempts, 2);
+  assert.equal(area.value, '会重写的说明');
+  Object.defineProperty(global.HTMLTextAreaElement.prototype, 'value', original);
+});
+
+test('adoption is matched by business value or by the Chinese label (14 §2)', () => {
+  const { adapter } = freshModules();
+  buildPlatformPage();
+  // The page spells the value as the label, which is what the real platform does.
+  const radios = global.document.querySelectorAll('#adoption_status input[type=radio]');
+  radios[1].setAttribute('value', '改写');
+  const res = adapter.writeResult({ adoption_status: 'rewrite', rewritten_claim: '新', explanation: '说明', links: [] });
+  assert.equal(res.ok, true);
+  assert.equal(global.document.querySelector('#adoption_status input[type=radio]:checked'), radios[1]);
+});
+
+// ---- submit criteria (14 §4) --------------------------------------------
+
+function stateOf(overrides) {
+  return Object.assign({
+    present: true, label: '提交并继续抢单', busy: false, feedback: 0,
+    explanation: '说明', links: 'https://a.example',
+  }, overrides);
+}
+
+test('submit is considered landed only when one of the five signals appears (14 §4)', () => {
+  const { adapter } = freshModules();
+  const prev = stateOf({});
+  assert.equal(adapter.submitLanded(prev, stateOf({})), false, 'no change is not a submit');
+  assert.equal(adapter.submitLanded(prev, stateOf({ present: false })), true, 'button gone');
+  assert.equal(adapter.submitLanded(prev, stateOf({ busy: true })), true, 'button busy');
+  assert.equal(adapter.submitLanded(prev, stateOf({ label: '提交中' })), true, 'label changed');
+  assert.equal(adapter.submitLanded(prev, stateOf({ feedback: 1 })), true, 'feedback element');
+  assert.equal(adapter.submitLanded(prev, stateOf({ explanation: '', links: '' })), true, 'form cleared');
+});
+
+test('a form that was already empty does not count as cleared', () => {
+  const { adapter } = freshModules();
+  const prev = stateOf({ explanation: '', links: '' });
+  assert.equal(adapter.submitLanded(prev, stateOf({ explanation: '', links: '' })), false);
+});
+
+test('submitAndWait resolves ok=false when the platform ignores the click', async () => {
+  const { adapter } = freshModules();
+  buildPlatformPage(); // clicking the demo button does not change anything
+  const res = await adapter.submitAndWait('continue', { timeoutMs: 30, intervalMs: 5 });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'no_change');
+});
+
+test('submitAndWait resolves ok=true when the button disappears', async () => {
+  const { adapter } = freshModules();
+  buildPlatformPage();
+  const btn = Array.from(global.document.querySelectorAll('button'))
+    .find((b) => b.textContent === '提交并继续抢单');
+  btn.addEventListener('click', () => btn.remove());
+  const res = await adapter.submitAndWait('continue', { timeoutMs: 200, intervalMs: 5 });
+  assert.equal(res.ok, true);
+});
+
 // ---- raw_key_text matching (03 §4.3) ------------------------------------
 
 test('raw_key_text is substring matching, not token matching', () => {

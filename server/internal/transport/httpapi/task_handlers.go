@@ -519,8 +519,10 @@ func (s *Server) itemView(r *http.Request, it *store.Item) (map[string]any, erro
 		return nil, err
 	}
 	unrelated := map[string]bool{}
+	feedbackOf := map[string]string{}
 	links := make([]map[string]any, 0, len(rows))
 	for _, ev := range rows {
+		feedbackOf[ev.ContentID] = ev.Feedback
 		if ev.Feedback == enum.FeedbackUnrelated {
 			unrelated[ev.ContentID] = true
 			continue
@@ -573,7 +575,10 @@ func (s *Server) itemView(r *http.Request, it *store.Item) (map[string]any, erro
 		"status":          it.Status,
 		"adoption_status": adoption,
 		"rewritten_claim": rewritten,
-		"illusion":        item.ProjectIllusion(&ill),
+		"illusion": item.ProjectIllusionWithFeedback(&ill, func(cid, link string) (string, bool) {
+			v, ok := feedbackOf[cid]
+			return v, ok
+		}),
 		"explanation":     explanation,
 		"evidence_links":  links,
 		"version":         it.Version,

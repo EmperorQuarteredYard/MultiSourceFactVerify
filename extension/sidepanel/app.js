@@ -40,6 +40,14 @@
     reviewBusy: false,
     demoFrameReady: false,
     lastStats: null,
+    // The job-platform tab the panel reads from and writes to (03 §7.2). In
+    // demo mode the sample page is an iframe and this stays null.
+    targetTabId: null,
+    targetTabUrl: '',
+    targetWindowId: null,
+    submitting: false,
+    probeCache: {},           // link → { at, value }
+    evidenceGroups: [],       // [{ id, title, collapsed }]
   };
 
   var MAX_LOGS = 800;
@@ -71,6 +79,50 @@
   function probeApi() {
     if (!window.MSFVEvidenceProbe) throw new Error('evidence-probe.js 未加载');
     return window.MSFVEvidenceProbe;
+  }
+
+  /**
+   * Page bridge (C5/C6): real mode relays to the content scripts through the
+   * background worker, demo mode drives the sample iframe. Everything that
+   * crosses the side panel boundary goes through this object; the rest of the
+   * panel never sees `chrome.tabs` or `chrome.runtime` (page-bridge.js).
+   */
+  function pageBridge() {
+    var cfg = client.config();
+    return window.MSFVPageBridge.make({
+      mode: cfg.live ? 'live' : 'demo',
+      frame: demoFrame,
+      tabId: function () { return state.targetTabId; },
+    });
+  }
+
+  /** Bind the panel to the active tab (real mode only; 03 §7.2). */
+  function bindTargetTab() {
+    if (!client.config().live) {
+      state.targetTabId = null;
+      state.targetTabUrl = '';
+      return Promise.resolve(null);
+    }
+    return new Promise(function (resolve) {
+      if (!(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage)) {
+        log('warn', '扩展运行时不可用，无法绑定目标页');
+        return resolve(null);
+      }
+      chrome.runtime.sendMessage({ __broker: true, kind: 'query-tab' }, function (reply) {
+        if (chrome.runtime.lastError || !reply || !reply.ok || !reply.tab) {
+          state.targetTabId = null;
+          state.targetTabUrl = '';
+          log('warn', '未找到可绑定的标签页');
+          return resolve(null);
+        }
+        state.targetTabId = reply.tab.id;
+        state.targetTabUrl = reply.tab.url || '';
+        state.targetWindowId = reply.tab.windowId != null ? reply.tab.windowId : null;
+        log('info', '绑定目标页 ' + (reply.tab.title || state.targetTabUrl) + '（tab ' + reply.tab.id + '）');
+        paint();
+        resolve(reply.tab);
+      });
+    });
   }
 
   // ---- Logging ------------------------------------------------------------
@@ -268,46 +320,61 @@
 
   // ---- Evidence probing (03 §4) ------------------------------------------
 
+  /**
+   * Run the three-layer check for every evidence row of an item.
+   *
+   * Layering is deliberate (03 §4.5):
+   *   - layer 1 (reachability) comes from the bridge — the background worker
+   *     for a real tab, the sample page in demo;
+   *   - layer 2 (`raw_key_text`) comes back with it as `hit.result`;
+   *   - layer 3 (authority) is the evidence item's own field and is rendered by
+   *     `ui.evidenceRow`, never computed here (B3).
+   *
+   * The same URL is probed once per 5 minutes (03 §4.5), including across
+   * items, because the cache is keyed by link.
+   */
   function probeEvidence(item) {
     if (!item || !item.illusion) return;
-    var lines = ui.evidenceLines(item.illusion);
-    lines.forEach(function (entry) {
+    var bridge = pageBridge();
+    ui.evidenceLines(item.illusion).forEach(function (entry) {
       var ev = entry.evidence;
-      // 03 §4.5: the same URL within 5 minutes is probed once.
-      var cached = probeCache[ev.link];
+      var key = String(ev.link || '');
+      var cached = state.probeCache[key];
       if (cached && Date.now() - cached.at < 5 * 60 * 1000) {
         state.probe[ev.content_id] = cached.value;
         return;
       }
       var raw = (ev.raw_key_text || []).filter(function (s) { return String(s).trim() !== ''; });
-      var hits = raw.map(function (fragment) { return syntheticHit(fragment, item, ev); });
-      var summary = probeApi().summariseResult(raw.length ? hits : []);
-      var probeState = ev.authority === true ? 'ok' : 'ok';
-      // A deliberately broken demo link exercises the error path (03 §4.2).
-      if (/broken|502/.test(ev.link)) probeState = 'error';
-      var value = { state: probeState, hit: summary, at: Date.now() };
-      probeCache[ev.link] = { at: Date.now(), value: value };
-      state.probe[ev.content_id] = value;
-      log('info', '探测 ' + ev.link + ' → ' + probeState + ' / ' + summary.result);
+      // 03 §4.5: "opening" until the probe answers, so the row is never green
+      // before it has been checked.
+      state.probe[ev.content_id] = { state: 'opening', hit: null };
+      bridge.probe({ content_id: ev.content_id, link: ev.link, raw_key_text: raw })
+        .then(function (res) {
+          var value = { state: res.state || 'ok', hit: res.hit || null, detail: res.detail || '' };
+          state.probeCache[key] = { at: Date.now(), value: value };
+          state.probe[ev.content_id] = value;
+          log('info', '探测 ' + ev.link + ' → ' + value.state + ' / ' + ((value.hit && value.hit.result) || 'n/a'));
+          // 03 §4.5 联动：body 红 → prefix 红 → 自动置无关，但人工反馈优先。
+          if (value.hit && value.hit.result === 'none' && ev.feedback === 'unreviewed') {
+            sendFeedback(ev, 'unrelated', 'page_error');
+            log('warn', '自动置无关（page_error）：' + ev.content_id);
+          }
+          paint();
+        })
+        .catch(function (e) {
+          state.probe[ev.content_id] = { state: 'error', hit: null, detail: String(e && e.message ? e.message : e) };
+          log('err', '探测失败 ' + ev.link + '：' + (e && e.message ? e.message : e));
+          paint();
+        });
     });
-    // 03 §4.5 联动：body 红 → prefix 红 → 自动置无关，但人工反馈优先。
-    lines.forEach(function (entry) {
-      var p = state.probe[entry.evidence.content_id];
-      if (!p) return;
-      if (p.hit && p.hit.result === 'none' && entry.evidence.feedback === 'unreviewed') {
-        entry.evidence.feedback = 'unrelated';
-        log('warn', '自动置无关（page_error）：' + entry.evidence.content_id);
-      }
-    });
+    paint();
   }
 
-  var probeCache = {};
-
-  /** Demo stand-in for the content-script probe; same substring rule. */
-  function syntheticHit(fragment, item, ev) {
-    if (!String(fragment).trim()) return false;
-    var pageText = [item.claim_text || '', item.explanation || '', ev.link].join(' ');
-    return probeApi().hitRawKeyText([fragment], pageText)[0];
+  /** 14 §7: these hosts never yield readable text; reachable = pass. */
+  function passThroughHost(link) {
+    var hosts = (SEL.passThroughHosts || []);
+    var lower = String(link || '').toLowerCase();
+    return hosts.some(function (host) { return lower.indexOf(host) >= 0; });
   }
 
   // ---- Actions ------------------------------------------------------------
@@ -318,88 +385,163 @@
       ui.toast(toasts, '断线时禁止提交（03 §3.3）', 'error');
       return;
     }
-    var page = readDemoPage();
-    var taskId = page.task_id || prefs.get('taskId', '208272');
-    var factId = page.fact_id || 'N' + String(Date.now()).slice(-4);
-    if (!page.claim) {
-      log('warn', '样例页不可读（file:// 下 iframe 受限），使用默认陈述');
-    }
-    var claim = page.claim || '公司于 1999 年成立于深圳，总部位于南山区';
-    var rigor = prefs.get('rigor', 'full');
+    // 03 §7.2 step 1: read task_id / fact_id / claim from the bound tab first,
+    // submit what the page actually shows, then let the answer flow back.
+    pageBridge().read().then(function (page) {
+      page = page || {};
+      var taskId = page.task_id || prefs.get('taskId', '208272');
+      var factId = page.fact_id || 'N' + String(Date.now()).slice(-4);
+      var claim = page.claim || '';
+      if (!page.claim) {
+        log('warn', '页面未读到陈述（' + (client.config().live ? '检查是否绑定到作业平台页面' : '样例页 iframe 不可读') + '），使用占位陈述');
+      }
+      if (!page.claim && !client.config().live) claim = '公司于 1999 年成立于深圳，总部位于南山区';
+      if (!claim) {
+        ui.toast(toasts, '页面上没有读到待改写事实点', 'error');
+        return;
+      }
+      var rigor = prefs.get('rigor', 'full');
 
-    socket.send(JSON.stringify({
-      v: 1, type: 'claim.submit',
-      payload: {
-        client_msg_id: 'cm_' + Date.now(),
-        source: prefs.get('source', 'page'),
-        page: { url: location.href, title: 'side panel demo' },
-        claims: [{ task_id: taskId, fact_id: factId, text: claim, rigor: rigor }],
-      },
-    }));
-    log('info', 'claim.submit ' + taskId + '/' + factId + '（' + rigor + '）');
+      socket.send(JSON.stringify({
+        v: 1, type: 'claim.submit',
+        payload: {
+          client_msg_id: 'cm_' + Date.now(),
+          source: prefs.get('source', 'page'),
+          page: { url: state.targetTabUrl || location.href, title: state.targetTabUrl ? 'workbench' : 'side panel demo' },
+          claims: [{ task_id: taskId, fact_id: factId, text: claim, rigor: rigor }],
+        },
+      }));
+      log('info', 'claim.submit ' + taskId + '/' + factId + '（' + rigor + '）');
+      state.detail = '已提交 ' + factId + '，等待核查结果';
+      paint();
+    });
   }
 
+  /**
+   * Backfill the platform form, then tell the server what happened.
+   *
+   * Order matters (03 §7.2 step 4): write → verify the write stuck → click →
+   * confirm the platform reacted → report `item.review`. A failed write never
+   * reaches `item.review`, so the item is never marked `submitted` for
+   * something the platform did not receive.
+   */
   function review(action) {
     if (!state.connected) { ui.toast(toasts, '断线时禁止提交', 'error'); return; }
     var it = current();
     if (!it) { ui.toast(toasts, '没有待确认条目', 'error'); return; }
     if (state.reviewBusy) return;
-
-    var writeOk = true;
-    var failed = [];
-    if (prefs.get('source', 'page') === 'page') {
-      var result = writeDemoPage({
-        adoption_status: adoptionLabel(it.adoption_status),
-        rewritten_claim: it.rewritten_claim,
-        explanation: it.explanation,
-        links: (it.evidence_links || []).map(function (l) { return l.url; }),
-      });
-      if (result) { writeOk = result.ok; failed = result.failed || []; }
-    }
-
-    if (!writeOk) {
-      ui.toast(toasts, '回填失败：' + failed.join('、'), 'error');
-      log('err', '回填失败字段：' + failed.join('、'));
-      return;
-    }
-
     state.reviewBusy = true;
-    state.socket.send(JSON.stringify({
-      v: 1, type: 'item.review',
-      // external_action reports the platform-side outcome of the write that just
-      // happened: "continue" means it landed and the item is submitted, "stop"
-      // means the user finished this task here. A failed write never reaches
-      // this call — the handler returns early above.
-      payload: { item_id: it.item_id, action: 'confirm', external_action: action === 'stop' ? 'stop' : 'continue' },
-    }));
-    log('ok', 'item.review ' + it.item_id + ' → ' + action);
-    setTimeout(function () {
-      state.reviewBusy = false;
-      if (action === 'stop') {
-        state.detail = '已提交并停止';
+    paint();
+
+    var bridge = pageBridge();
+    var wantPageWrite = prefs.get('source', 'page') === 'page';
+
+    var writing = wantPageWrite
+      ? bridge.write({
+          adoption_status: it.adoption_status,
+          rewritten_claim: it.rewritten_claim,
+          explanation: it.explanation,
+          links: (it.evidence_links || []).map(function (l) { return l.url; }),
+        })
+      : Promise.resolve({ ok: true, failed: [] });
+
+    writing.then(function (res) {
+      if (!res || !res.ok) {
+        var failed = (res && res.failed) || ['unknown'];
+        state.reviewBusy = false;
+        ui.toast(toasts, '回填失败：' + failed.join('、'), 'error');
+        log('err', '回填失败字段：' + failed.join('、') + '（尝试 ' + ((res && res.attempts) || 0) + ' 次）');
+        paint();
+        return null;
+      }
+      log('ok', '回填校验通过（' + ((res.attempts) || 1) + ' 次尝试）');
+      if (!wantPageWrite) return { ok: true, reason: null };
+      return bridge.submit(action);
+    }).then(function (submitRes) {
+      if (submitRes == null) return; // the write failed; already reported
+      if (!submitRes.ok) {
+        // 14 §4: the click did not take effect. Keep the evidence display and
+        // say so instead of silently moving on.
+        state.reviewBusy = false;
+        state.detail = '平台未确认提交（' + (submitRes.reason || '无变化') + '）';
+        log('warn', '点击后 3 秒内未见平台变化：' + (submitRes.reason || 'no_change') + '，保留本轮证据');
+        ui.toast(toasts, '平台未响应提交，请人工核对后重试', 'warn');
         paint();
         return;
       }
-      // 03 §7.2 step 5: the platform moves to the next fact; watch for it.
-      advanceDemoPage();
-    }, 200);
+
+      // external_action reports the platform-side outcome of the write that just
+      // landed; a failed write never reaches this call (14 §4/§5).
+      state.socket.send(JSON.stringify({
+        v: 1, type: 'item.review',
+        payload: { item_id: it.item_id, action: 'confirm', external_action: action === 'stop' ? 'stop' : 'continue' },
+      }));
+      log('ok', 'item.review ' + it.item_id + ' → ' + action);
+
+      setTimeout(function () {
+        state.reviewBusy = false;
+        if (action === 'stop') {
+          state.detail = '已提交并停止';
+          paint();
+          return;
+        }
+        // 03 §7.2 step 5: the platform moves to the next fact; watch for it.
+        state.detail = '已提交，等待下一题';
+        paint();
+        waitForNextFact();
+      }, 200);
+    }).catch(function (e) {
+      state.reviewBusy = false;
+      log('err', '提交失败：' + (e && e.message ? e.message : e));
+      ui.toast(toasts, '提交失败：' + (e && e.message ? e.message : e), 'error');
+      paint();
+    });
   }
 
-  function sendFeedback(evidence, feedback) {
+  /**
+   * 03 §7.2 step 5 / 14 §6: after a submit the platform swaps the fact inside
+   * the same tab. Poll for up to 30s; when `fact_id` changes, clear the current
+   * item so the next "开始" reads the new question.
+   */
+  function waitForNextFact() {
+    var before = (current() && current().fact_id) || '';
+    var deadline = Date.now() + 30000;
+    var bridge = pageBridge();
+    function tick() {
+      bridge.read().then(function (page) {
+        var nowId = page && page.fact_id;
+        if (nowId && nowId !== before) {
+          state.detail = '平台已进入下一题 ' + nowId;
+          log('info', '监听换题：' + before + ' → ' + nowId);
+          refreshStats();
+          paint();
+          return;
+        }
+        if (Date.now() < deadline) return setTimeout(tick, 2000);
+        state.detail = '未检测到换题，请手动切换后点「开始」';
+        log('warn', '30 秒内未检测到 fact_id 变化');
+        paint();
+      });
+    }
+    setTimeout(tick, 1500);
+  }
+
+  function sendFeedback(evidence, feedback, reason) {
     var it = current();
     if (!it) return;
     evidence.feedback = feedback;
+    var payload = { item_id: it.item_id, content_id: evidence.content_id, feedback: feedback, reason: reason || 'manual' };
     if (!state.connected) {
       // 03 §3.3: feedback queues locally while offline.
       var queued = prefs.get('pendingFeedback', []);
-      queued.push({ item_id: it.item_id, content_id: evidence.content_id, feedback: feedback, reason: 'manual' });
+      queued.push(payload);
       prefs.set('pendingFeedback', queued);
       log('warn', '断线：反馈已本地暂存（' + queued.length + ' 条待补传）');
       paint();
       return;
     }
     api('POST', '/feedback', {
-      items: [{ item_id: it.item_id, content_id: evidence.content_id, feedback: feedback, reason: 'manual' }],
+      items: [payload],
     }, { idempotencyKey: 'idem-' + evidence.content_id + '-' + feedback }).then(function () {
       log('ok', '反馈已提交：' + evidence.content_id + ' → ' + feedback);
       paint();
@@ -419,7 +561,7 @@
     });
   }
 
-  // ---- Demo page bridge (C5) ---------------------------------------------
+  // ---- Page bridge (C5) ---------------------------------------------------
 
   function demoFrame() {
     return state.frame || document.getElementById('platform-frame');
@@ -436,28 +578,73 @@
     }
   }
 
-  function readDemoPage() {
-    var adapter = getDemoAdapter();
-    if (!adapter) return {};
-    try {
-      return { task_id: adapter.readTaskId(), fact_id: adapter.readFactId(), claim: adapter.readClaim() };
-    } catch (e) { return {}; }
+  // ---- Evidence groups (C7 / 03 §6) ---------------------------------------
+
+  /**
+   * Open the evidence links of `item` in the background tab group named
+   * `第{fact_id}号` and collapse every other group. The service worker owns the
+   * tab/group calls; the panel only states the expectation.
+   *
+   * Only `related` / `unreviewed` evidence is opened (03 §6); `unrelated` rows
+   * stay closed so the group does not fill up with rejected links.
+   */
+  function openEvidenceGroup(item) {
+    if (!item) return Promise.resolve(null);
+    if (!state.targetTabId) {
+      ui.toast(toasts, '未绑定目标标签页：先点「绑定当前标签页」', 'warn');
+      return Promise.resolve(null);
+    }
+    var urls = ui.evidenceLines(item.illusion)
+      .filter(function (entry) { return entry.evidence.feedback !== 'unrelated'; })
+      .map(function (entry) { return entry.evidence.link; });
+    if (!urls.length) {
+      ui.toast(toasts, '这条没有需要打开的证据', 'info');
+      return Promise.resolve(null);
+    }
+    return brokerPage('sync-evidence-group', {
+      windowId: state.targetWindowId,
+      factId: item.fact_id,
+      urls: urls,
+      expand: true,
+    }).then(function (res) {
+      log('ok', '证据组「' + (res.title || '第' + item.fact_id + '号') + '」：' + urls.length + ' 条链接');
+      refreshGroups();
+      return res;
+    }).catch(function (e) {
+      log('err', '打开证据组失败：' + (e && e.message ? e.message : e));
+      ui.toast(toasts, '打开证据组失败：' + (e && e.message ? e.message : e), 'error');
+      return null;
+    });
   }
 
-  function writeDemoPage(result) {
-    var adapter = getDemoAdapter();
-    if (!adapter) return null;
-    try { return adapter.writeResult(result); } catch (e) { log('err', e.message); return null; }
+  function closeEvidenceGroup(item) {
+    if (!item || !state.targetTabId) return Promise.resolve(null);
+    return brokerPage('close-evidence-group', { windowId: state.targetWindowId, factId: item.fact_id })
+      .then(function (res) { log('info', '关闭证据组：' + res.closed + ' 个 tab'); refreshGroups(); return res; })
+      .catch(function (e) { log('err', '关闭证据组失败：' + (e && e.message ? e.message : e)); return null; });
   }
 
-  function advanceDemoPage() {
-    var frame = demoFrame();
-    if (!frame || !frame.contentWindow) return;
-    try {
-      if (frame.contentWindow.advanceFact) frame.contentWindow.advanceFact();
-      state.detail = '已提交，等待下一题';
-      paint();
-    } catch (e) { /* file:// restriction */ }
+  function refreshGroups() {
+    if (!state.targetTabId) { state.evidenceGroups = []; return Promise.resolve([]); }
+    return brokerPage('list-evidence-groups', { windowId: state.targetWindowId })
+      .then(function (res) { state.evidenceGroups = res.groups || []; paint(); return state.evidenceGroups; })
+      .catch(function () { return []; });
+  }
+
+  /** Thin promise wrapper over the broker protocol (same shape as page-bridge). */
+  function brokerPage(kind, payload) {
+    return new Promise(function (resolve, reject) {
+      if (!(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage)) {
+        return reject(new Error('扩展运行时不可用'));
+      }
+      chrome.runtime.sendMessage(Object.assign({ __broker: true, kind: kind }, payload), function (reply) {
+        var err = chrome.runtime.lastError;
+        if (err) return reject(new Error(err.message || String(err)));
+        if (!reply) return reject(new Error('background 无响应'));
+        if (reply.ok === false) return reject(new Error(reply.error || '失败'));
+        resolve(reply);
+      });
+    });
   }
 
   function adoptionLabel(value) {
@@ -488,6 +675,7 @@
     var it = current();
     var stats = state.lastStats;
     var progress = state.task ? state.task.progress : 0;
+    var live = client.config().live;
 
     return h('div.sp-body', {}, [
       statusBar(),
@@ -506,6 +694,16 @@
           Math.round((progress || 0) * 100) + '% · ' +
           (state.task ? (state.task.counts.submitted + state.task.counts.archived) + '/' + state.task.counts.total : '无任务')),
       ]),
+
+      // 03 §7.2: the panel always works on one bound tab. Demo mode drives the
+      // sample iframe, so the binding row is only meaningful against a backend.
+      live ? h('div.sp-section', {}, h('div.row', {}, [
+        h('span.small.muted', {}, '目标页 '),
+        h('span.small', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '170px' } },
+          state.targetTabUrl || '未绑定'),
+        h('span.spacer'),
+        h('button.small', { onclick: function () { bindTargetTab(); } }, '绑定当前标签页'),
+      ])) : null,
 
       h('div.sp-section', {}, h('div.row', {}, [
         h('button.primary', {
@@ -526,7 +724,9 @@
 
       h('div.sp-section', {}, it ? itemCard(it) : h('div.card', { style: { padding: '16px', textAlign: 'center' } }, [
         h('p.muted', {}, '还没有条目'),
-        h('p.small.faint', {}, '点击「开始 / 抢下一题」从样例页读取题目并提交。'),
+        h('p.small.faint', {}, live
+          ? '点「绑定当前标签页」绑定作业平台，再点「开始 / 抢下一题」。'
+          : '点击「开始 / 抢下一题」从样例页读取题目并提交。'),
       ])),
 
       previewQueue(),
@@ -567,14 +767,24 @@
           : null,
 
         lines.length ? h('div', {}, [
-          h('div.small.muted', { style: { margin: '6px 0' } }, '证据'),
+          h('div.row', { style: { margin: '6px 0' } }, [
+            h('span.small.muted', {}, '证据'),
+            h('span.spacer'),
+            h('button.small.ghost', {
+              onclick: function () { openEvidenceGroup(it); },
+            }, '打开证据组'),
+            h('button.small.ghost', {
+              onclick: function () { closeEvidenceGroup(it); },
+            }, '关闭'),
+          ]),
           lines.map(function (entry) {
             return ui.evidenceRow(entry.evidence, state.probe[entry.evidence.content_id], {
               onFeedback: sendFeedback,
               onOpen: function (ev) {
                 // 03 §6: evidence tabs are background tabs grouped per fact.
-                log('info', '打开证据 ' + ev.link + '（组「第' + it.fact_id + '号」）');
-                ui.toast(toasts, '演示：会在后台标签组「第' + it.fact_id + '号」打开');
+                openEvidenceGroup(it).then(function (res) {
+                  if (res) ui.toast(toasts, '已在后台组「第' + it.fact_id + '号」打开', 'ok');
+                });
               },
             });
           }),
@@ -832,9 +1042,21 @@
           h('span.muted', {}, '版本'),
           h('span.badge', {}, 'v' + SEL.version),
         ]),
-        h('p.small.faint', {}, '选择器集中在 src/selectors.js；真实平台 DOM 未确认（03 §2.2 决议：先按现版本实现，联调时整表替换）。'),
+        h('p.small.faint', {}, '选择器集中在 src/selectors.js（v' + SEL.version + '，按 14 号文档实测结构）。平台改版时只改这一张表。'),
         h('a.small', { href: 'demo/platform.html', target: '_blank' }, '打开样例作业页 →'),
       ])),
+
+      // C7: groups are owned by the extension, not pushed by the server.
+      client.config().live ? h('div.sp-section', {}, h('div.card', {}, [
+        h('h3', {}, '证据组'),
+        h('p.small.faint', {}, '组名「第{fact_id}号」；后台 tab，当前组展开、其余折叠（03 §6）。'),
+        state.evidenceGroups.length
+          ? h('ul.small', {}, state.evidenceGroups.map(function (g) {
+              return h('li', {}, g.title + (g.collapsed ? '（折叠）' : '（展开）'));
+            }))
+          : h('p.small.faint', {}, '本窗口暂无证据组。'),
+        h('div.row', {}, h('button.small', { onclick: function () { refreshGroups(); } }, '刷新')),
+      ])) : null,
     ]);
   }
 
@@ -848,36 +1070,33 @@
         h('div.row', {}, [
           h('button.small', {
             onclick: function () {
-              var adapter = getDemoAdapter();
-              if (!adapter) { ui.toast(toasts, '无法访问样例页（见日志）', 'error'); return; }
-              var page = adapter.readTaskId ? {
-                task_id: adapter.readTaskId(), fact_id: adapter.readFactId(), claim: adapter.readClaim(),
-              } : {};
-              log('ok', '读取样例页：' + JSON.stringify(page));
-              ui.toast(toasts, '已读取 ' + (page.fact_id || '（未识别）'), 'ok');
+              pageBridge().read().then(function (page) {
+                log('ok', '读取样例页：' + JSON.stringify(page || {}));
+                ui.toast(toasts, '已读取 ' + ((page && page.fact_id) || '（未识别）'), 'ok');
+              });
             },
           }, '读取题目'),
           h('button.small', {
             onclick: function () {
               var it = current();
               if (!it) { ui.toast(toasts, '先在样例页抢到题目', 'error'); return; }
-              var res = writeDemoPage({
-                adoption_status: adoptionLabel(it.adoption_status),
+              pageBridge().write({
+                adoption_status: it.adoption_status,
                 rewritten_claim: it.rewritten_claim,
                 explanation: it.explanation,
                 links: (it.evidence_links || []).map(function (l) { return l.url; }),
+              }).then(function (res) {
+                log(res && res.ok ? 'ok' : 'err', '回填结果：' + JSON.stringify(res));
+                ui.toast(toasts, res && res.ok ? '回填成功' : '回填失败：' + (res ? (res.failed || []).join('、') : '无适配器'),
+                  res && res.ok ? 'ok' : 'error');
               });
-              log(res && res.ok ? 'ok' : 'err', '回填结果：' + JSON.stringify(res));
-              ui.toast(toasts, res && res.ok ? '回填成功' : '回填失败：' + (res ? res.failed.join('、') : '无适配器'), res && res.ok ? 'ok' : 'error');
             },
           }, '回填当前结果'),
           h('button.small', {
             onclick: function () {
-              var frame = demoFrame();
-              try {
-                frame.contentWindow.MSFVPageAdapter.clickSubmitAndContinue();
-                log('ok', '点击「提交并继续抢单」');
-              } catch (e) { log('err', '点击失败：' + e.message); }
+              pageBridge().submit('continue').then(function (res) {
+                log(res && res.ok ? 'ok' : 'err', '提交结果：' + JSON.stringify(res));
+              });
             },
           }, '点提交并继续'),
         ]),
@@ -964,14 +1183,15 @@
         h('div.row', {}, [
           h('button.small', {
             onclick: function () {
-              log('info', '选择器候选标题：' + JSON.stringify(selectorsProbe()));
+              Promise.resolve(selectorsProbe()).then(function (titles) {
+                log('info', '选择器候选标题：' + JSON.stringify(titles));
+              });
             },
-          }, '探测选择器'),
-          h('button.small', {
+          }, '探测选择器'),          h('button.small', {
             onclick: function () {
-              var adapter = getDemoAdapter();
-              if (!adapter) { log('err', '样例页不可访问'); return; }
-              log('info', '适配器版本 v' + adapter.version + '，ready=' + adapter.isReady());
+              pageBridge().read().then(function (page) {
+                log('info', '页面读取：' + JSON.stringify(page || {}));
+              });
             },
           }, '适配器自检'),
         ]),
@@ -979,10 +1199,24 @@
     ]);
   }
 
+  /** Real mode reads candidates from the page; demo mode from the iframe. */
   function selectorsProbe() {
+    if (client.config().live && state.targetTabId) {
+      return brokerPage('relay', {
+        tabId: state.targetTabId,
+        envelope: { __broker: true, kind: 'ready', payload: {} },
+      }).then(function (res) {
+        var reply = res.reply || {};
+        log('info', '适配器 v' + (reply.selector_version || '?') + '，ready=' + reply.ready);
+        return reply.candidate_titles || [];
+      }).catch(function (e) {
+        log('err', '读取页面失败：' + (e && e.message ? e.message : e));
+        return [];
+      });
+    }
     var adapter = getDemoAdapter();
-    if (!adapter) return [];
-    try { return adapter.candidateTitles(); } catch (e) { return []; }
+    if (!adapter) return Promise.resolve([]);
+    try { return Promise.resolve(adapter.candidateTitles()); } catch (e) { return Promise.resolve([]); }
   }
 
   function renderLogText() {

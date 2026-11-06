@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "多源事实核验 · 侧边栏",
-  "description": "在作业平台上完成「读题 → 核查 → 回填 → 提交」的闭环。当前为静态演示版：所有数据由本地 mock 提供。",
+  "description": "在作业平台上完成「读题 → 核查 → 回填 → 提交」的闭环。演示模式用内置样例页，真实模式连服务端与作业平台。",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
@@ -12,7 +12,7 @@
     "webNavigation",
     "downloads"
   ],
-  "host_permissions": ["<all_urls>"],
+  "host_permissions": ["<all_urls>", "http://localhost/*", "http://127.0.0.1/*"],
   "background": {
     "service_worker": "background.js"
   },
@@ -26,7 +26,8 @@
     {
       "matches": ["<all_urls>"],
       "js": ["src/selectors.js", "src/claim-adapter.js", "src/evidence-probe.js"],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ],
   "web_accessible_resources": [

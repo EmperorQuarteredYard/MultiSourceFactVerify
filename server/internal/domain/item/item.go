@@ -224,6 +224,18 @@ type LinkView struct {
 
 // ProjectIllusion converts an internal illusion into its user-visible form.
 func ProjectIllusion(ill *Illusion) *UserIllusion {
+	return ProjectIllusionWithFeedback(ill, nil)
+}
+
+// ProjectIllusionWithFeedback is ProjectIllusion with the evidence feedback
+// taken from `evidence_links` — the single source of truth — instead of the
+// value frozen into `illusion_json` at parse time.
+//
+// `illusion_json` is the model's output and is never rewritten when a user
+// labels an evidence row, so every read path that showed it directly reported
+// `unreviewed` for rows the user had already judged (gap 40). `feedback` maps
+// content_id → feedback for the item; a missing key keeps the stored value.
+func ProjectIllusionWithFeedback(ill *Illusion, feedback func(contentID, link string) (string, bool)) *UserIllusion {
 	if ill == nil {
 		return nil
 	}
@@ -237,12 +249,18 @@ func ProjectIllusion(ill *Illusion) *UserIllusion {
 			if raw == nil {
 				raw = []string{}
 			}
+			value := ev.Feedback
+			if feedback != nil {
+				if got, ok := feedback(ev.ContentID, ev.Link); ok {
+					value = got
+				}
+			}
 			us.VerificationNote.Content = append(us.VerificationNote.Content, EvidenceView{
 				ContentID:  ev.ContentID,
 				Link:       ev.Link,
 				RawKeyText: raw,
 				Authority:  ev.Authority,
-				Feedback:   ev.Feedback,
+				Feedback:   value,
 			})
 		}
 		out.Content = append(out.Content, us)

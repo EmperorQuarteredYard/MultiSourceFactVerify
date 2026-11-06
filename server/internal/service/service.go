@@ -354,10 +354,12 @@ func (s *Service) UserView(ctx context.Context, it *store.Item) (*item.UserView,
 		return nil, err
 	}
 	unrelated := map[string]bool{}
+	feedbackOf := map[string]string{}
 	for _, r := range rows {
 		if r.Feedback == enum.FeedbackUnrelated {
 			unrelated[r.ContentID] = true
 		}
+		feedbackOf[r.ContentID] = r.Feedback
 	}
 	var taskExternal string
 	if t, err := s.DB.TaskByID(ctx, it.TaskID); err == nil {
@@ -371,11 +373,17 @@ func (s *Service) UserView(ctx context.Context, it *store.Item) (*item.UserView,
 		Status:         it.Status,
 		AdoptionStatus: it.AdoptionStatus,
 		RewrittenClaim: it.RewrittenClaim,
-		Illusion:       item.ProjectIllusion(&ill),
-		Explanation:    it.Explanation,
-		EvidenceLinks:  item.FlattenLinks(&ill, func(cid, link string) bool { return unrelated[cid] }),
-		Version:        it.Version,
-		UpdatedAt:      it.UpdatedAt.UTC().Format(time.RFC3339),
+		// Feedback comes from evidence_links, not from the frozen
+		// illusion_json (gap 40): otherwise a row the user judged keeps
+		// showing `unreviewed` on every read.
+		Illusion: item.ProjectIllusionWithFeedback(&ill, func(cid, link string) (string, bool) {
+			v, ok := feedbackOf[cid]
+			return v, ok
+		}),
+		Explanation:   it.Explanation,
+		EvidenceLinks: item.FlattenLinks(&ill, func(cid, link string) bool { return unrelated[cid] }),
+		Version:       it.Version,
+		UpdatedAt:     it.UpdatedAt.UTC().Format(time.RFC3339),
 	}, nil
 }
 

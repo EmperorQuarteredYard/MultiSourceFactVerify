@@ -1290,6 +1290,76 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 扩展端 20 条通过；`MSFV_LIVE_DSN=… MSFV_LIVE_REDIS_URL=… go test ./internal/livetest -count=1` **4 条全通过**。
 
 
+
+### 2026-11-06 14:05–15:10 · sidepanel 接真实页面 + 两处服务端投影缺陷 + 开发期容器化
+
+**1. sidepanel 与真实页面之间的桥接（C5/C6/C7 原本是空壳）**
+
+改动前：`extension/sidepanel/app.js` 里**没有任何** `chrome.runtime.sendMessage`，
+`getDemoAdapter()` 只读 `demo/platform.html` 的 iframe。也就是说在真实作业平台上
+既读不到题也回填不了；`probeEvidence()` 用 `syntheticHit()` 在 `claim_text + explanation + link`
+里做子串匹配，**从不发探测消息**；`probeState = ev.authority === true ? 'ok' : 'ok'` 两个分支相同；
+`manifest.json` 有 `tabGroups` 权限但全仓零引用。
+
+现在：
+
+| 项 | 落点 |
+|---|---|
+| 消息桥（sidepanel ↔ 内容脚本） | 新增 `extension/sidepanel/page-bridge.js`；`live` 走 background 中继，`demo` 直驱 iframe，调用方不区分模式 |
+| background 中继 | `extension/background.js` 重写：`relay` / `query-tab` / `focus-tab` / `nav-status` / `probe-evidence` / `sync-evidence-group` / `close-evidence-group` / `list-evidence-groups` / `download` |
+| 导航事实（第一层） | `chrome.webNavigation` 记录状态码、最终 URL、跳首页、下载事件；这是内容脚本看不到的部分（03 §4.2） |
+| 证据组（C7） | `chrome.tabGroups`：组名 `第{fact_id}号`、后台 tab、同 URL 只留一个、当前组展开其余折叠（03 §6） |
+| 写入校验（14 §5） | `claim-adapter.writeVerified()`：写后逐字段比对，不一致重写，最多 3 次 / 3 秒 |
+| 提交判据（14 §4） | `claim-adapter.submitAndWait()`：点击后 3 秒内轮询五条判据，任一成立才算平台已接收 |
+| 采纳情况取值（14 §2） | 页面侧是中文原文，业务枚举在适配器里映射，两边不混用 |
+| 目标标签页 | 工作台新增「绑定当前标签页」；回填前先 `focus-tab`（03 §7.2） |
+
+探测改为真正的三级：第一层来自 background 的导航事实，第二层来自内容脚本的
+`raw_key_text` 命中，第三层用证据项自带的 `authority`（B3）。写不到页面时**不再冒充成功**：
+回填失败/平台无响应都保留本轮证据并记 warn，`item.review` 不会被发出去。
+
+**2. 服务端两处投影缺陷（真机联调才暴露）**
+
+| 缺陷 | 现象 | 修复 |
+|---|---|---|
+| `orchestrator.userView` 把 `TaskID` 写死 `""`、且不填 `ClaimText` | `item.result` / `item.updated` 的任务与陈述都是空，而 `item.created` 有值；sidepanel 工作台两处显示空 | 补上 `ClaimText`，`TaskID` 取 `tasks.external_task_id`（与 `service.UserView` 一致） |
+| 证据反馈不回流（缺口 40） | 标「无关」后 `evidence_links` 与说明都正确排除，但 `illusion` 里那条仍是 `unreviewed`，刷新也不变 | 新增 `item.ProjectIllusionWithFeedback`，三个读取路径（REST `itemView`、`service.UserView`、`orchestrator.userView`）都用 `evidence_links` 覆盖；`illusion_json` 保持原样 |
+
+**3. 开发期容器化（design/04 §10）**
+
+- `compose/docker-compose.yml` 的 `api` / `worker` / `migrate` **都声明 `build:`**。此前只有 `migrate` 带
+  构建，单独 `up api` 时镜像不存在会直接失败；现在可以只起服务端。
+- `server/.env.example` 的 `OPENCODE_MODEL` 改为实际可用的 `deepseek-v4.1-flash`。
+  实测 `deepseek-v4-flash` 已下线：`GET /v1/usage` 返回 200，但 `chat/completions` 返回
+  `400 Model is unavailable`——**验 key 必须同时打两个端点**。
+- 实测：`docker compose up -d --build api worker` 后 api `healthy`、worker 打 `provider: live`，
+  容器内跑通 claim.submit → item.result → item.review。
+
+**4. 真机联调记录（本机，localhost）**
+
+注册 `alpha.tester@example.com`（公开注册，`basic`）→ 建 key → 管理员 `alpha.admin@example.com`
+（`api promote-admin`）赠送 200 分 → WS `claim.submit` 两次（OpenCode `deepseek-v4.1-flash`，
+真实 search/fetch）→ `item.result` 状态 `ready`、`adopt`/`ambiguous`、证据带 `raw_key_text` 与 `authority`
+→ `item.review` 推到 `submitted`。REST 侧条目详情（`claim_text` 有值、`argument` 不出现在 `illusion`）、
+人工编辑（`PATCH` 生效、审计 `item_edit`）、反馈（`related` 回流）、`export-data`、
+管理端 7 个只读接口均正常。
+
+**顺带纠正一条过期结论**：缺口 31「无限流中间件」不成立——`internal/ratelimit` 已实现并在
+`authmw.go` 里按用户限流写入请求（`RATE_LIMIT_RPS` 默认 10、`BURST` 20），只是 `go test ./...`
+里该包没有测试文件。
+
+**未验证**：真实作业平台上的选择器与反爬表现（本机只有 `demo/platform.html`）；
+`chrome.tabGroups` 与 `webNavigation` 只在单元测试里用假 `chrome` 对象验证过，没有在真 Chrome 里跑过。
+
+**代码**：`extension/sidepanel/page-bridge.js`（新建）、`extension/sidepanel/app.js`、`extension/sidepanel.html`、
+`extension/background.js`、`extension/src/{claim-adapter,selectors}.js`、`extension/manifest.json`、
+`server/internal/domain/item/item.go`（`ProjectIllusionWithFeedback`）、`server/internal/orchestrator/orchestrator.go`（`userView`）、
+`server/internal/service/service.go`（`UserView`）、`server/internal/transport/httpapi/task_handlers.go`（`itemView`）、
+`compose/docker-compose.yml`、`server/.env.example`
+**测试**：`web/test/adapter.test.js`（14 → 20 条：写入校验、去重、重试、中文取值、提交五判据）、
+`web/test/page-bridge.test.js`（8 条，新）、`server/internal/contracttest/projection_test.go`（2 条，新）；
+`npm test` 85 条（81 通过 / 4 live 跳过）、`node --test extension/test/export.test.js` 20 条、
+`go test ./... -count=1` 全绿、`contracttest` 76 条顶层通过。
 ---
 
 ## 3. 已知缺口
@@ -1322,24 +1392,24 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 | 20 | ~~契约样本覆盖不全~~ | 12:20 补 `tasks.list`、`tasks.items`、`upload.xlsx.ok`、`ws.claim.submit.partial_fail`；12 §4 清单已确认仍是最小集，文档同步 | 已关闭 |
 | 21 | ~~样本集真实核查评估未实现~~ | 18:25 新增 `cmd/replay`，输出逐条结果与成本/延迟汇总到 `testdata/samples/replay-report.json` | 已关闭（是观测工具，不设通过阈值） |
 | 22 | 导出缺少 sidepanel 触发入口 | `extension/` 仍无 `manifest.json` / `sidepanel.*`；`export.js` 已可用但无人调用 | 与 page 模式 DOM（缺口 13）一起做；`exportTask()` 的 `save` 参数已可注入，接下载后即可用 |
-| 23 | **`billing/` 分组的 4 个契约样本无任何测试读取** | `RestContracts` 只加载 `rest` 与 `errors`（`contracttest/env_test.go`）；全仓库无 `LoadAll(...,"billing")`；`gen` 因无 `request` 不生成 case。`feat.md` 之前写的「`billing.*` 契约全绿」不成立 | 新增 billing contract runner（驱动 orchestrator + 真实库读同一批 fixture），或把这 4 个样本并入 `orchestrator_test` 后从 12 §4 移除。**MVP-PLAN §4.1 要求「覆盖清单全部样本通过」**，这是硬缺口。方案选择见 `manual/discussion.md` D1 |
-| 24 | **跨进程事件扇出不工作** | `events/local.go` 自述「Cross-process fan-out is out of MVP scope」；`Bus.Publish` 只写 Redis list + 本进程 hub，无 Pub/Sub。API 与 worker 是两个进程，worker 发的 `item.updated` / `task.state` 到不了 API 进程的 WS 会话 | page 模式的实时性完全依赖重连补发。加 Redis Pub/Sub（或 Stream）订阅注入 local hub。约 0.5 天。现有测试用 replay window 断言事件，正好掩盖了这一点 |
+| 23 | ~~`billing/` 分组的 4 个契约样本无任何测试读取~~ | 2026-11-06 复核：`billing_test.go:146` 已 `LoadAll(..., "billing")`，4 个样本由真实计费路径驱动 | 已关闭 |
+| 24 | ~~跨进程事件扇出不工作~~ | 2026-11-06 复核：`events/bus.go` 已有 Redis Pub/Sub（`startFanout` 订阅 `events:bus:*`，`Publish` 写回放窗口后 `PUBLISH`），`local.go` 的注释是旧的 | 已关闭；`local.go` 的注释需改成实际行为 |
 | 25 | WS 事件缺 5 种：`item.result`、`group.open`、`task.done`、`credit.low`、`log` | 06 §3.3 列出，全仓库只有 `item.created`/`item.updated`/`task.state`/`error` 四个 `Publish(` 类型 | 至少补 `item.result`（结果事件）与 `task.done`；`credit.low` 需余额阈值钩子。MVP-PLAN §1 只列了 hello/claim.submit/item.created|updated/task.state/error，故不阻断 §4，但 06 与实现不一致 |
 | 26 | `client_msg_id` 幂等未实现 | 只解析不使用（`ws/gateway.go` 的 `handleClaimSubmit`）；幂等只按 `(user, task, fact, attempt)`，所以同批重发不同 fact 仍会重复建 | 按 06 §3.3 在 Redis 存 24h 映射。轻量，建议做 |
-| 27 | `PATCH /items/{id}` 人工编辑不生效 | 写入 `items.manual_override_json`，但 `itemCols` 不 select 该列、`itemView` 不读，响应原样返回旧值 | 把该列纳入读取路径并定义覆盖优先级。接口在、语义不在 |
-| 28 | `task.stop` 不停止执行 | 只 `SetTaskStatus(cancelled)`；`ProcessItem` 不检查任务状态 | `ProcessItem` 开头读任务状态，`cancelled` 直接跳过 |
+| 27 | ~~`PATCH /items/{id}` 人工编辑不生效~~ | 2026-11-06 复核：`manual_override_json` 已在 `itemCols` 的 select 列表里（`tasks.go:262、438`），`itemView` 用 `parseManualOverride` 读取并覆盖，真机 `PATCH` 后读回生效、审计 `item_edit` 已写 | 已关闭 |
+| 28 | ~~`task.stop` 不停止执行~~ | 2026-11-06 复核：`ProcessItem` 开头即检查 `TaskCancelled` / `TaskCancelling` / `TaskPaused` / `TaskCompleted`（`orchestrator.go:98-99`），cancelled 任务里排队的条目直接跳过 | 已关闭 |
 | 29 | 无 `server/prompts/*.md`（MVP-PLAN §3 交付物） | 提示词硬编码在 `internal/domain/prompt/defaults.go` | 按 07 §1.1 拆九个区块；启动时加载，DB 版本仍可覆盖 |
 | 30 | 无 `docs/MVP-ACCEPTANCE.md`（MVP-PLAN §3 交付物） | `docs/` 只有 MVP-PLAN/feat/handoff | 逐条对应 §4 的 7 条写验收记录，含命令、测试名、实测日期、遗留说明 |
-| 31 | 无限流中间件 | `routes.go` 只有 trace + recovery | 至少 per-user/IP 令牌桶；MVP 可后置但应显式记录 |
+| 31 | ~~无限流中间件~~ | 2026-11-06 复核：`internal/ratelimit` 已实现，`authmw.go` 对**写入请求**按用户限流（`RATE_LIMIT_RPS` 默认 10、`RATE_LIMIT_BURST` 20，读请求放行，限流器出错时 fail-open）。该包无测试文件 | 已关闭；如需覆盖，补 `ratelimit` 单测即可 |
 | 32 | **条目 DTO 的 `task_id` 与 `GET /tasks/{id}` 不兼容** | `itemView` 填 `ExternalTaskID`（`task_handlers.go:515、539`），`ownedTask` 只查 `public_id` | 见 `manual/discussion.md` Q13；建议让 `ownedTask` 同时接受两种 id |
 | 33 | **page 任务会被置为 `completed`** | `finishTask` 不区分来源（`orchestrator.go:460`），违反 02 §1.6 | 加 `if task.Source != enum.SourceXlsx { return }`；见 Q14 |
 | 34 | **`submitted` 状态无写入点** | 全仓库只有 `enum.ItemSubmitted` 定义；`item.review` 的 `confirm` 只写 `confirmed` | 进度口径 `(submitted+archived)/total` 永远到不了 1；见 Q15 |
-| 35 | **用户端 DTO 缺 `claim_text`** | `itemView` / `service.UserView` 均不返回；05 §1.6 要求条目详情展示陈述 | Alpha 验收第 1 条受阻；见 Q7 |
+| 35 | ~~用户端 DTO 缺 `claim_text`~~ | 2026-11-06 复核：`itemView`（`task_handlers.go`）、`service.UserView`、`orchestrator.userView` 均返回 `claim_text`。**orchestrator 那一路此前把 `task_id` 也写成空串**，已一并修复 | 已关闭 |
 | 36 | **条目列表无法按用户态筛选** | `GET /tasks/{id}/items?status=` 是单值内部状态，而 05 §1.6 的「处理中」跨三个状态 | 建议加 `state=`；见 Q9 |
 | 37 | `credit_ledger.type` 无枚举约束 | 05 §1.5 只给中文名，06 §2.2 示例用 `consume`，迁移里是自由 `VARCHAR(24)` | 定英文枚举并写进 02 §5；见 Q10 |
 | 38 | `E_PAYMENT_UNAVAILABLE` 不在 06 §4 表内 | `handleRecharge` 实际返回该码 | 补进错误码表；见 Q11 |
 | 39 | 05 §1.6 的四个用户态未覆盖 `editing` | 02 §2.2 有该状态，`handleItemReview` 会写它 | 定归属后补表；见 Q8 |
-| 40 | **证据反馈不回流到用户可见的 `illusion`** | `POST /feedback` 只改 `evidence_links`（`tasks.go:521`），而 `itemView` 的 `illusion` 来自 `items.illusion_json`（`task_handlers.go:497-500`），该 JSON 里的 `feedback` 在解析时就写死 `unreviewed`（`parse.go:293`）。扁平 `evidence_links` 数组也不带 `feedback` 字段 | 用户标完「无关」刷新后仍显示未反馈。修法二选一：投影时用 `evidence_links` 的 feedback 覆盖（`ProjectIllusion` 加一个 `byContent` 参数），或者 `illusion_json` 只存文本、feedback 单一事实源在 `evidence_links` |
+| 40 | ~~证据反馈不回流到用户可见的 `illusion`~~ | 2026-11-06 修复：新增 `item.ProjectIllusionWithFeedback`，REST `itemView` / `service.UserView` / `orchestrator.userView` 三个读取路径都用 `evidence_links` 的 feedback 覆盖；`illusion_json` 保持模型原始输出不改。真机验证：标 `related` 后 `illusion.feedback` 立即变 | 已关闭（`contracttest/projection_test.go` 的 `TestIllusionFeedbackFollowsEvidenceLinks` 守护） |
 | 41 | **`paused` 没有出口** | 余额不足 → `setTaskPaused`（`orchestrator.go:458`）；`ProcessItem` 见 paused 直接 return（`orchestrator.go:98-101`）。全仓无任何路径把它改回 `running` | 充值后任务永久卡死。需要一个 `task.resume`（WS）或余额补足后自动恢复 |
 | 42 | **`consume_records.api_key_id` 恒为 NULL** | `ChargeAndReady` 唯一调用点传 `0`（`orchestrator.go:387`），`keyArg` 因此为 nil（`billing.go:118-121`） | 02 里「按 key 的消费明细」这一维不成立。把请求携带的 key 传到 orchestrator 即可 |
 | 43 | **`xlsx_uploads` / `item_results` / `prompt_versions` / `domain_rules` / `system_config` 无任何读写** | 全仓 grep 确认：`xlsx_uploads` 零引用；`item_results` 只 INSERT 不 SELECT；另外三张表只在注释里出现 | `item_results.links_json` 实际存的是整个 illusion（`billing.go:169`），名不副实。要么接入读取路径，要么在 02 标记为「预留」 |
@@ -1347,20 +1417,22 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 
 ---
 
-## 4. 运行方式（2026-10-23 12:30 更新）
+## 4. 运行方式（2026-11-06 15:05 更新）
 
 > **所有 Go 命令都要带 `GOROOT`**：本机该变量指向 `C:\Users\12090\Go`（GOPATH），不加前缀会报 `package context is not in std`。下文为简洁起见省略该前缀，实际按 `GOROOT="C:/Program Files/Go" go …` 执行。
 
 ```bash
-# 1. 起容器（PostgreSQL 15432 / Redis 16379）
-docker compose -f compose/docker-compose.yml up -d postgres redis
+# 1. 起容器：数据库 + api + worker 全在容器里（design/04 §10）
+#    migrate 是一次性任务，api/worker 等它成功后启动。
+#    改了 Go 代码要加 --build，否则跑的还是旧镜像。
+docker compose -f compose/docker-compose.yml up -d --build api worker
+curl -s http://127.0.0.1:18080/readyz     # {"database":true,"ready":true}
 
-# 2. 铺库（PostgreSQL 实例自带 msfv，契约测试另建 msfv_contract）
+# 2. 契约测试专用库（只需建一次）
 docker exec msfv-postgres psql -U msfv -d msfv -c "CREATE DATABASE msfv_contract;"
-cd server && GOROOT="C:/Program Files/Go" go run ./cmd/api migrate
 
 # 3. 生成 Apifox 用例与 .http 集合（产物在 testdata/generated/，勿手改）
-GOROOT="C:/Program Files/Go" go run ./cmd/contractgen
+cd server && GOROOT="C:/Program Files/Go" go run ./cmd/contractgen
 
 # 4. 单元测试（不需要外部依赖）
 GOROOT="C:/Program Files/Go" go test ./... -count=1
@@ -1369,9 +1441,13 @@ GOROOT="C:/Program Files/Go" go test ./... -count=1
 GOROOT="C:/Program Files/Go" MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' go test ./internal/contracttest -count=1
 ```
 
+**测试仍在宿主跑**：`contracttest` 用 `httptest` 在测试进程内起服务，不依赖容器里的 api；
+只有 api / worker 两个进程进容器。宿主与容器不要同时监听 18080。api/worker 的服务地址在容器内
+是 `postgres:5432` / `redis:6379`，compose 已给默认值。
+
 Go 版本：本机 1.27.3，`go.mod` 要求 1.26.0，**不再需要** `GOTOOLCHAIN=auto` / `GOSUMDB`（旧版本留档供追溯）。
 
-基线（2026-11-06 实测）：`contracttest` 全包约 25 秒，**74 条顶层测试通过**；`go test ./... -count=1` 全绿；扩展端 `node --test extension/test/export.test.js` 20 条通过；静态前端 `npm test` 52 条通过。
+基线（2026-11-06 15:00 实测）：`contracttest` 全包约 16 秒，**76 条顶层测试通过**（新增 2 条投影回归）；`go test ./... -count=1` 全绿；扩展端 `node --test extension/test/export.test.js` 20 条通过；静态前端 `npm test` **85 条（81 通过 / 4 条 live 未配置时跳过）**。
 
 ---
 

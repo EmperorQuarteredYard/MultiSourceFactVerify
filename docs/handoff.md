@@ -14,6 +14,7 @@
 | 层 | 状态 |
 |---|---|
 | 数据库 | **PostgreSQL 17 + pgvector**（`pgvector/pgvector:pg17`，端口 15432）。MySQL 迁移已归档到 `server/migrations/mysql-archive/`，只作历史参考 |
+| 服务端进程 | **api / worker 跑在容器里**（`docker compose up -d --build api worker`，design/04 §10），与本机 `go run` 二选一 |
 | 服务端 | **27 条 `/api/v1` + 14 条 `/admin/v1` 路由已实现**，`go build` / `go vet` / `go test ./... -count=1` 全绿；`contracttest` 74 条顶层测试通过 |
 | 条目版本 | `attempt = 0` 是当前版本，`> 0` 是历史；删除走「标记 `deleted_at` + 恢复最近历史版本」 |
 | 三个前端 | 零构建原生 JS，**可切演示 / 真实后端**：请求层 `web/shared/api/client.js`（H-1–H-4），默认 mock 演示 |
@@ -234,20 +235,26 @@ Authorization: Bearer <ZHIPU_API_KEY>
 1. 读 `CLAUDE.md`（自动加载）→ 本文 §1 → `docs/ALPHA-PLAN.md` §H
 2. **启动 Docker Desktop**，再跑基线（约 2 分钟）：
    ```bash
-   docker compose -f compose/docker-compose.yml up -d postgres redis
+   # 服务端（api + worker + migrate）在容器里跑，见 design/04 §10。
+   # 第一次要构建镜像；改了 Go 代码后加 --build。
+   docker compose -f compose/docker-compose.yml up -d --build api worker
+   docker compose -f compose/docker-compose.yml logs -f api worker   # 另开一窗看日志
+
    cd server
    GOROOT="C:/Program Files/Go" go build ./... && GOROOT="C:/Program Files/Go" go vet ./...
    GOROOT="C:/Program Files/Go" go test ./... -count=1
    MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
    MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
      GOROOT="C:/Program Files/Go" go test ./internal/contracttest -count=1
-   # 三端联测（会自己构建并起一个 cmd/api 子进程）
+   # 三端联测（会自己构建并起一个 cmd/api 子进程，用的是 18081 之类的随机端口）
    MSFV_LIVE_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
    MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
      GOROOT="C:/Program Files/Go" go test ./internal/livetest -count=1
    cd .. && node tools/build-web-assets.js && node --test web/test/*.test.js
    ```
    不绿先查环境（GOROOT、容器、数据库），**不要直接改代码**。
+   Go 命令仍然需要本机工具链：**测试**在宿主上跑（`contracttest` 用 `httptest`，不依赖容器里的 api），
+   **只有 api / worker 两个进程**放进容器。
 3. **主线是 page 模式在真实作业平台上联调**：`extension/src/claim-adapter.js` 的选择器与
    `docs/design/14` 对齐，写入/提交判据按 14 号文档的 5 条；反爬与限流只能在真实账号下观察。
    三端的接口对接已由 §H 的联测守住，**再加接口不需要手工回归三端**。
@@ -284,8 +291,9 @@ Authorization: Bearer <ZHIPU_API_KEY>
 ```bash
 cd C:/CodingProjects/InteractiveProject/MultiSourceFactVerify
 
-# 0. 启动容器
-docker compose -f compose/docker-compose.yml up -d postgres redis
+# 0. 启动容器：数据库 + 服务端进程都在容器里（design/04 §10）
+docker compose -f compose/docker-compose.yml up -d --build api worker
+curl -s http://127.0.0.1:18080/readyz     # {"database":true,"ready":true}
 
 # 1. 构建 + 静态检查
 cd server
@@ -326,4 +334,8 @@ GOROOT="C:/Program Files/Go" go test ./internal/livetest -count=1     # 4 条
 | `gen` 包测试失败说产物被改 | 手改过 `testdata/generated/` | 重跑 `go run ./cmd/contractgen` |
 | `npm test` 报 `web assets are stale` | 改了契约或前端共享代码没重新生成 | `node tools/build-web-assets.js` |
 | 服务端连不上 PG | 端口 15432 没映射，或容器未启动 | `docker compose -f compose/docker-compose.yml ps` |
+| 改了 Go 代码但容器行为没变 | 镜像还是旧的；卷挂的是数据不是源码 | `docker compose -f compose/docker-compose.yml up -d --build api worker` |
+| worker 日志打 `quota monitor disabled: stub provider` | `server/.env` 里 `MODEL_PROVIDER` 还是 `stub` | 改成 `live` 后重建容器（与 test 无关，测试自己设 stub） |
+| 模型报 `400 Model is unavailable` | `OPENCODE_MODEL` 已下线 | 用 `GET /zen/go/v1/models` 取现行 id（2026-11-06 起是 `deepseek-v4.1-flash`） |
+| 宿主跑的 api 起不来、报 18080 被占 | 容器里的 api 正在跑 | 二选一，先 `docker compose stop api` |
 | 样本读成乱码 | 读了 `docs/Examples/example.csv`（旧的 GB18030 导出） | 一律用 `internal/samples.Load` 读 `example.xlsx` |
