@@ -115,3 +115,13 @@ func mustUser(r *http.Request) *store.User {
 	}
 	return nil
 }
+
+// callerKeyID returns the api key the request authenticated with, 0 for JWT
+// callers. It travels onto the item so the worker can attribute the charge to a
+// key (02 §4, gap 42).
+func callerKeyID(r *http.Request) int64 {
+	if p := principalFrom(r.Context()); p != nil && p.ViaAPIKey {
+		return p.APIKeyID
+	}
+	return 0
+}

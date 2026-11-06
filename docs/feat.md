@@ -1389,6 +1389,33 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 
 ---
 
+### 2026-11-07 01:10 · 缺口 42：`consume_records.api_key_id` 恒为 NULL
+
+改动前：`ChargeAndReady` 的唯一调用点写死传 `0`（`orchestrator.go:387`），`store/billing.go` 因此把
+`api_key_id` 写成 NULL。02 §4 里「按 key 的消费明细」这一维从来不存在，`idx_consume_key_time`
+也是一条没数据可走的索引。
+
+难点不是传参而是**通道**：条目由 API 进程的 WS `claim.submit` / `upload/xlsx` 创建，扣费发生在 worker
+进程的 orchestrator 里，中间只过 Redis 队列里的 item id。所以 key 必须落在条目行上。
+
+| 项 | 落点 |
+|---|---|
+| `items.api_key_id` | 迁移 `0005_item_api_key.sql`（可空 + `idx_items_api_key`）；`store.Item.APIKeyID`、`itemCols`、`promoteTx` 一起加 |
+| 写入 | WS：`principal.APIKeyID` → `ClaimInput.APIKeyID` → 条目；REST 上传：`callerKeyID(r)` → `UploadXlsx` → 条目 |
+| 读取 | `ChargeAndReady(it.APIKeyID, …)`；同一 attempt 的重试若条目没带 key，回退查该条目此前扣费记录里的 key |
+| 重新核查 | 请求来自用户站（无 key）时沿用原条目的 key；`RecheckItem` 新增 `apiKeyID` 参数 |
+
+用户站 JWT 请求没有 key，这一列为 NULL 是正确值，不是缺失。`items.api_key_id` 不下发给任何客户端。
+
+**代码**：`server/migrations/0005_item_api_key.sql`、`server/internal/store/{tasks,billing}.go`、
+`server/internal/service/service.go`（`ClaimInput` / `SubmitClaims` / `UploadXlsx` / `RecheckItem`）、
+`server/internal/transport/ws/gateway.go`、`server/internal/transport/httpapi/{authmw,credits_handlers,task_handlers,server}.go`、
+`server/cmd/api/main.go`
+**测试**：`server/internal/contracttest/consume_key_test.go`（3 条：有 key 记 key、无 key 保持 NULL、重新核查沿用原 key）；
+`go test ./... -count=1` 全绿、`contracttest` 81 → 84 条顶层通过
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。
@@ -1438,7 +1465,7 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 | 39 | 05 §1.6 的四个用户态未覆盖 `editing` | 02 §2.2 有该状态，`handleItemReview` 会写它 | 定归属后补表；见 Q8 |
 | 40 | ~~证据反馈不回流到用户可见的 `illusion`~~ | 2026-11-06 修复：新增 `item.ProjectIllusionWithFeedback`，REST `itemView` / `service.UserView` / `orchestrator.userView` 三个读取路径都用 `evidence_links` 的 feedback 覆盖；`illusion_json` 保持模型原始输出不改。真机验证：标 `related` 后 `illusion.feedback` 立即变 | 已关闭（`contracttest/projection_test.go` 的 `TestIllusionFeedbackFollowsEvidenceLinks` 守护） |
 | 41 | ~~`paused` 没有出口~~ | 2026-11-07 修复：`store.ResumeTask` 在同一事务里把 `paused → running` 并重置 `blocked` 条目，经 WS `task.resume` / REST `POST /tasks/{id}/resume` 触发 | 已关闭（`contracttest/resume_test.go` 3 条 + `resume_ws_test.go` 2 条） |
-| 42 | **`consume_records.api_key_id` 恒为 NULL** | `ChargeAndReady` 唯一调用点传 `0`（`orchestrator.go:387`），`keyArg` 因此为 nil（`billing.go:118-121`） | 02 里「按 key 的消费明细」这一维不成立。把请求携带的 key 传到 orchestrator 即可 |
+| 42 | ~~`consume_records.api_key_id` 恒为 NULL~~ | 2026-11-07 修复：条目新增 `items.api_key_id`（迁移 0005），WS `claim.submit` 与 `upload/xlsx` 把认证用的 key 写到条目上，`ChargeAndReady` 从条目取；用户站 JWT 请求保持 NULL，重试/重新核查沿用原条目的 key | 已关闭（`contracttest/consume_key_test.go` 3 条） |
 | 43 | **`xlsx_uploads` / `item_results` / `prompt_versions` / `domain_rules` / `system_config` 无任何读写** | 全仓 grep 确认：`xlsx_uploads` 零引用；`item_results` 只 INSERT 不 SELECT；另外三张表只在注释里出现 | `item_results.links_json` 实际存的是整个 illusion（`billing.go:169`），名不副实。要么接入读取路径，要么在 02 标记为「预留」 |
 | 44 | **`total_items` 与实时聚合双口径** | `/stats` 返回 `tasks.total_items`（`task_handlers.go:152`），`/tasks/{id}` 用 `CountItems` 聚合；前者只在 `submitOne` 加一（`service.go:192`），recheck / delete 都不动 | 选一个作为权威；建议弃用 `total_items`，或改为触发器维护 |
 

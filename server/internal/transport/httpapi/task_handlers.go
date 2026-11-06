@@ -19,7 +19,7 @@ import (
 // package implements it; tests may substitute a fake.
 type Tasks interface {
 	RetryItem(ctx context.Context, userID int64, publicItemID string) error
-	RecheckItem(ctx context.Context, userID int64, publicItemID string) (*store.Item, error)
+	RecheckItem(ctx context.Context, userID, apiKeyID int64, publicItemID string) (*store.Item, error)
 	DeleteItem(ctx context.Context, userID int64, publicItemID string) (*store.Item, error)
 	RepublishItem(ctx context.Context, it *store.Item) error
 	ResumeTask(ctx context.Context, userID int64, publicTaskID string) (int, error)
@@ -341,7 +341,7 @@ func (s *Server) handleRecheckItem(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	newItem, err := s.Tasks.RecheckItem(r.Context(), it.UserID, it.PublicID)
+	newItem, err := s.Tasks.RecheckItem(r.Context(), it.UserID, callerKeyID(r), it.PublicID)
 	if err != nil {
 		writeErr(w, r, err)
 		return

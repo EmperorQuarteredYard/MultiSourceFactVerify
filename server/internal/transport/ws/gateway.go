@@ -150,7 +150,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "ping":
 			out <- outEnvelope{V: 1, Type: "pong", TS: now(), Payload: map[string]any{"ts": now()}}
 		case "claim.submit":
-			g.handleClaimSubmit(ctx, user, frame.Payload, out)
+			g.handleClaimSubmit(ctx, user, p.APIKeyID, frame.Payload, out)
 		case "feedback.submit":
 			g.handleFeedback(ctx, user, frame.Payload, out)
 		case "task.stop":
@@ -170,7 +170,7 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	wg.Wait()
 }
 
-func (g *Gateway) handleClaimSubmit(ctx context.Context, user *store.User, payload json.RawMessage, out chan<- any) {
+func (g *Gateway) handleClaimSubmit(ctx context.Context, user *store.User, apiKeyID int64, payload json.RawMessage, out chan<- any) {
 	var p struct {
 		ClientMsgID string               `json:"client_msg_id"`
 		Source      string               `json:"source"`
@@ -229,7 +229,7 @@ func (g *Gateway) handleClaimSubmit(ctx context.Context, user *store.User, paylo
 			}}
 			continue
 		}
-		outcome := g.Claims.SubmitClaims(ctx, user.ID, source, "", []service.ClaimInput{c})[0]
+		outcome := g.Claims.SubmitClaims(ctx, user.ID, source, "", apiKeyID, []service.ClaimInput{c})[0]
 		if outcome.Error != nil {
 			code, _ := apperr.Fold(outcome.Error.Code)
 			results = append(results, emitted{Type: "error", FactID: c.FactID,

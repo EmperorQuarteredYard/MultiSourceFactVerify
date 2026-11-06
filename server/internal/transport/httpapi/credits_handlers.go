@@ -140,7 +140,7 @@ func (s *Server) handleUploadXlsx(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	res, err := s.Uploader.Upload(r.Context(), u.ID, req.QueryID, rigor, req.ColumnMapping, req.Rows)
+	res, err := s.Uploader.Upload(r.Context(), u.ID, callerKeyID(r), req.QueryID, rigor, req.ColumnMapping, req.Rows)
 	if err != nil {
 		writeErr(w, r, err)
 		return

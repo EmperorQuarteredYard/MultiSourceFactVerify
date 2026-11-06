@@ -52,6 +52,22 @@ func (d *DB) GrantCredits(ctx context.Context, userID int64, delta int, kind, re
 	return balance, tx.Commit()
 }
 
+// consumeKeyFor returns the key id recorded by an earlier charge of the same
+// item, or 0 when there is none (or it was charged from the user site).
+func (d *DB) consumeKeyFor(ctx context.Context, itemID int64) int64 {
+	var key sql.NullInt64
+	if err := d.QueryRowContext(ctx,
+		`SELECT api_key_id FROM consume_records WHERE item_id = ? AND api_key_id IS NOT NULL
+		  ORDER BY id DESC LIMIT 1`, itemID).Scan(&key); err != nil {
+		return 0
+	}
+	if !key.Valid {
+		return 0
+	}
+	return key.Int64
+}
+
+
 // ChargeAndReady performs the ready-state transition and credit deduction in a
 // single transaction (09 §4). It is idempotent per (item_id, attempt) via the
 // consume_records unique key, and uses the item version for optimistic concurrency.
@@ -59,9 +75,20 @@ func (d *DB) GrantCredits(ctx context.Context, userID int64, delta int, kind, re
 // price is the unit price resolved from the configured table (pricing.Table); the
 // caller passes it so this transaction cannot drift from the balance endpoint.
 //
+// apiKeyID, when > 0, is stored on the consume record: 02 §4 defines that column
+// as "the per-key consumption breakdown", so leaving it NULL made that dimension
+// of the table unusable (gap 42). It is the key the item was submitted with; a
+// user-site request carries no key and legitimately stores NULL.
+//
 // Returns (charged, err). charged=false with a nil error means the item had
 // already been charged for this attempt.
 func (d *DB) ChargeAndReady(ctx context.Context, it *Item, expectedVersion int, apiKeyID int64, taskPublicID string, price int) (bool, error) {
+	if apiKeyID <= 0 {
+		// The key is not part of the item row, so a resumed/reprocessed item can
+		// only recover it from the item's own earlier attempts. Same attempt is a
+		// retry of the same work: it keeps the original key rather than NULL.
+		apiKeyID = d.consumeKeyFor(ctx, it.ID)
+	}
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err

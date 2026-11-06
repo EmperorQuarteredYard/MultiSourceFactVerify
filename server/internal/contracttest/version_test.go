@@ -51,7 +51,7 @@ func TestItemRecheckMovesOldVersionToHistory(t *testing.T) {
 	seed := seedVersionTask(t, env)
 	it := seed.Items["N0021"]
 
-	newID, err := env.Server.Tasks.RecheckItem(context.Background(), it.UserID, it.PublicID)
+	newID, err := env.Server.Tasks.RecheckItem(context.Background(), it.UserID, 0, it.PublicID)
 	if err != nil {
 		t.Fatalf("recheck: %v", err)
 	}
@@ -111,11 +111,11 @@ func TestDeleteCurrentItemRestoresNewestHistory(t *testing.T) {
 	original := seed.Items["N0021"]
 
 	// Two re-checks leave two history versions behind the current one.
-	second, err := env.Server.Tasks.RecheckItem(context.Background(), original.UserID, original.PublicID)
+	second, err := env.Server.Tasks.RecheckItem(context.Background(), original.UserID, 0, original.PublicID)
 	if err != nil {
 		t.Fatalf("first recheck: %v", err)
 	}
-	third, err := env.Server.Tasks.RecheckItem(context.Background(), original.UserID, second.PublicID)
+	third, err := env.Server.Tasks.RecheckItem(context.Background(), original.UserID, 0, second.PublicID)
 	if err != nil {
 		t.Fatalf("second recheck: %v", err)
 	}
@@ -171,7 +171,7 @@ func TestDeleteHistoryItemLeavesCurrentUntouched(t *testing.T) {
 	seed := seedVersionTask(t, env)
 	original := seed.Items["N0021"]
 
-	current, err := env.Server.Tasks.RecheckItem(context.Background(), original.UserID, original.PublicID)
+	current, err := env.Server.Tasks.RecheckItem(context.Background(), original.UserID, 0, original.PublicID)
 	if err != nil {
 		t.Fatalf("recheck: %v", err)
 	}
@@ -207,7 +207,7 @@ func TestOnlyCurrentVersionCountsTowardProgressAndRetryQuota(t *testing.T) {
 	seed := seedVersionTask(t, env)
 	original := seed.Items["N0021"]
 
-	if _, err := env.Server.Tasks.RecheckItem(context.Background(), original.UserID, original.PublicID); err != nil {
+	if _, err := env.Server.Tasks.RecheckItem(context.Background(), original.UserID, 0, original.PublicID); err != nil {
 		t.Fatalf("recheck: %v", err)
 	}
 	recent, err := env.DB.CountRecentItems(context.Background(), original.UserID, original.CreatedAt.Add(-1e9))

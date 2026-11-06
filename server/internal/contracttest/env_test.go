@@ -64,6 +64,9 @@ type Env struct {
 	DB      *store.DB
 	Redis   *redis.Client
 	Auth    *auth.Service
+	// Svc is the same service instance the HTTP server and the WS gateway use,
+	// so tests can drive a use-case directly when there is no endpoint for it.
+	Svc     *service.Service
 	Server  *httpapi.Server
 	Bus     *events.Bus
 	BaseURL string
@@ -173,7 +176,7 @@ func Start(t *testing.T) *Env {
 		_ = db.Close()
 	})
 
-	e := &Env{DB: db, Redis: rdb, Auth: authSvc, Server: srv, Bus: bus, BaseURL: ts.URL, Client: ts.Client(), http: ts}
+	e := &Env{DB: db, Redis: rdb, Auth: authSvc, Svc: svc, Server: srv, Bus: bus, BaseURL: ts.URL, Client: ts.Client(), http: ts}
 	e.Reset(t)
 	return e
 }
@@ -232,12 +235,12 @@ func (e *Env) Reset(t *testing.T) {
 // uploaderAdapter bridges service.UploadRow to the transport DTO.
 type uploaderAdapter struct{ svc *service.Service }
 
-func (a uploaderAdapter) Upload(ctx context.Context, userID int64, queryID, rigor string, mapping map[string]string, rows []httpapi.UploadRow) (*httpapi.UploadResult, error) {
+func (a uploaderAdapter) Upload(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, rows []httpapi.UploadRow) (*httpapi.UploadResult, error) {
 	in := make([]service.UploadRow, 0, len(rows))
 	for _, r := range rows {
 		in = append(in, service.UploadRow{RowSeq: r.RowSeq, FactID: r.FactID, Claim: r.Claim, Workflow: r.Workflow})
 	}
-	res, err := a.svc.UploadXlsx(ctx, userID, queryID, rigor, mapping, in)
+	res, err := a.svc.UploadXlsx(ctx, userID, apiKeyID, queryID, rigor, mapping, in)
 	if err != nil {
 		return nil, err
 	}

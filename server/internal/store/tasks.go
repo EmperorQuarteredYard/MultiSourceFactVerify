@@ -297,6 +297,10 @@ type Item struct {
 	// ManualOverrideJSON holds the user's saved edit (02 §1.6). Present in every
 	// read path so a saved edit is visible immediately (D8).
 	ManualOverrideJSON string
+	// APIKeyID is the key the item was submitted with, 0 when it came from the
+	// user site (Bearer). It is what makes consume_records.api_key_id carry a
+	// value at charge time (gap 42, migration 0005).
+	APIKeyID int64
 	// DeletedAt marks a row the user deleted (02 §2.3). Nil means live. It is
 	// the only judgement for "deleted": bumping `attempt` alone cannot tell a
 	// gap in the history apart from a version that was removed.
@@ -313,7 +317,7 @@ const itemCols = `SELECT id, public_item_id, user_id, task_id, fact_id, attempt,
  status, adoption_status, COALESCE(rewritten_claim,''), COALESCE(illusion_json,''), COALESCE(explanation_raw,''),
  COALESCE(explanation,''), prompt_version, rigor, provider, version, retry_count, manual_retry_count,
  search_calls, fetch_calls, tokens_total, budget_exhausted, last_error_code, last_error_class, deleted_at,
- created_at, updated_at, COALESCE(manual_override_json,'')
+ created_at, updated_at, COALESCE(manual_override_json,''), COALESCE(api_key_id, 0)
  FROM items`
 
 func scanItemRow(sc interface{ Scan(...any) error }) (*Item, error) {
@@ -324,7 +328,7 @@ func scanItemRow(sc interface{ Scan(...any) error }) (*Item, error) {
 		&it.ExplanationRaw, &it.Explanation, &it.PromptVersion, &it.Rigor, &it.Provider, &it.Version,
 		&it.RetryCount, &it.ManualRetryCount, &it.SearchCalls, &it.FetchCalls, &it.TokensTotal,
 		&it.BudgetExhausted, &it.LastErrorCode, &it.LastErrorClass, &deleted, &it.CreatedAt, &it.UpdatedAt,
-		&it.ManualOverrideJSON)
+		&it.ManualOverrideJSON, &it.APIKeyID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -342,10 +346,10 @@ func scanItemRow(sc interface{ Scan(...any) error }) (*Item, error) {
 func (d *DB) CreateItem(ctx context.Context, it *Item) error {
 	return d.QueryRowContext(ctx,
 		`INSERT INTO items (public_item_id, user_id, task_id, fact_id, attempt, row_seq, claim_text, workflow,
-		 status, prompt_version, rigor, provider, version)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		 status, prompt_version, rigor, provider, version, api_key_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		it.PublicID, it.UserID, it.TaskID, it.FactID, it.Attempt, it.RowSeq, it.ClaimText, it.Workflow,
-		it.Status, it.PromptVersion, it.Rigor, it.Provider, it.Version).Scan(&it.ID)
+		it.Status, it.PromptVersion, it.Rigor, it.Provider, it.Version, nullableKey(it.APIKeyID)).Scan(&it.ID)
 }
 
 // ListHistoryItems returns the non-deleted past versions of a task's facts —
@@ -489,14 +493,14 @@ func (d *DB) promoteTx(ctx context.Context, tx *Tx, id int64, newPublicID string
 		"COALESCE(explanation_raw,'')", "COALESCE(explanation,'')", "prompt_version", "rigor", "provider",
 		"version", "retry_count", "manual_retry_count", "search_calls", "fetch_calls", "tokens_total",
 		"budget_exhausted", "last_error_code", "last_error_class", "deleted_at", "created_at", "updated_at",
-		"COALESCE(manual_override_json,'')",
+		"COALESCE(manual_override_json,'')", "COALESCE(api_key_id, 0)",
 	}, ", ")+` FROM items WHERE id = ?`, id).Scan(
 		&it.ID, &it.PublicID, &it.UserID, &it.TaskID, &it.FactID, &it.Attempt, &it.RowSeq,
 		&it.ClaimText, &it.Workflow, &it.Status, &it.AdoptionStatus, &it.RewrittenClaim, &it.IllusionJSON,
 		&it.ExplanationRaw, &it.Explanation, &it.PromptVersion, &it.Rigor, &it.Provider, &it.Version,
 		&it.RetryCount, &it.ManualRetryCount, &it.SearchCalls, &it.FetchCalls, &it.TokensTotal,
 		&it.BudgetExhausted, &it.LastErrorCode, &it.LastErrorClass, &deleted, &it.CreatedAt, &it.UpdatedAt,
-		&it.ManualOverrideJSON)
+		&it.ManualOverrideJSON, &it.APIKeyID)
 	if err != nil {
 		return nil, err
 	}
@@ -561,13 +565,13 @@ func (d *DB) createItemTx(ctx context.Context, tx *Tx, it *Item) error {
 		`INSERT INTO items (public_item_id, user_id, task_id, fact_id, attempt, row_seq, claim_text, workflow,
 		 status, adoption_status, rewritten_claim, illusion_json, explanation_raw, explanation, prompt_version,
 		 rigor, provider, version, retry_count, manual_retry_count, search_calls, fetch_calls, tokens_total,
-		 budget_exhausted, manual_override_json, last_error_code, last_error_class)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		 budget_exhausted, manual_override_json, last_error_code, last_error_class, api_key_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		it.PublicID, it.UserID, it.TaskID, it.FactID, it.Attempt, it.RowSeq, it.ClaimText, it.Workflow,
 		it.Status, it.AdoptionStatus, it.RewrittenClaim, it.IllusionJSON, it.ExplanationRaw, it.Explanation,
 		it.PromptVersion, it.Rigor, it.Provider, it.Version, it.RetryCount, it.ManualRetryCount,
 		it.SearchCalls, it.FetchCalls, it.TokensTotal, it.BudgetExhausted, it.ManualOverrideJSON,
-		it.LastErrorCode, it.LastErrorClass).Scan(&it.ID)
+		it.LastErrorCode, it.LastErrorClass, nullableKey(it.APIKeyID)).Scan(&it.ID)
 }
 
 // ItemByPublicID loads a live item by its external id. A history version opens
@@ -838,4 +842,13 @@ func (d *DB) UpdateFeedback(ctx context.Context, itemID int64, contentID, value,
 		return false, err
 	}
 	return true, tx.Commit()
+}
+
+// nullableKey turns the "no key" sentinel into SQL NULL, so the column means
+// "submitted with a key" rather than "submitted with key 0" (0005).
+func nullableKey(id int64) any {
+	if id <= 0 {
+		return nil
+	}
+	return id
 }

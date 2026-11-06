@@ -384,7 +384,8 @@ func (o *Orchestrator) persistResult(ctx context.Context, it *store.Item, res *p
 	if err := o.opts.DB.ReplaceEvidence(ctx, it.ID, evidenceRows); err != nil {
 		return false, err
 	}
-	charged, err := o.opts.DB.ChargeAndReady(ctx, &view, it.Version, 0, it.PublicID, o.opts.Prices.Price(it.Rigor))
+	// The key the item was submitted with, 0 for user-site submissions (02 §4).
+	charged, err := o.opts.DB.ChargeAndReady(ctx, &view, it.Version, it.APIKeyID, it.PublicID, o.opts.Prices.Price(it.Rigor))
 	if err != nil {
 		// A quota failure here means the balance changed since the pre-check.
 		var ae *apperr.Error

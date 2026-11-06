@@ -64,6 +64,10 @@ type ClaimInput struct {
 	Rigor    string `json:"rigor"`
 	RowSeq   int    `json:"row_seq"`
 	Workflow string `json:"workflow_raw"`
+	// APIKeyID is the key the caller authenticated with, 0 for JWT callers. It
+	// is carried onto the item so the worker can record it on consume_records
+	// (gap 42); it never appears in a client-facing payload.
+	APIKeyID int64 `json:"-"`
 }
 
 // ClaimOutcome reports what happened for one claim.
@@ -91,9 +95,15 @@ func (s *Service) EnsureTask(ctx context.Context, userID int64, externalTaskID, 
 
 // SubmitClaims creates items for a claim batch. Each claim is handled
 // independently: one failure never rolls back the others (06 §3.3).
-func (s *Service) SubmitClaims(ctx context.Context, userID int64, source, rigor string, claims []ClaimInput) []ClaimOutcome {
+//
+// apiKeyID is the key the caller authenticated with, 0 when it used a JWT. It is
+// only used where the caller did not already put it on the claim.
+func (s *Service) SubmitClaims(ctx context.Context, userID int64, source, rigor string, apiKeyID int64, claims []ClaimInput) []ClaimOutcome {
 	out := make([]ClaimOutcome, 0, len(claims))
 	for _, c := range claims {
+		if c.APIKeyID == 0 {
+			c.APIKeyID = apiKeyID
+		}
 		task, _, err := s.ensureTaskFor(ctx, userID, source, c.TaskID, chooseRigor(c.Rigor, rigor, s.DefaultRigor))
 		if err != nil {
 			out = append(out, ClaimOutcome{FactID: c.FactID, Error: apperr.Internal(err)})
@@ -172,6 +182,7 @@ func (s *Service) submitOne(ctx context.Context, task *store.Task, c ClaimInput)
 		PromptVersion: s.PromptVersion,
 		Rigor:         task.Rigor,
 		Version:       1,
+		APIKeyID:      c.APIKeyID,
 	}
 	// An empty claim is accepted as no_need: it is still an item, occupies an
 	// export position, and is never billed (06 §2.3).
@@ -302,7 +313,7 @@ func (s *Service) publishTaskState(ctx context.Context, t *store.Task) {
 // inside the same transaction, and the new row takes attempt = 0 (02 §2.3).
 // That keeps every read path on a single constant predicate instead of a
 // subquery for the maximum.
-func (s *Service) RecheckItem(ctx context.Context, userID int64, publicItemID string) (*store.Item, error) {
+func (s *Service) RecheckItem(ctx context.Context, userID, apiKeyID int64, publicItemID string) (*store.Item, error) {
 	old, err := s.DB.ItemByPublicID(ctx, publicItemID)
 	if err != nil || old.UserID != userID {
 		return nil, apperr.NotFound()
@@ -315,6 +326,11 @@ func (s *Service) RecheckItem(ctx context.Context, userID int64, publicItemID st
 	task, err := s.DB.TaskByID(ctx, old.TaskID)
 	if err != nil {
 		return nil, apperr.Internal(err)
+	}
+	if apiKeyID <= 0 {
+		// A recheck from the user site carries no key; keep the one the fact was
+		// originally submitted with so the charge stays attributable (02 §4).
+		apiKeyID = old.APIKeyID
 	}
 	it := &store.Item{
 		PublicID:      idgen.ItemID(task.ExternalTaskID, old.FactID, 0),
@@ -329,6 +345,7 @@ func (s *Service) RecheckItem(ctx context.Context, userID int64, publicItemID st
 		PromptVersion: s.PromptVersion,
 		Rigor:         old.Rigor,
 		Version:       1,
+		APIKeyID:      apiKeyID,
 	}
 	if err := s.DB.RecheckCreate(ctx, old, it, idgen.ItemID(task.ExternalTaskID, old.FactID, 1)); err != nil {
 		s.Logger.Error("recheck create failed", "item_id", old.ID, "err", err)
@@ -473,12 +490,12 @@ type UploadResult struct {
 }
 
 // Upload adapts UploadXlsx to the transport interface, converting row DTOs.
-func (s *Service) Upload(ctx context.Context, userID int64, queryID, rigor string, mapping map[string]string, rows []UploadRowDTO) (*UploadResult, error) {
+func (s *Service) Upload(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, rows []UploadRowDTO) (*UploadResult, error) {
 	in := make([]UploadRow, 0, len(rows))
 	for _, r := range rows {
 		in = append(in, UploadRow{RowSeq: r.RowSeq, FactID: r.FactID, Claim: r.Claim, Workflow: r.Workflow})
 	}
-	return s.UploadXlsx(ctx, userID, queryID, rigor, mapping, in)
+	return s.UploadXlsx(ctx, userID, apiKeyID, queryID, rigor, mapping, in)
 }
 
 // UploadRowDTO is the transport-level row shape.
@@ -490,7 +507,7 @@ type UploadRowDTO struct {
 }
 
 // UploadXlsx validates and creates a batch task (06 §2.3).
-func (s *Service) UploadXlsx(ctx context.Context, userID int64, queryID, rigor string, mapping map[string]string, rows []UploadRow) (*UploadResult, error) {
+func (s *Service) UploadXlsx(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, rows []UploadRow) (*UploadResult, error) {
 	if queryID == "" {
 		return nil, apperr.Validation("query_id 必填")
 	}
@@ -536,6 +553,7 @@ func (s *Service) UploadXlsx(ctx context.Context, userID int64, queryID, rigor s
 		}
 		out := s.submitOne(ctx, task, ClaimInput{
 			TaskID: queryID, FactID: r.FactID, Text: r.Claim, RowSeq: r.RowSeq, Workflow: r.Workflow,
+			APIKeyID: apiKeyID,
 		})
 		if out.Error != nil {
 			rejected = append(rejected, RejectRow{RowSeq: r.RowSeq, Reason: out.Error.Code, Field: "claim"})

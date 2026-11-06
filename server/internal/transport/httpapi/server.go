@@ -48,7 +48,7 @@ type Server struct {
 
 // Uploader validates and creates an xlsx batch.
 type Uploader interface {
-	Upload(ctx context.Context, userID int64, queryID, rigor string, mapping map[string]string, rows []UploadRow) (*UploadResult, error)
+	Upload(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, rows []UploadRow) (*UploadResult, error)
 }
 
 // UploadRow is one row of a batch upload.
