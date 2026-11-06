@@ -22,6 +22,7 @@ type Tasks interface {
 	RecheckItem(ctx context.Context, userID int64, publicItemID string) (*store.Item, error)
 	DeleteItem(ctx context.Context, userID int64, publicItemID string) (*store.Item, error)
 	RepublishItem(ctx context.Context, it *store.Item) error
+	ResumeTask(ctx context.Context, userID int64, publicTaskID string) (int, error)
 }
 
 type createTaskReq struct {
@@ -126,6 +127,27 @@ func (s *Server) handleGetTask(w http.ResponseWriter, r *http.Request) {
 		"submitted": counts.Submitted, "archived": counts.Archived,
 	}
 	writeJSON(w, http.StatusOK, v)
+}
+
+// handleResumeTask is the REST half of `task.resume` (gap 41): a task parked in
+// `paused` by a quota shortfall goes back to running and its blocked items are
+// requeued. It exists alongside the WS message because top-up happens on the
+// user site, which has no WS connection.
+func (s *Server) handleResumeTask(w http.ResponseWriter, r *http.Request) {
+	u := mustUser(r)
+	requeued, err := s.Tasks.ResumeTask(r.Context(), u.ID, r.PathValue("id"))
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	t, err := s.ownedTask(r, r.PathValue("id"))
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"task_id": t.PublicID, "status": t.Status, "requeued": requeued,
+	})
 }
 
 func (s *Server) handleTaskStats(w http.ResponseWriter, r *http.Request) {

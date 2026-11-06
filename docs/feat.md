@@ -1360,6 +1360,33 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 `web/test/page-bridge.test.js`（8 条，新）、`server/internal/contracttest/projection_test.go`（2 条，新）；
 `npm test` 85 条（81 通过 / 4 live 跳过）、`node --test extension/test/export.test.js` 20 条、
 `go test ./... -count=1` 全绿、`contracttest` 76 条顶层通过。
+
+### 2026-11-07 00:40 · 缺口 41：`paused` 补出口（`task.resume`）
+
+改动前：余额不足时 orchestrator 把条目置 `blocked`、任务置 `paused`（`orchestrator.go` 三处
+`setTaskPaused`），而 `ProcessItem` 开头见 `paused` 直接 `return nil`，**全仓没有任何路径把它改回
+`running`**。用户充值后任务永久卡死，条目一直停在 `blocked`。02 §2.1 的状态表写了
+「用户处理 → `running`」这条边，但代码里不存在。
+
+现在：
+
+| 项 | 落点 |
+|---|---|
+| `store.ResumeTask` | 一个事务内把 `paused → running`（`WHERE status='paused'` 做乐观守卫，非 paused 返回空），再取该任务下 `attempt = 0 AND deleted_at IS NULL` 的 `blocked` 条目置 `queued`、清空 `last_error_*` |
+| `service.ResumeTask` | 解析两种 task id（内部 `t_…` 与 `external_task_id`，都按当前用户过滤）、把恢复的条目推入队列、发 `task.state` |
+| WS `task.resume` → `task.resumed` | `ws/gateway.go`；回包带 `requeued` 条数；任务不存在回 `error`（不静默） |
+| REST `POST /tasks/{id}/resume` | `httpapi/task_handlers.go` + `routes.go`；用户站在充值后没有 WS 连接，所以这一半不是可选的 |
+
+**边界**：`failed` 条目不被 resume 顺带恢复（那是用户自己的重试决策，且重试另有额度）；
+`cancelled` / `completed` 不因 resume 复活（`task.stop` 与 xlsx 完成是终态）。
+
+**代码**：`server/internal/store/tasks.go`（`ResumeTask`）、`server/internal/service/service.go`
+（`ResumeTask` / `publishTaskState`）、`server/internal/transport/ws/gateway.go`（`handleTaskResume`）、
+`server/internal/transport/httpapi/task_handlers.go`（`handleResumeTask`、`Tasks` 接口）、`routes.go`
+**测试**：`server/internal/contracttest/resume_test.go`（3 条：充值后恢复并跑通、跨用户与终态拒绝、外部 id）、
+`server/internal/contracttest/resume_ws_test.go`（2 条：WS 路由与 `requeued`、未知任务回 error）；
+`contracttest` 76 → 81 条顶层通过
+
 ---
 
 ## 3. 已知缺口
@@ -1410,7 +1437,7 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 | 38 | `E_PAYMENT_UNAVAILABLE` 不在 06 §4 表内 | `handleRecharge` 实际返回该码 | 补进错误码表；见 Q11 |
 | 39 | 05 §1.6 的四个用户态未覆盖 `editing` | 02 §2.2 有该状态，`handleItemReview` 会写它 | 定归属后补表；见 Q8 |
 | 40 | ~~证据反馈不回流到用户可见的 `illusion`~~ | 2026-11-06 修复：新增 `item.ProjectIllusionWithFeedback`，REST `itemView` / `service.UserView` / `orchestrator.userView` 三个读取路径都用 `evidence_links` 的 feedback 覆盖；`illusion_json` 保持模型原始输出不改。真机验证：标 `related` 后 `illusion.feedback` 立即变 | 已关闭（`contracttest/projection_test.go` 的 `TestIllusionFeedbackFollowsEvidenceLinks` 守护） |
-| 41 | **`paused` 没有出口** | 余额不足 → `setTaskPaused`（`orchestrator.go:458`）；`ProcessItem` 见 paused 直接 return（`orchestrator.go:98-101`）。全仓无任何路径把它改回 `running` | 充值后任务永久卡死。需要一个 `task.resume`（WS）或余额补足后自动恢复 |
+| 41 | ~~`paused` 没有出口~~ | 2026-11-07 修复：`store.ResumeTask` 在同一事务里把 `paused → running` 并重置 `blocked` 条目，经 WS `task.resume` / REST `POST /tasks/{id}/resume` 触发 | 已关闭（`contracttest/resume_test.go` 3 条 + `resume_ws_test.go` 2 条） |
 | 42 | **`consume_records.api_key_id` 恒为 NULL** | `ChargeAndReady` 唯一调用点传 `0`（`orchestrator.go:387`），`keyArg` 因此为 nil（`billing.go:118-121`） | 02 里「按 key 的消费明细」这一维不成立。把请求携带的 key 传到 orchestrator 即可 |
 | 43 | **`xlsx_uploads` / `item_results` / `prompt_versions` / `domain_rules` / `system_config` 无任何读写** | 全仓 grep 确认：`xlsx_uploads` 零引用；`item_results` 只 INSERT 不 SELECT；另外三张表只在注释里出现 | `item_results.links_json` 实际存的是整个 illusion（`billing.go:169`），名不副实。要么接入读取路径，要么在 02 标记为「预留」 |
 | 44 | **`total_items` 与实时聚合双口径** | `/stats` 返回 `tasks.total_items`（`task_handlers.go:152`），`/tasks/{id}` 用 `CountItems` 聚合；前者只在 `submitOne` 加一（`service.go:192`），recheck / delete 都不动 | 选一个作为权威；建议弃用 `total_items`，或改为触发器维护 |

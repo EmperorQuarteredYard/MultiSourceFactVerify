@@ -235,6 +235,67 @@ func (s *Service) RetryItemWithQuota(ctx context.Context, it *store.Item, maxMan
 	return nil
 }
 
+// ResumeTask takes a paused task back to running and requeues its blocked
+// items (02 §2.1: `paused` exits to `running` once the user has dealt with the
+// cause). `paused` is written when the balance does not cover the unit price,
+// and nothing else ever leaves it — without an explicit resume the task is
+// stuck forever, even after a top-up (gap 41).
+//
+// Returns the number of requeued items. A task that is not paused is a no-op
+// rather than an error: the client's view of the state may simply be stale.
+func (s *Service) ResumeTask(ctx context.Context, userID int64, publicTaskID string) (int, error) {
+	// Accept either id form, as the REST handlers do (Q13): the workbench holds
+	// the platform's external id.
+	t, err := s.DB.TaskByPublicID(ctx, publicTaskID)
+	if err != nil {
+		if t, err = s.DB.TaskByExternal(ctx, userID, enum.SourcePage, publicTaskID); err != nil {
+			if t, err = s.DB.TaskByExternal(ctx, userID, enum.SourceXlsx, publicTaskID); err != nil {
+				return 0, apperr.NotFound()
+			}
+		}
+	}
+	if t.UserID != userID {
+		return 0, apperr.NotFound()
+	}
+	queued, err := s.DB.ResumeTask(ctx, t.ID)
+	if err != nil {
+		return 0, apperr.Internal(err)
+	}
+	for _, itemID := range queued {
+		if err := s.Queue.Push(ctx, itemID); err != nil {
+			s.Logger.Error("resume enqueue failed", "item_id", itemID, "err", err)
+		}
+	}
+	if fresh, err := s.DB.TaskByID(ctx, t.ID); err == nil && fresh.Status != t.Status {
+		s.publishTaskState(ctx, fresh)
+	}
+	return len(queued), nil
+}
+
+// publishTaskState emits task.state after a status change made outside the
+// worker (resume). Same payload shape as the orchestrator's so the client only
+// parses one (06 §3.3).
+func (s *Service) publishTaskState(ctx context.Context, t *store.Task) {
+	counts, err := s.DB.CountItems(ctx, t.ID)
+	if err != nil {
+		return
+	}
+	progress := 0.0
+	if counts.Total > 0 {
+		progress = float64(counts.Submitted+counts.Archived) / float64(counts.Total)
+	}
+	_, _ = s.Bus.Publish(ctx, t.UserID, "task.state", map[string]any{
+		"task_id":  t.PublicID,
+		"status":   t.Status,
+		"progress": progress,
+		"counts": map[string]int{
+			"total": counts.Total, "queued": counts.Queued, "verifying": counts.Verifying,
+			"ready": counts.Ready, "blocked": counts.Blocked, "failed": counts.Failed,
+			"submitted": counts.Submitted, "archived": counts.Archived,
+		},
+	})
+}
+
 // RecheckItem creates a new current version and bills it separately (09 §2).
 //
 // The old row becomes history: its attempt is pushed past the current maximum

@@ -94,6 +94,60 @@ func (d *DB) SetTaskStatusIfRunning(ctx context.Context, id int64, status string
 	return err
 }
 
+// ResumeTask moves a paused task back to running and returns the blocked items
+// that were requeued, so the caller can push them onto the work queue.
+//
+// `paused` has no exit otherwise (02 §2.1): the orchestrator parks a task there
+// when the balance does not cover the unit price, and every later ProcessItem
+// returns early. Without this the task stays stuck even after the user tops up.
+// A cancelled or completed task is not resurrected here — those are deliberate
+// end states, and resuming them would contradict task.stop.
+func (d *DB) ResumeTask(ctx context.Context, id int64) ([]int64, error) {
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	res, err := tx.ExecContext(ctx,
+		`UPDATE tasks SET status = 'running' WHERE id = ? AND status = 'paused'`, id)
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, nil
+	}
+	// blocked is the state the orchestrator writes when it refuses to charge
+	// (quota / key). Items that failed for other reasons stay failed: they are
+	// the user's call to retry, and retry has its own quota.
+	rows, err := tx.QueryContext(ctx,
+		`SELECT id FROM items WHERE task_id = ? AND status = 'blocked' AND`+currentItem+` ORDER BY row_seq, id`, id)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var itemID int64
+		if err := rows.Scan(&itemID); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, itemID)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, itemID := range ids {
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE items SET status = 'queued', last_error_code = '', last_error_class = '',
+			 version = version + 1 WHERE id = ?`, itemID); err != nil {
+			return nil, err
+		}
+	}
+	return ids, tx.Commit()
+}
+
 // BumpRetry increments the automatic retry counter.
 func (d *DB) BumpRetry(ctx context.Context, id int64) error {
 	_, err := d.ExecContext(ctx, `UPDATE items SET retry_count = retry_count + 1 WHERE id = ?`, id)

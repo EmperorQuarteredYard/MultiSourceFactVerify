@@ -155,6 +155,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			g.handleFeedback(ctx, user, frame.Payload, out)
 		case "task.stop":
 			g.handleTaskStop(ctx, user, frame.Payload)
+		case "task.resume":
+			g.handleTaskResume(ctx, user, frame.Payload, out)
 		case "item.review":
 			g.handleItemReview(ctx, user, frame.Payload, out)
 		default:
@@ -338,6 +340,38 @@ func (g *Gateway) handleFeedback(ctx context.Context, user *store.User, payload 
 			_ = g.Claims.RepublishItem(ctx, it)
 		}
 	}
+}
+
+// handleTaskResume takes a paused task back to running (gap 41). `paused` is
+// written when the balance no longer covers the unit price, and nothing else
+// ever leaves it, so without this a top-up cannot unstick the task. The reply
+// carries how many blocked items were requeued so the workbench can say so.
+func (g *Gateway) handleTaskResume(ctx context.Context, user *store.User, payload json.RawMessage, out chan<- any) {
+	var p struct {
+		TaskID string `json:"task_id"`
+	}
+	if json.Unmarshal(payload, &p) != nil {
+		out <- outEnvelope{V: 1, Type: "error", TS: now(), Payload: map[string]any{
+			"code": apperr.CodeValidation, "message": "请求体格式不正确",
+		}}
+		return
+	}
+	// Task ids are user-facing (B1); the service resolves either form scoped to
+	// this user, so a foreign id is E_NOT_FOUND rather than a silent no-op.
+	requeued, err := g.Claims.ResumeTask(ctx, user.ID, p.TaskID)
+	if err != nil {
+		code := apperr.CodeInternal
+		if ae, ok := err.(*apperr.Error); ok {
+			code, _ = apperr.Fold(ae.Code)
+		}
+		out <- outEnvelope{V: 1, Type: "error", TS: now(), Payload: map[string]any{
+			"code": code, "message": "任务不存在或不可恢复", "task_id": p.TaskID,
+		}}
+		return
+	}
+	out <- outEnvelope{V: 1, Type: "task.resumed", TS: now(), Payload: map[string]any{
+		"task_id": p.TaskID, "requeued": requeued,
+	}}
 }
 
 func (g *Gateway) handleTaskStop(ctx context.Context, user *store.User, payload json.RawMessage) {

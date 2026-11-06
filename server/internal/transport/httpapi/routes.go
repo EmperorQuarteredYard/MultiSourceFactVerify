@@ -40,6 +40,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/tasks/{id}", s.requireUser(s.handleGetTask))
 	mux.HandleFunc("GET /api/v1/tasks/{id}/items", s.requireUser(s.handleTaskItems))
 	mux.HandleFunc("GET /api/v1/tasks/{id}/stats", s.requireUser(s.handleTaskStats))
+	mux.HandleFunc("POST /api/v1/tasks/{id}/resume", s.requireUser(s.idempotent(s.handleResumeTask)))
 	mux.HandleFunc("GET /api/v1/tasks/{id}/export-data", s.requireUser(s.handleExportData))
 	mux.HandleFunc("POST /api/v1/upload/xlsx", s.requireUser(s.idempotent(s.handleUploadXlsx)))
 
