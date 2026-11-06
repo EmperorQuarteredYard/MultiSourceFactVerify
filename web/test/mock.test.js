@@ -219,7 +219,7 @@ test('export-data keeps row_seq continuous and hides internals', async () => {
 
 test('feedback on an evidence item bumps the version', async () => {
   await withMock(async () => {
-    const before = await (await fetch('/api/v1/items/it_208272_N0021', { headers: KEY })).json();
+    const before = await (await fetch('/api/v1/items/it_u_DEMO0001_208272_N0021', { headers: KEY })).json();
     const res = await fetch('/api/v1/feedback', {
       method: 'POST',
       headers: { ...KEY, 'Content-Type': 'application/json' },
@@ -229,7 +229,7 @@ test('feedback on an evidence item bumps the version', async () => {
     });
     const body = await res.json();
     assert.equal(body.results[0].ok, true);
-    const after = await (await fetch('/api/v1/items/it_208272_N0021', { headers: KEY })).json();
+    const after = await (await fetch('/api/v1/items/it_u_DEMO0001_208272_N0021', { headers: KEY })).json();
     assert.equal(after.version, before.version + 1);
     assert.ok(!after.evidence_links.some((l) => l.url === 'https://example.gov.cn/about'));
   });
@@ -237,21 +237,21 @@ test('feedback on an evidence item bumps the version', async () => {
 
 test('PATCH validates adoption enums and the rewrite rule', async () => {
   await withMock(async () => {
-    const bad = await fetch('/api/v1/items/it_208272_N0021', {
+    const bad = await fetch('/api/v1/items/it_u_DEMO0001_208272_N0021', {
       method: 'PATCH',
       headers: { ...KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ adoption_status: 'not-an-enum' }),
     });
     assert.equal(bad.status, 400);
 
-    const noRewrite = await fetch('/api/v1/items/it_208272_N0021', {
+    const noRewrite = await fetch('/api/v1/items/it_u_DEMO0001_208272_N0021', {
       method: 'PATCH',
       headers: { ...KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ adoption_status: 'rewrite', rewritten_claim: '' }),
     });
     assert.equal(noRewrite.status, 400);
 
-    const ok = await fetch('/api/v1/items/it_208272_N0021', {
+    const ok = await fetch('/api/v1/items/it_u_DEMO0001_208272_N0021', {
       method: 'PATCH',
       headers: { ...KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ adoption_status: 'rewrite', rewritten_claim: '公司于 2001 年成立于深圳', explanation: '改后的说明' }),
@@ -265,11 +265,11 @@ test('PATCH validates adoption enums and the rewrite rule', async () => {
 
 test('retry and recheck differ: retry is free, recheck bills', async () => {
   await withMock(async () => {
-    const retry = await (await fetch('/api/v1/items/it_208272_N0025/retry', { method: 'POST', headers: KEY })).json();
+    const retry = await (await fetch('/api/v1/items/it_u_DEMO0001_208272_N0025/retry', { method: 'POST', headers: KEY })).json();
     assert.equal(retry.status, 'queued');
 
     const before = (await (await fetch('/api/v1/credits/balance', { headers: KEY })).json()).balance;
-    const recheck = await (await fetch('/api/v1/items/it_208272_N0021/recheck', { method: 'POST', headers: KEY })).json();
+    const recheck = await (await fetch('/api/v1/items/it_u_DEMO0001_208272_N0021/recheck', { method: 'POST', headers: KEY })).json();
     assert.equal(recheck.attempt, 2);
     const after = (await (await fetch('/api/v1/credits/balance', { headers: KEY })).json()).balance;
     assert.ok(after < before, 'recheck must be charged (ADR-025)');
@@ -289,12 +289,12 @@ test('admin routes reject a non-admin token with 403, not 401', async () => {
 
 test('admin item view exposes the internals the user view strips', async () => {
   await withMock(async () => {
-    const body = await (await fetch('/admin/v1/items/it_208272_N0021', { headers: ADMIN })).json();
+    const body = await (await fetch('/admin/v1/items/it_u_DEMO0001_208272_N0021', { headers: ADMIN })).json();
     for (const key of ['argument', 'provider', 'prompt_version', 'detail', 'claim_text']) {
       assert.ok(key in body, `admin view is missing ${key}`);
     }
     // And the user route must not.
-    const userBody = await (await fetch('/api/v1/items/it_208272_N0021', { headers: KEY })).json();
+    const userBody = await (await fetch('/api/v1/items/it_u_DEMO0001_208272_N0021', { headers: KEY })).json();
     for (const key of ['argument', 'provider', 'prompt_version', 'detail']) {
       assert.ok(!(key in userBody), `user view leaked ${key}`);
     }
@@ -425,7 +425,7 @@ test('user state badges never show an internal status', () => {
 
 test('a manual edit is visible on every read path (D8)', async () => {
   await withMock(async () => {
-    const patch = await fetch('/api/v1/items/it_208272_N0021', {
+    const patch = await fetch('/api/v1/items/it_u_DEMO0001_208272_N0021', {
       method: 'PATCH',
       headers: { ...KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ explanation: '人工改写的说明' }),
@@ -433,26 +433,26 @@ test('a manual edit is visible on every read path (D8)', async () => {
     assert.equal(patch.status, 200);
 
     // Detail read, list read and the WS-shaped view must agree.
-    const detail = await (await fetch('/api/v1/items/it_208272_N0021', { headers: KEY })).json();
+    const detail = await (await fetch('/api/v1/items/it_u_DEMO0001_208272_N0021', { headers: KEY })).json();
     assert.equal(detail.explanation, '人工改写的说明');
 
     const list = await (await fetch('/api/v1/tasks/t_DEMO208272/items', { headers: KEY })).json();
-    const fromList = list.items.filter((i) => i.item_id === 'it_208272_N0021')[0];
+    const fromList = list.items.filter((i) => i.item_id === 'it_u_DEMO0001_208272_N0021')[0];
     assert.equal(fromList.explanation, '人工改写的说明');
   });
 });
 
 test('deleting an item removes it from every read path (02 §2.3)', async () => {
   await withMock(async () => {
-    const res = await fetch('/api/v1/items/it_208272_N0025', { method: 'DELETE', headers: KEY });
+    const res = await fetch('/api/v1/items/it_u_DEMO0001_208272_N0025', { method: 'DELETE', headers: KEY });
     assert.equal(res.status, 200);
     const del = await res.json();
     assert.equal(del.deleted, true);
     // Deletion is not archiving: the row leaves the detail and the list.
-    const detail = await fetch('/api/v1/items/it_208272_N0025', { headers: KEY });
+    const detail = await fetch('/api/v1/items/it_u_DEMO0001_208272_N0025', { headers: KEY });
     assert.equal(detail.status, 404);
     const list = await (await fetch('/api/v1/tasks/t_DEMO208272/items', { headers: KEY })).json();
-    assert.equal(list.items.filter((i) => i.item_id === 'it_208272_N0025').length, 0);
+    assert.equal(list.items.filter((i) => i.item_id === 'it_u_DEMO0001_208272_N0025').length, 0);
   });
 });
 
@@ -524,8 +524,8 @@ test('tool calls can be filtered by kind and item', async () => {
     assert.ok(fetches.calls.length > 0);
     for (const c of fetches.calls) assert.equal(c.kind, 'fetch');
 
-    const one = await (await fetch('/admin/v1/tool-calls?item_id=it_208272_N0021', { headers: ADMIN })).json();
-    for (const c of one.calls) assert.equal(c.item_id, 'it_208272_N0021');
+    const one = await (await fetch('/admin/v1/tool-calls?item_id=it_u_DEMO0001_208272_N0021', { headers: ADMIN })).json();
+    for (const c of one.calls) assert.equal(c.item_id, 'it_u_DEMO0001_208272_N0021');
 
     const bad = await fetch('/admin/v1/tool-calls?kind=other', { headers: ADMIN });
     assert.equal(bad.status, 400);
@@ -546,7 +546,7 @@ test('a fetch is attributable to a domain, a search is not', async () => {
 
 test('the admin item view carries its own tool cost', async () => {
   await withMock(async () => {
-    const it = await (await fetch('/admin/v1/items/it_208272_N0021', { headers: ADMIN })).json();
+    const it = await (await fetch('/admin/v1/items/it_u_DEMO0001_208272_N0021', { headers: ADMIN })).json();
     assert.ok(Array.isArray(it.tool_calls));
     assert.ok(it.tool_calls.length > 0);
     assert.ok(it.tool_cost, 'tool_cost missing');
@@ -554,13 +554,13 @@ test('the admin item view carries its own tool cost', async () => {
     assert.equal(c.total_cost_micros, c.tool_cost_micros + c.model_cost_micros);
     assert.equal(c.has_cost_detail, true);
     // The per-item call list must match the item filter on the list endpoint.
-    for (const call of it.tool_calls) assert.equal(call.item_id, 'it_208272_N0021');
+    for (const call of it.tool_calls) assert.equal(call.item_id, 'it_u_DEMO0001_208272_N0021');
   });
 });
 
 test('users never see tool counts or cost (06 §5)', async () => {
   await withMock(async () => {
-    const it = await (await fetch('/api/v1/items/it_208272_N0021', { headers: KEY })).json();
+    const it = await (await fetch('/api/v1/items/it_u_DEMO0001_208272_N0021', { headers: KEY })).json();
     for (const k of ['tool_calls', 'tool_cost', 'search_calls', 'fetch_calls', 'tokens_total']) {
       assert.ok(!(k in it), `user item view leaked ${k}`);
     }

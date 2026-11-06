@@ -589,6 +589,10 @@ const (
 func (e *Env) createItem(t *testing.T, s *Seed, task *store.Task, spec itemSpec) *store.Item {
 	t.Helper()
 	ctx := context.Background()
+	user, err := e.DB.UserByID(ctx, task.UserID)
+	if err != nil {
+		t.Fatalf("load task owner: %v", err)
+	}
 	if spec.RowSeq == 0 {
 		spec.RowSeq = len(s.Items) + 1
 	}
@@ -608,7 +612,7 @@ func (e *Env) createItem(t *testing.T, s *Seed, task *store.Task, spec itemSpec)
 		spec.RawKeyText = []string{"2001"}
 	}
 	it := &store.Item{
-		PublicID: idgen.ItemID(task.ExternalTaskID, spec.FactID, spec.Attempt),
+		PublicID: idgen.ItemID(user.PublicID, task.ExternalTaskID, spec.FactID, spec.Attempt),
 		UserID:   task.UserID, TaskID: task.ID, FactID: spec.FactID, Attempt: spec.Attempt,
 		RowSeq: spec.RowSeq, ClaimText: spec.Claim, Workflow: spec.Workflow, Status: spec.Status,
 		PromptVersion: "pv_contract", Rigor: enum.RigorFull, Version: spec.Version,
@@ -843,7 +847,7 @@ func (e *Env) seedRecentItems(t *testing.T, s *Seed, want int) {
 	}
 	for i := have; i < want; i++ {
 		it := &store.Item{
-			PublicID: idgen.ItemID(task.ExternalTaskID, fmt.Sprintf("Q%04d", i), 1),
+			PublicID: idgen.ItemID(s.Users[0].PublicID, task.ExternalTaskID, fmt.Sprintf("Q%04d", i), 1),
 			UserID:   s.Users[0].ID, TaskID: task.ID, FactID: fmt.Sprintf("Q%04d", i),
 			Attempt: 0, RowSeq: i + 1, ClaimText: seedClaim, Workflow: "pending",
 			Status: enum.ItemQueued, PromptVersion: "pv_contract", Rigor: enum.RigorFull, Version: 1,

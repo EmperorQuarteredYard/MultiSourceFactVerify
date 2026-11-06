@@ -1,7 +1,7 @@
 {
   "id": "rest.tasks.items",
   "doc": "06 §2.3、02 §1.3",
-  "notes": "条目列表按 row_seq 升序；limit 截断时 next_cursor 为最后一条的 item_id，下一页以 ?cursor= 续拉",
+  "notes": "条目列表按 row_seq 升序；limit 截断时 next_cursor 为最后一条的 item_id，下一页以 ?cursor= 续拉。item_id 形如 it_<user>_<task_id>_<fact_id>（Q17），用户段是随机的，故样本用占位符",
   "request": {
     "method": "GET",
     "path": "/api/v1/tasks/<task_id>/items?limit=2",
@@ -15,10 +15,10 @@
     "status": 200,
     "body": {
       "items": [
-        { "item_id": "it_208272_N0001", "task_id": "208272", "fact_id": "N0001", "status": "queued" },
-        { "item_id": "it_208272_N0002", "task_id": "208272", "fact_id": "N0002", "status": "queued" }
+        { "item_id": "<item_id>", "task_id": "208272", "fact_id": "N0001", "status": "queued" },
+        { "item_id": "<item_id>", "task_id": "208272", "fact_id": "N0002", "status": "queued" }
       ],
-      "next_cursor": "it_208272_N0002"
+      "next_cursor": "<item_id>"
     },
     "assertions": [
       "items 按 row_seq 升序（N0001、N0002、N0003）",

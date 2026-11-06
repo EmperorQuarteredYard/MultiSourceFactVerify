@@ -275,7 +275,7 @@
   }
 
   function defaultProgress(item, world) {
-    var sample = S.buildWorld().itemDetail['it_208272_N0021'];
+    var sample = S.buildWorld().itemDetail['it_u_DEMO0001_208272_N0021'];
     return [
       { at: 500, status: 'verifying', type: 'item.updated' },
       {

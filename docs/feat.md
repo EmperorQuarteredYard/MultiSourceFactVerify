@@ -1486,6 +1486,28 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 
 ---
 
+### 2026-11-07 03:05 · A10 / Q17：`public_item_id` 加用户域
+
+改动前：`idgen.ItemID(taskID, factID, attempt)` 只拼出 `it_<task_id>_<fact_id>`，而
+`uk_items_public_item_id` 是**全局唯一**。平台侧 `task_id` 在不同账号之间共享（`uk_items_user_task_fact`
+正是为此按用户分域），所以两个用户在同一平台的同一任务上作业时，B 的 `CreateItem` 必然撞唯一键；
+`submitOne` 的兜底按 `(user, task, fact)` 查不到自己那条，最终返回 `E_INTERNAL`。这是确定会发生的，
+不是边界情况。
+
+现在 id 形如 `it_<user_id>_<task_id>_<fact_id>`，历史版本仍为 `..._h<attempt>_<6 位随机>`。
+`ItemByPublicID` 的调用方不用改——它们都在鉴权之后按 id 查，不解析 id 本身。
+
+契约样本 `rest.tasks.items.json` 的 `item_id` / `next_cursor` 改成 `<item_id>` 占位符：用户段是随机的，
+写死值等于把测试绑死在某个用户名上。前端 mock 与 web 测试里的 id 同步成新形态。
+
+**代码**：`server/internal/idgen/idgen.go`、`server/internal/service/service.go`（`submitOne` / `RecheckItem` / `DeleteItem`）、
+`server/cmd/replay/main.go`、`web/shared/mock/{api,scenario,ws}.js`、`server/testdata/contracts/rest/tasks.items.json`
+**测试**：`server/internal/contracttest/item_id_scope_test.go`（1 条：两个账号在同一平台任务的同一 fact 上各建一条，
+id 与行都不同）；`contracttest` 92 → 93 条顶层通过；`go test ./... -count=1` 全绿、
+`npm test` 85 条（81 通过 / 4 跳过）、`node --test extension/test/export.test.js` 20 条
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。

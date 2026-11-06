@@ -369,7 +369,7 @@
         accepted += 1;
         var seq = row.row_seq;
         world.items.push({
-          item_id: 'it_208272_' + row.fact_id,
+          item_id: 'it_u_DEMO0001_208272_' + row.fact_id,
           task_id: '208272', fact_id: row.fact_id, status: 'queued',
           adoption_status: '', rewritten_claim: '', illusion: null, explanation: '',
           evidence_links: [], version: 1, claim_text: row.claim || '',

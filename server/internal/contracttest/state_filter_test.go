@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/enum"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/idgen"
@@ -16,10 +17,10 @@ import (
 )
 
 // seedStateTask creates one task with one item per internal status.
-func seedStateTask(t *testing.T, env *Env, userID int64) *store.Task {
+func seedStateTask(t *testing.T, env *Env, userID int64, userPublicID string) *store.Task {
 	t.Helper()
 	ctx := context.Background()
-	external := "208272" + idgen.ItemID("", "", 0)
+	external := fmt.Sprintf("208272_%d", time.Now().UnixNano())
 	task := &store.Task{
 		PublicID: idgen.TaskID(), UserID: userID, Source: enum.SourcePage,
 		ExternalTaskID: external, Status: enum.TaskRunning,
@@ -36,7 +37,7 @@ func seedStateTask(t *testing.T, env *Env, userID int64) *store.Task {
 	}
 	for i, st := range statuses {
 		it := &store.Item{
-			PublicID: idgen.ItemID(external, fmt.Sprintf("N%04d", i), 0), UserID: userID, TaskID: task.ID,
+			PublicID: idgen.ItemID(userPublicID, external, fmt.Sprintf("N%04d", i), 0), UserID: userID, TaskID: task.ID,
 			FactID: fmt.Sprintf("N%04d", i), Attempt: 0, RowSeq: i + 1,
 			ClaimText: "公司于 1999 年成立于深圳", Workflow: "pending", Status: st,
 			PromptVersion: "pv_test", Rigor: enum.RigorFull, Version: 1,
@@ -53,7 +54,7 @@ func seedStateTask(t *testing.T, env *Env, userID int64) *store.Task {
 func TestItemListFiltersByUserState(t *testing.T) {
 	env := Start(t)
 	seed := env.seedUserWithKey(t, 100)
-	task := seedStateTask(t, env, seed.User.ID)
+	task := seedStateTask(t, env, seed.User.ID, seed.User.PublicID)
 
 	want := map[string]int{
 		enum.UserItemProcessing: 3, // queued / verifying / retry_wait
@@ -91,7 +92,7 @@ func TestItemListFiltersByUserState(t *testing.T) {
 func TestItemListRejectsUnknownState(t *testing.T) {
 	env := Start(t)
 	seed := env.seedUserWithKey(t, 100)
-	task := seedStateTask(t, env, seed.User.ID)
+	task := seedStateTask(t, env, seed.User.ID, seed.User.PublicID)
 	var body map[string]any
 	code := env.doJSON(t, seed, "GET", "/api/v1/tasks/"+task.PublicID+"/items?state=running", "", nil, &body)
 	if code != 400 {
@@ -108,7 +109,7 @@ func TestItemListRejectsUnknownState(t *testing.T) {
 func TestItemListFiltersAcrossPages(t *testing.T) {
 	env := Start(t)
 	seed := env.seedUserWithKey(t, 100)
-	task := seedStateTask(t, env, seed.User.ID)
+	task := seedStateTask(t, env, seed.User.ID, seed.User.PublicID)
 
 	// Done has 3 items (rows 7, 8, 9). Page them two at a time.
 	seen := []string{}

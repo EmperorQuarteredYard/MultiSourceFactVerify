@@ -27,16 +27,21 @@ func KeyID() string { return "k_" + randomToken(6) }
 const MaxItemIDLen = 64
 
 // ItemID derives the public item id from the business identifiers so users can
-// recognize it (B1): it_<task_id>_<fact_id> for the current version, with a
-// history suffix for older ones (02 §2.3).
+// recognize it (B1): it_<user>_<task_id>_<fact_id> for the current version, with
+// a history suffix for older ones (02 §2.3).
 //
-// attempt = 0 is the current version and keeps the plain form. Every other
-// value is history and gets `_h<version>_<random>`. The random part is what
-// makes the suffix safe: a deleted or re-checked row is pushed to `max + 1`, so
-// the same version number is reused across a fact's lifetime and would collide
-// on uk_items_public_item_id if the suffix were the version alone.
-func ItemID(taskID, factID string, attempt int) string {
-	base := "it_" + sanitize(taskID) + "_" + sanitize(factID)
+// The user segment is what keeps uk_items_public_item_id satisfiable (Q17). The
+// platform's task_id is shared across accounts — that is why item uniqueness is
+// scoped by user in the first place — so without it two users working the same
+// platform task would collide on the global unique key.
+//
+// attempt = 0 is the current version and keeps the plain form. Every other value
+// is history and gets `_h<version>_<random>`. The random part is what makes the
+// suffix safe: a deleted or re-checked row is pushed to `max + 1`, so the same
+// version number is reused across a fact's lifetime and would collide on
+// uk_items_public_item_id if the suffix were the version alone.
+func ItemID(userPublicID, taskID, factID string, attempt int) string {
+	base := "it_" + sanitize(userPublicID) + "_" + sanitize(taskID) + "_" + sanitize(factID)
 	if attempt <= 0 {
 		return truncate(base, MaxItemIDLen)
 	}

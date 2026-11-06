@@ -19,11 +19,11 @@ import (
 // createPausedTaskWithBlockedItem seeds the state the orchestrator leaves after
 // a quota refusal, without going through the model: a paused task holding one
 // blocked current-version item.
-func createPausedTaskWithBlockedItem(t *testing.T, env *Env, userID int64, externalTaskID, factID string) *store.Task {
+func createPausedTaskWithBlockedItem(t *testing.T, env *Env, user *store.User, externalTaskID, factID string) *store.Task {
 	t.Helper()
 	ctx := context.Background()
 	task := &store.Task{
-		PublicID: idgen.TaskID(), UserID: userID, Source: enum.SourcePage,
+		PublicID: idgen.TaskID(), UserID: user.ID, Source: enum.SourcePage,
 		ExternalTaskID: externalTaskID, Status: enum.TaskPaused,
 		Rigor: enum.RigorFull, PromptVersion: "pv_test",
 	}
@@ -31,7 +31,7 @@ func createPausedTaskWithBlockedItem(t *testing.T, env *Env, userID int64, exter
 		t.Fatalf("seed task: %v", err)
 	}
 	it := &store.Item{
-		PublicID: idgen.ItemID(externalTaskID, factID, 0), UserID: userID, TaskID: task.ID,
+		PublicID: idgen.ItemID(user.PublicID, externalTaskID, factID, 0), UserID: user.ID, TaskID: task.ID,
 		FactID: factID, Attempt: 0, RowSeq: 1, ClaimText: "公司于 1999 年成立于深圳",
 		Workflow: "pending", Status: enum.ItemBlocked, LastErrorCode: "E_QUOTA_EXCEEDED",
 		LastErrorClass: "user_action", PromptVersion: "pv_test", Rigor: enum.RigorFull, Version: 1,
@@ -50,7 +50,7 @@ func TestTaskResumeOverWebSocket(t *testing.T) {
 	seed := env.seedUserWithKey(t, 100)
 	// A paused task with one blocked current-version item is what the orchestrator
 	// leaves behind after a quota refusal (09 §4).
-	task := createPausedTaskWithBlockedItem(t, env, seed.User.ID, "208272", "N0021")
+	task := createPausedTaskWithBlockedItem(t, env, seed.User, "208272", "N0021")
 
 	conn, _, err := websocket.Dial(ctx, wsURL(env.BaseURL)+"/ws", nil)
 	if err != nil {

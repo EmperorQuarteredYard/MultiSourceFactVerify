@@ -45,7 +45,7 @@ func TestResultEventCarriesTaskAndClaim(t *testing.T) {
 		t.Fatalf("seed task: %v", err)
 	}
 	it := &store.Item{
-		PublicID: idgen.ItemID(task.ExternalTaskID, "N0021", 0), UserID: seed.User.ID, TaskID: task.ID,
+		PublicID: idgen.ItemID(seed.User.PublicID, task.ExternalTaskID, "N0021", 0), UserID: seed.User.ID, TaskID: task.ID,
 		FactID: "N0021", Attempt: 0, RowSeq: 1, ClaimText: "公司于 1999 年成立于深圳",
 		Workflow: "pending", Status: enum.ItemQueued, PromptVersion: "pv_test", Rigor: enum.RigorFull, Version: 1,
 	}

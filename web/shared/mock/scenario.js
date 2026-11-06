@@ -153,7 +153,7 @@
 
   // DEMO: an evidence row without raw_key_text exercises the `n/a` path (03 §4.3).
   var DEMO_ITEM_EMPTY_RAW = {
-    item_id: 'it_208272_N0023',
+    item_id: 'it_u_DEMO0001_208272_N0023',
     task_id: TASK_PAGE.tasks[0].external_task_id,
     fact_id: 'N0023',
     status: 'ready',
@@ -192,10 +192,10 @@
   // the contract's `credits.balance.warn` fixture pins (20).
   var DEMO_LEDGER = [
     { id: 918, type: 'consume', delta: -55, balance_after: 20, ref_type: 'task', ref_id: '208272', note: '批量核查（11 条）', created_at: '2026-10-24T09:12:00Z' },
-    { id: 917, type: 'consume', delta: -5, balance_after: 75, ref_type: 'item', ref_id: 'it_208272_N0022', note: '', created_at: '2026-10-24T09:11:00Z' },
-    { id: 916, type: 'refund', delta: 5, balance_after: 80, ref_type: 'item', ref_id: 'it_208272_N0018', note: '失败不计费', created_at: '2026-10-23T14:02:00Z' },
+    { id: 917, type: 'consume', delta: -5, balance_after: 75, ref_type: 'item', ref_id: 'it_u_DEMO0001_208272_N0022', note: '', created_at: '2026-10-24T09:11:00Z' },
+    { id: 916, type: 'refund', delta: 5, balance_after: 80, ref_type: 'item', ref_id: 'it_u_DEMO0001_208272_N0018', note: '失败不计费', created_at: '2026-10-23T14:02:00Z' },
     { id: 915, type: 'grant', delta: 30, balance_after: 75, ref_type: 'admin', ref_id: 'u_ADMIN001', note: '内测赠送', created_at: '2026-10-23T11:40:00Z' },
-    { id: 914, type: 'consume', delta: -5, balance_after: 45, ref_type: 'item', ref_id: 'it_208272_N0018', note: '', created_at: '2026-10-23T11:39:00Z' },
+    { id: 914, type: 'consume', delta: -5, balance_after: 45, ref_type: 'item', ref_id: 'it_u_DEMO0001_208272_N0018', note: '', created_at: '2026-10-23T11:39:00Z' },
     { id: 913, type: 'recharge', delta: 50, balance_after: 50, ref_type: 'order', ref_id: 'ord_demo_01', note: '', created_at: '2026-10-23T09:00:00Z' },
   ];
 
@@ -217,16 +217,16 @@
   var TOOL_RATE = { search: 0.005, fetch: 0.005 };
 
   var DEMO_TOOL_CALLS = [
-    { id: 501, item_id: 'it_208272_N0021', fact_id: 'N0021', user_id: 'u_DEMO0001', kind: 'search', target: '公司 成立 时间 深圳', domain: '', from_cache: false, result_count: 8, chars_out: 1840, latency_ms: 920, created_at: '2026-10-24T09:11:20Z' },
-    { id: 502, item_id: 'it_208272_N0021', fact_id: 'N0021', user_id: 'u_DEMO0001', kind: 'search', target: '公司 成立 年份 官方', domain: '', from_cache: true, result_count: 8, chars_out: 1802, latency_ms: 12, created_at: '2026-10-24T09:11:24Z' },
-    { id: 503, item_id: 'it_208272_N0021', fact_id: 'N0021', user_id: 'u_DEMO0001', kind: 'fetch', target: 'https://example.gov.cn/about', domain: 'example.gov.cn', from_cache: false, result_count: 1, chars_out: 6120, latency_ms: 1640, created_at: '2026-10-24T09:11:31Z' },
-    { id: 504, item_id: 'it_208272_N0019', fact_id: 'N0019', user_id: 'u_DEMO0001', kind: 'search', target: '履约保函 有效期 届满 自动终止', domain: '', from_cache: false, result_count: 8, chars_out: 2104, latency_ms: 1180, created_at: '2026-10-24T09:14:02Z' },
-    { id: 505, item_id: 'it_208272_N0019', fact_id: 'N0019', user_id: 'u_DEMO0001', kind: 'fetch', target: 'https://wap.cmbc.com.cn/guarantee', domain: 'wap.cmbc.com.cn', from_cache: false, result_count: 1, chars_out: 7900, latency_ms: 2310, created_at: '2026-10-24T09:14:11Z' },
-    { id: 506, item_id: 'it_208272_N0019', fact_id: 'N0019', user_id: 'u_DEMO0001', kind: 'fetch', target: 'https://m.64365.com/faq/baohan', domain: 'm.64365.com', from_cache: false, result_count: 1, chars_out: 4302, latency_ms: 1520, created_at: '2026-10-24T09:14:18Z' },
-    { id: 507, item_id: 'it_208272_N0019', fact_id: 'N0019', user_id: 'u_DEMO0001', kind: 'fetch', target: 'https://gf.gzggzy.cn/notice/1', domain: 'gf.gzggzy.cn', from_cache: true, result_count: 1, chars_out: 5210, latency_ms: 9, created_at: '2026-10-24T09:14:22Z' },
-    { id: 508, item_id: 'it_208272_N0023', fact_id: 'N0023', user_id: 'u_DEMO0001', kind: 'search', target: '剑桥词典 CEFR 标注', domain: '', from_cache: false, result_count: 8, chars_out: 1980, latency_ms: 1010, created_at: '2026-10-24T09:16:40Z' },
-    { id: 509, item_id: 'it_208272_N0023', fact_id: 'N0023', user_id: 'u_DEMO0001', kind: 'fetch', target: 'https://dictionary.cambridge.org/help', domain: 'dictionary.cambridge.org', from_cache: false, result_count: 1, chars_out: 8000, latency_ms: 2870, error_code: '', created_at: '2026-10-24T09:16:52Z' },
-    { id: 510, item_id: 'it_208272_N0024', fact_id: 'N0024', user_id: 'u_DEMO0002', kind: 'fetch', target: 'https://broken.example/502', domain: 'broken.example', from_cache: false, result_count: 0, chars_out: 0, latency_ms: 15000, error_code: 'E_TOOL_UPSTREAM', created_at: '2026-10-24T09:18:03Z' },
+    { id: 501, item_id: 'it_u_DEMO0001_208272_N0021', fact_id: 'N0021', user_id: 'u_DEMO0001', kind: 'search', target: '公司 成立 时间 深圳', domain: '', from_cache: false, result_count: 8, chars_out: 1840, latency_ms: 920, created_at: '2026-10-24T09:11:20Z' },
+    { id: 502, item_id: 'it_u_DEMO0001_208272_N0021', fact_id: 'N0021', user_id: 'u_DEMO0001', kind: 'search', target: '公司 成立 年份 官方', domain: '', from_cache: true, result_count: 8, chars_out: 1802, latency_ms: 12, created_at: '2026-10-24T09:11:24Z' },
+    { id: 503, item_id: 'it_u_DEMO0001_208272_N0021', fact_id: 'N0021', user_id: 'u_DEMO0001', kind: 'fetch', target: 'https://example.gov.cn/about', domain: 'example.gov.cn', from_cache: false, result_count: 1, chars_out: 6120, latency_ms: 1640, created_at: '2026-10-24T09:11:31Z' },
+    { id: 504, item_id: 'it_u_DEMO0001_208272_N0019', fact_id: 'N0019', user_id: 'u_DEMO0001', kind: 'search', target: '履约保函 有效期 届满 自动终止', domain: '', from_cache: false, result_count: 8, chars_out: 2104, latency_ms: 1180, created_at: '2026-10-24T09:14:02Z' },
+    { id: 505, item_id: 'it_u_DEMO0001_208272_N0019', fact_id: 'N0019', user_id: 'u_DEMO0001', kind: 'fetch', target: 'https://wap.cmbc.com.cn/guarantee', domain: 'wap.cmbc.com.cn', from_cache: false, result_count: 1, chars_out: 7900, latency_ms: 2310, created_at: '2026-10-24T09:14:11Z' },
+    { id: 506, item_id: 'it_u_DEMO0001_208272_N0019', fact_id: 'N0019', user_id: 'u_DEMO0001', kind: 'fetch', target: 'https://m.64365.com/faq/baohan', domain: 'm.64365.com', from_cache: false, result_count: 1, chars_out: 4302, latency_ms: 1520, created_at: '2026-10-24T09:14:18Z' },
+    { id: 507, item_id: 'it_u_DEMO0001_208272_N0019', fact_id: 'N0019', user_id: 'u_DEMO0001', kind: 'fetch', target: 'https://gf.gzggzy.cn/notice/1', domain: 'gf.gzggzy.cn', from_cache: true, result_count: 1, chars_out: 5210, latency_ms: 9, created_at: '2026-10-24T09:14:22Z' },
+    { id: 508, item_id: 'it_u_DEMO0001_208272_N0023', fact_id: 'N0023', user_id: 'u_DEMO0001', kind: 'search', target: '剑桥词典 CEFR 标注', domain: '', from_cache: false, result_count: 8, chars_out: 1980, latency_ms: 1010, created_at: '2026-10-24T09:16:40Z' },
+    { id: 509, item_id: 'it_u_DEMO0001_208272_N0023', fact_id: 'N0023', user_id: 'u_DEMO0001', kind: 'fetch', target: 'https://dictionary.cambridge.org/help', domain: 'dictionary.cambridge.org', from_cache: false, result_count: 1, chars_out: 8000, latency_ms: 2870, error_code: '', created_at: '2026-10-24T09:16:52Z' },
+    { id: 510, item_id: 'it_u_DEMO0001_208272_N0024', fact_id: 'N0024', user_id: 'u_DEMO0002', kind: 'fetch', target: 'https://broken.example/502', domain: 'broken.example', from_cache: false, result_count: 0, chars_out: 0, latency_ms: 15000, error_code: 'E_TOOL_UPSTREAM', created_at: '2026-10-24T09:18:03Z' },
   ];
 
   // DEMO: per-day cache shift, so the console can show whether a change moved
@@ -241,7 +241,7 @@
   // DEMO: audit rows. Table `audit_logs` exists and `item_edit` is written by
   // PATCH /items/{id}; there is no read endpoint yet (gap D-7).
   var DEMO_AUDIT = [
-    { id: 3041, actor_type: 'user', actor_id: 'u_demo01', action: 'item_edit', target: 'it_208272_N0021', detail_json: '{"explanation":"..."}', created_at: '2026-10-24T09:20:00Z' },
+    { id: 3041, actor_type: 'user', actor_id: 'u_demo01', action: 'item_edit', target: 'it_u_DEMO0001_208272_N0021', detail_json: '{"explanation":"..."}', created_at: '2026-10-24T09:20:00Z' },
     { id: 3040, actor_type: 'user', actor_id: 'u_demo01', action: 'invite_upgrade', target: 'u_demo01', detail_json: '{}', created_at: '2026-10-24T08:55:00Z' },
     { id: 3039, actor_type: 'admin', actor_id: 'u_admin', action: 'credit_grant', target: 'u_demo02', detail_json: '{"delta":30,"reason":"内测赠送"}', created_at: '2026-10-23T14:02:00Z' },
     { id: 3038, actor_type: 'user', actor_id: 'u_demo02', action: 'register', target: 'u_demo02', detail_json: '{"registered_via":"public"}', created_at: '2026-10-23T13:10:00Z' },
@@ -282,7 +282,7 @@
 
   function buildItem(factID, status, extra) {
     var base = {
-      item_id: 'it_208272_' + factID,
+      item_id: 'it_u_DEMO0001_208272_' + factID,
       task_id: TASK_PAGE.tasks[0].external_task_id,
       fact_id: factID,
       status: status,

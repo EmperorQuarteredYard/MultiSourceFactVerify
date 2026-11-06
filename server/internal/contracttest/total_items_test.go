@@ -32,11 +32,11 @@ func assertCountersAgree(t *testing.T, env *Env, taskID int64) int {
 	return counts.Total
 }
 
-func seedCountingTask(t *testing.T, env *Env, userID int64, externalID string, facts int) *store.Task {
+func seedCountingTask(t *testing.T, env *Env, user *store.User, externalID string, facts int) *store.Task {
 	t.Helper()
 	ctx := context.Background()
 	task := &store.Task{
-		PublicID: idgen.TaskID(), UserID: userID, Source: enum.SourcePage,
+		PublicID: idgen.TaskID(), UserID: user.ID, Source: enum.SourcePage,
 		ExternalTaskID: externalID, Status: enum.TaskRunning,
 		Rigor: enum.RigorFull, PromptVersion: "pv_test",
 	}
@@ -45,7 +45,7 @@ func seedCountingTask(t *testing.T, env *Env, userID int64, externalID string, f
 	}
 	for i := 0; i < facts; i++ {
 		it := &store.Item{
-			PublicID: idgen.ItemID(externalID, factName(i), 0), UserID: userID, TaskID: task.ID,
+			PublicID: idgen.ItemID(user.PublicID, externalID, factName(i), 0), UserID: user.ID, TaskID: task.ID,
 			FactID: factName(i), Attempt: 0, RowSeq: i + 1, ClaimText: "公司于 1999 年成立于深圳",
 			Workflow: "pending", Status: enum.ItemReady, PromptVersion: "pv_test",
 			Rigor: enum.RigorFull, Version: 1,
@@ -67,7 +67,7 @@ func TestTotalItemsFollowsRecheckAndDelete(t *testing.T) {
 	env := Start(t)
 	ctx := context.Background()
 	seed := env.seedUserWithKey(t, 100)
-	task := seedCountingTask(t, env, seed.User.ID, "208272", 2)
+	task := seedCountingTask(t, env, seed.User, "208272", 2)
 	if got := assertCountersAgree(t, env, task.ID); got != 2 {
 		t.Fatalf("total = %d, want 2", got)
 	}

@@ -81,7 +81,7 @@ const SHARED = [
 function routesForUser() {
   return [
     '#/login', '#/register', '#/tasks', '#/tasks/t_DEMO208272',
-    '#/items/it_208272_N0021', '#/items/it_208272_N0023',
+    '#/items/it_u_DEMO0001_208272_N0021', '#/items/it_u_DEMO0001_208272_N0023',
     '#/keys', '#/credits', '#/upload', '#/settings', '#/manual', '#/debug',
   ];
 }
@@ -117,7 +117,7 @@ test('admin console renders every route without throwing', async () => {
     JSON.stringify({ access_token: 'admin', refresh_token: 'rf_admin', user_id: 'u_ADMIN001' })
   );
   const routes = [
-    '#/login', '#/dashboard', '#/tools', '#/items', '#/items/it_208272_N0021',
+    '#/login', '#/dashboard', '#/tools', '#/items', '#/items/it_u_DEMO0001_208272_N0021',
     '#/users', '#/users/u_DEMO0001', '#/audit', '#/prompts', '#/gaps',
   ];
   for (const route of routes) {

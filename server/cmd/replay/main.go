@@ -270,7 +270,7 @@ func runOne(ctx context.Context, db *store.DB, orch *orchestrator.Orchestrator, 
 		ReferenceDomains: row.LinkDomains(),
 	}
 	it := &store.Item{
-		PublicID: idgen.ItemID(task.ExternalTaskID, row.FactID, 1), UserID: u.ID, TaskID: task.ID,
+		PublicID: idgen.ItemID(u.PublicID, task.ExternalTaskID, row.FactID, 1), UserID: u.ID, TaskID: task.ID,
 		FactID: row.FactID, Attempt: 0, RowSeq: row.Line, ClaimText: row.Claim, Workflow: "pending",
 		Status: enum.ItemQueued, PromptVersion: task.PromptVersion, Rigor: rigor, Version: 1,
 	}

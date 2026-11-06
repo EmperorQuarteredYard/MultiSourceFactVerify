@@ -169,8 +169,13 @@ func (s *Service) submitOne(ctx context.Context, task *store.Task, c ClaimInput)
 		rowSeq = seq
 	}
 
+	user, err := s.DB.UserByID(ctx, task.UserID)
+	if err != nil {
+		res.Error = apperr.Internal(err)
+		return res
+	}
 	it := &store.Item{
-		PublicID:      idgen.ItemID(task.ExternalTaskID, c.FactID, 0),
+		PublicID:      idgen.ItemID(user.PublicID, task.ExternalTaskID, c.FactID, 0),
 		UserID:        task.UserID,
 		TaskID:        task.ID,
 		FactID:        c.FactID,
@@ -328,13 +333,17 @@ func (s *Service) RecheckItem(ctx context.Context, userID, apiKeyID int64, publi
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
+	user, err := s.DB.UserByID(ctx, old.UserID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
 	if apiKeyID <= 0 {
 		// A recheck from the user site carries no key; keep the one the fact was
 		// originally submitted with so the charge stays attributable (02 §4).
 		apiKeyID = old.APIKeyID
 	}
 	it := &store.Item{
-		PublicID:      idgen.ItemID(task.ExternalTaskID, old.FactID, 0),
+		PublicID:      idgen.ItemID(user.PublicID, task.ExternalTaskID, old.FactID, 0),
 		UserID:        old.UserID,
 		TaskID:        old.TaskID,
 		FactID:        old.FactID,
@@ -348,7 +357,7 @@ func (s *Service) RecheckItem(ctx context.Context, userID, apiKeyID int64, publi
 		Version:       1,
 		APIKeyID:      apiKeyID,
 	}
-	if err := s.DB.RecheckCreate(ctx, old, it, idgen.ItemID(task.ExternalTaskID, old.FactID, 1)); err != nil {
+	if err := s.DB.RecheckCreate(ctx, old, it, idgen.ItemID(user.PublicID, task.ExternalTaskID, old.FactID, 1)); err != nil {
 		s.Logger.Error("recheck create failed", "item_id", old.ID, "err", err)
 		return nil, apperr.Conflict("重新核查条目已存在")
 	}
@@ -374,11 +383,15 @@ func (s *Service) DeleteItem(ctx context.Context, userID int64, publicItemID str
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
+	user, err := s.DB.UserByID(ctx, it.UserID)
+	if err != nil {
+		return nil, apperr.Internal(err)
+	}
 	// The restored row inherits the fact's identity, so links the user already
 	// holds keep resolving. The deleted row is renamed to a history id first,
 	// which frees the current one.
 	restored, err := s.DB.DeleteItemCurrent(ctx, it,
-		idgen.ItemID(task.ExternalTaskID, it.FactID, 1), it.PublicID)
+		idgen.ItemID(user.PublicID, task.ExternalTaskID, it.FactID, 1), it.PublicID)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
