@@ -1,8 +1,9 @@
 # 交接文档
 
 **交接时间**：2026-11-06
-**交接状态**：服务端功能完整（Alpha D 节全部关闭）；三个前端是**静态演示版**，请求仍由页面内 mock 应答。
-下一步的主线是**让三个前端接真实后端**，而不是继续加服务端功能。
+**交接状态**：服务端功能完整（Alpha D 节全部关闭）；三个前端**已接真实后端**（Alpha H 节，2026-11-06），
+默认仍是页面内 mock 演示，`?api=live` 或 sidepanel 的「数据来源」切到真实 API。
+下一步的主线是**page 模式在真实作业平台上联调**，而不是继续加功能。
 
 **下一位接手者**：先读 §1 现状，再读 §9「第一天做什么」。
 
@@ -15,7 +16,8 @@
 | 数据库 | **PostgreSQL 17 + pgvector**（`pgvector/pgvector:pg17`，端口 15432）。MySQL 迁移已归档到 `server/migrations/mysql-archive/`，只作历史参考 |
 | 服务端 | **27 条 `/api/v1` + 14 条 `/admin/v1` 路由已实现**，`go build` / `go vet` / `go test ./... -count=1` 全绿；`contracttest` 74 条顶层测试通过 |
 | 条目版本 | `attempt = 0` 是当前版本，`> 0` 是历史；删除走「标记 `deleted_at` + 恢复最近历史版本」 |
-| 三个前端 | 静态演示版：零构建原生 JS，请求由 `web/shared/mock/` 在页面内应答，**不连后端** |
+| 三个前端 | 零构建原生 JS，**可切演示 / 真实后端**：请求层 `web/shared/api/client.js`（H-1–H-4），默认 mock 演示 |
+| 三端联测 | `server/internal/livetest` 起真实 `cmd/api` + `web/test/live.test.js` 驱动页面同款请求层；4 条场景覆盖 §E 三条验收 |
 | 作业平台 DOM | 已按实际运行的拓展核清，见 `docs/design/14-作业平台DOM结构.md` |
 | RAG | 设计完成（13 号文档），**代码一行未写**；三张 RAG 表都没建 |
 
@@ -26,8 +28,9 @@
 | `GOROOT="C:/Program Files/Go" go build ./...` / `go vet ./...` | 通过 |
 | `GOROOT="C:/Program Files/Go" go test ./... -count=1` | **全绿** |
 | `contracttest`（需 PG 容器） | **74 条顶层测试通过**，约 25 秒 |
-| `node --test web/test/*.test.js` | 52 条通过 |
+| `node --test web/test/*.test.js` | **69 条（65 通过 / 4 跳过）** |
 | `cd extension && node --test test/export.test.js` | 20 条通过 |
+| `go test ./internal/livetest -count=1`（需 `MSFV_LIVE_*`） | **4 条全通过** |
 
 > `go test ./...` **必须带 `-count=1`**。Go 会缓存测试结果；目录搬迁这类「代码没变、环境变了」
 > 的故障会被缓存掩盖。
@@ -74,7 +77,7 @@ MultiSourceFactVerify/
 
 | 你要改的 | 去这里 |
 |---|---|
-| 路由 / 鉴权 / 幂等中间件 | `server/internal/transport/httpapi/routes.go`、`authmw.go` |
+| 路由 / 鉴权 / 幂等 / CORS 中间件 | `server/internal/transport/httpapi/{routes,authmw,idempotency,cors}.go` |
 | REST 处理器（用户侧） | `server/internal/transport/httpapi/{task_handlers,credits_handlers,auth_handlers,preferences}.go` |
 | REST 处理器（管理端） | `server/internal/transport/httpapi/{admin_handlers,admin_console}.go` |
 | WS 网关（hello / claim.submit / item.review / 补发） | `server/internal/transport/ws/gateway.go` |
@@ -89,7 +92,9 @@ MultiSourceFactVerify/
 | 契约加载 / 生成 | `internal/contracts/{,match,gen,apifox}/` |
 | 集成测试与夹具 | `internal/contracttest/`（`env_test.go` 是起服务和 seed 的完整逻辑） |
 | 前端 mock / 页面 | `web/shared/mock/scenario.js`、`web/{user,admin}/app.js`、`extension/sidepanel/app.js` |
-| **拓展端页面适配器** | `extension/src/{selectors,claim-adapter,evidence-probe,export}.js`，结构见 `design/14` |
+| **三端请求层 / 模式切换 / refresh** | `web/shared/api/client.js` |
+| **三端对真实后端的联测** | `server/internal/livetest/`、`web/test/live.test.js`、`web/test/client.test.js` |
+| **拓展端页面适配器** | `extension/src/{selectors,claim-adapter,evidence-probe,export,download}.js`，结构见 `design/14` |
 
 ---
 
@@ -182,7 +187,8 @@ Authorization: Bearer <ZHIPU_API_KEY>
 
 | 项 | 状态 | 影响 |
 |---|---|---|
-| 三个前端未接真实后端 | **当前如此** | 页面能点，但数据全是页面内 mock；`docs/ALPHA-PLAN.md` §H 是待办清单 |
+| page 模式真实站点联调 | **只能真机做** | 结构已知（14 号），反爬/限流表现需真实账号观察 |
+| **服务端多值 `state=` 未实现** | 前端本地四态过滤（条目单任务 ≤5000，单页 200 条） | 条目量大到一页装不下时再回服务端；`discuss/discussion.md` A3 |
 | `GOROOT` 指向 GOPATH | 环境问题 | 所有 Go 命令必须显式带 `GOROOT="C:/Program Files/Go"` |
 | Docker Desktop 常被关闭 | 环境问题 | 容器起不来时 `contracttest` 全部跳过；先启动 Docker |
 | 作业平台的反爬 / 限流表现 | 只能真机观察，本仓库没有对应记录 | 14 号文档的结构是实测的；站点对自动化请求的响应需在真实账号下观察 |
@@ -226,7 +232,7 @@ Authorization: Bearer <ZHIPU_API_KEY>
 ## 9. 第一天做什么
 
 1. 读 `CLAUDE.md`（自动加载）→ 本文 §1 → `docs/ALPHA-PLAN.md` §H
-2. **启动 Docker Desktop**，再跑基线（约 1 分钟）：
+2. **启动 Docker Desktop**，再跑基线（约 2 分钟）：
    ```bash
    docker compose -f compose/docker-compose.yml up -d postgres redis
    cd server
@@ -235,18 +241,23 @@ Authorization: Bearer <ZHIPU_API_KEY>
    MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
    MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
      GOROOT="C:/Program Files/Go" go test ./internal/contracttest -count=1
+   # 三端联测（会自己构建并起一个 cmd/api 子进程）
+   MSFV_LIVE_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
+   MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
+     GOROOT="C:/Program Files/Go" go test ./internal/livetest -count=1
+   cd .. && node tools/build-web-assets.js && node --test web/test/*.test.js
    ```
    不绿先查环境（GOROOT、容器、数据库），**不要直接改代码**。
-3. **主线是 Alpha §H：让三个前端接真实后端**。按 H-1 → H-6 的顺序做：
-   请求层可切换（含可配置 base URL）→ 服务端 CORS → 真实 WS → 登录态与 refresh →
-   用户态筛选 → 三端对真实后端的自动化测试。
-4. 接后端时以 `server/testdata/contracts/` 为接口事实来源；前端字段名以契约与
+3. **主线是 page 模式在真实作业平台上联调**：`extension/src/claim-adapter.js` 的选择器与
+   `docs/design/14` 对齐，写入/提交判据按 14 号文档的 5 条；反爬与限流只能在真实账号下观察。
+   三端的接口对接已由 §H 的联测守住，**再加接口不需要手工回归三端**。
+4. 改接口时以 `server/testdata/contracts/` 为接口事实来源；前端字段名以契约与
    `docs/design/02 §1.3`（用户可见条目）为准。
 5. 每完成一项按 `CLAUDE.md` 的规则往 `docs/feat.md` 末尾追加带时间戳的记录
    （**必须带 `**代码**` 与 `**测试**` 两行**），并**单独 commit**（格式见
    `docs/规范你的Git Commit.md`：`<type>(<scope>): <subject>`）。
 
-如果只有 30 分钟：做第 1–2 步 + 读 `docs/design/06` 的接口与错误码部分，再决定从哪一个前端先接。
+如果只有 30 分钟：做第 1–2 步 + 读 `docs/design/06` 的接口与错误码部分，再决定先动哪一块。
 
 **不要做的事**：不要在没跑通基线前加功能；不要手改 `testdata/generated/`；
 不要重开 B1–B10 或 ADR-040–042；不要在 MySQL 上继续加表。
@@ -292,8 +303,14 @@ go test ./internal/contracttest -count=1
 
 # 4. 前端与扩展端
 cd .. && node tools/build-web-assets.js
-node --test web/test/*.test.js          # 52 条
+node --test web/test/*.test.js          # 69 条（含 4 条 live，未配置时 skip）
 cd extension && node --test test/export.test.js   # 20 条
+
+# 5. 三端对真实后端的联测（自行构建并启动 cmd/api，约 3 秒）
+cd ../server
+MSFV_LIVE_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
+MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
+GOROOT="C:/Program Files/Go" go test ./internal/livetest -count=1     # 4 条
 ```
 
 **几个容易踩的坑**：
@@ -303,6 +320,8 @@ cd extension && node --test test/export.test.js   # 20 条
 | `package context is not in std` | `GOROOT` 指向 GOPATH | 命令前加 `GOROOT="C:/Program Files/Go"` |
 | `go test ./...` 显示 ok，但改动后明明该 fail | Go 的测试缓存 | **永远带 `-count=1`** |
 | 契约测试整包 skip | 没设 DSN/Redis，或 Docker 没起 | 见第 0 与第 3 步 |
+| `livetest` / `live.test.js` 整包 skip | 没设 `MSFV_LIVE_DSN` / `MSFV_LIVE_REDIS_URL` | 见第 5 步；`npm test` 里那 4 条 skip 是同一原因 |
+| `livetest` 报 `build cmd/api` 失败且 `context is not in std` | 子进程继承了错误的 `GOROOT` | 命令前带 `GOROOT="C:/Program Files/Go"`（子进程会继承） |
 | 契约测试拒绝启动 | 库名不含 `contract`/`test`，或 Redis 用 0 号库 | 安全护栏，故意的 |
 | `gen` 包测试失败说产物被改 | 手改过 `testdata/generated/` | 重跑 `go run ./cmd/contractgen` |
 | `npm test` 报 `web assets are stale` | 改了契约或前端共享代码没重新生成 | `node tools/build-web-assets.js` |

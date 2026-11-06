@@ -1,14 +1,13 @@
 # 开发进度记录
 
-**最后更新**：2026-11-06 00:27
-**当前阶段**：P0–P6 主体代码已落地；数据库已迁 PostgreSQL 17 + pgvector；P2 生成器与自动化测试跑通；P5b/P5c 已用真实 key 跑通 1 条真实陈述；P7 扩展端 xlsx 导出已实现并通过真实服务端端到端验证；P8 验收场景 6 条与样本集加载器已跑通。**三个静态前端（用户站 / 管理端 / sidepanel）已落地并可人工走通，请求仍由页面内 mock 应答**。
+**最后更新**：2026-11-06 23:50
+**当前阶段**：P0–P6 主体代码已落地；数据库已迁 PostgreSQL 17 + pgvector；P2 生成器与自动化测试跑通；P5b/P5c 已用真实 key 跑通 1 条真实陈述；P7 扩展端 xlsx 导出已实现并通过真实服务端端到端验证；P8 验收场景 6 条与样本集加载器已跑通。**三个静态前端（用户站 / 管理端 / sidepanel）已接真实后端**（Alpha H 节），可在演示与真实模式间切换。
 
 **2026-11 状态转折**：Q1–Q35 全部拍板，设计侧新增 13 文档（历史证据库与 RAG）与 ADR-040/041/042，
 数据库决定迁 **PostgreSQL 17 + pgvector**，`attempt` 语义改为「0 = 当前版本」。
-**代码尚未跟上**：仍是 MySQL、仍是旧 `attempt` 语义、RAG 三表未建。
-已决未落地的动作项见 `discuss/discussion.md` §2（A1–A19）；第一阶段是 P0 方言迁移 + 版本语义改造。
+已决未落地的动作项见 `discuss/discussion.md` §2（A1–A19；A11 已落地）。
 
-剩余：page 模式真实 DOM、Apifox 导入实测、真实样本批量回放、Alpha D 节接口补齐、P0–P3 迁移与 RAG。
+剩余：page 模式真实站点联调、Apifox 导入实测、真实样本批量回放、服务端多值 `state=`、RAG（P1…）。
 
 记录规则见 `CLAUDE.md`「进度记录」一节：每完成一项就追加一条带时间戳的记录，**每条都要带 `**代码**`（实现位置）与 `**测试**`（测试位置）两行**，历史条目不改，只追加。
 
@@ -1210,6 +1209,86 @@ H-1…H-6 六项待办；`handoff.md` 整篇重写，主线改为「让三个前
 **代码**：`docs/design/14-作业平台DOM结构.md`（新建）、`docs/design/{README,03}*.md`、`docs/ALPHA-PLAN.md`（重写）、`docs/handoff.md`（重写）、`docs/{feat,MVP-PLAN,MVP-ACCEPTANCE}.md`、`CLAUDE.md`、`extension/{manifest.json,demo/platform.html,background.js,sidepanel/app.js}`、`web/{user,admin,shared/mock}/*.js`、`package.json`
 **测试**：无新增自动化断言（本轮是文档与文案改动）。回归：`node tools/build-web-assets.js` 后
 `node --test web/test/*.test.js` 52 条通过、`cd extension && node --test test/export.test.js` 20 条通过。
+
+---
+
+### 2026-11-06 23:50 · Alpha H 节完成：三个前端接真实后端（H-1～H-6）
+
+**背景**：三个前端此前是纯演示版，请求由页面内 mock 应答。本轮按 `ALPHA-PLAN §H` 的顺序做完六项，
+三个页面现在都能在**同一个入口**下切换「演示 / 真实后端」。
+
+**1. H-2 服务端 CORS**
+
+新增 `withCORS` 中间件挂在 trace / recovery 之内：反射 `Origin`（这样 `file://` 的 `null` 与
+`chrome-extension://<id>` 都能用）、`OPTIONS` 预检回 204 并回显 `Access-Control-Request-Headers`、
+暴露 `X-Trace-Id` / `Idempotent-Replay` / `Retry-After`。配置项 `CORS_ALLOWED_ORIGINS`（默认 `*`），
+非浏览器请求（无 `Origin`）原样透传，契约测试与 curl 不受影响。**不用 cookie 鉴权，反射 Origin
+不会带来环境权限**，这一点写进了 `cors.go` 的包注释。
+
+**2. H-1 / H-4 共享请求层**
+
+新建 `web/shared/api/client.js`，三端统一委托它：
+
+| 能力 | 说明 |
+|---|---|
+| 模式 | `demo`（页面内 mock）/ `live`（真实 `fetch`），由 `<body data-msfv-mode>` 或 `?api=` 决定，默认 demo |
+| 地址 | `normalizeBase` 接受 `http://host` 或 `…/api/v1`；`/admin/v1/*` 挂在 origin 下、不在 `/api/v1` 里 |
+| 鉴权 | 注入 bearer；`/auth/refresh` 走 body 里的 `refresh_token` |
+| 401 | 普通请求自动 refresh 一次并重试；**`/auth/*` 不参与**（登录失败不该清掉已有会话）；refresh 失败清会话并回登录页 |
+| 幂等 | 06 §1 列出的六个写接口自动生成 `Idempotency-Key`，其余不生成 |
+| 会话隔离 | `scoped(store)` 给同一页面之外的调用方（测试、双账号）一个绑定自己会话的句柄，避免全局单例串号 |
+
+mock 的 `install()` 现在返回带 `route()` 的句柄并自我注册到 client，`configure()` 不再需要调用方回填。
+mock 的 `/auth/refresh` 改为按 body 语义（此前按 `Authorization` 头，与 06 §2.1 不符）。
+
+**3. H-3 真实 WS**
+
+`client.openSocket()` 在 demo 返回脚本化 socket、在 live 返回真实 `WebSocket`（`ws://<origin>/api/v1/ws`）。
+sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」在没有 `simulateDrop` 的真实 socket 上退回
+`close()`。配置页新增「数据来源 / 服务端地址」，`chrome.storage` 持久化。
+
+**4. H-5 接口偏差修正**（都是连上真实后端才会暴露的）
+
+| 位置 | 原先 | 修正 |
+|---|---|---|
+| 用户站 Key | 禁用发 `DELETE`、删除发 `DELETE ?purge=1` | 禁用 `PATCH {status:"disabled"}`、删除 `DELETE`（Q12） |
+| 用户站条目筛选 | 给服务端发 `state=processing`，服务端只认单值内部 `status`，**筛选静默失效** | 拉一页后在前端按 05 §1.6 四态映射过滤 |
+| 用户站设置 | 发 `low_warn_enabled` / `low_warn_override`，服务端字段是 `low_credit_notify` / `low_credit_warn` / `default_rigor` 且**拒绝未知键** | 改用服务端字段，补「默认档位」，偏好读 `GET /me` 而非不存在的 `/me/preferences` |
+| 用户站上传 | `column_mapping` 只传命中的列，服务端要求七键齐全 → 整个请求 400 | 补 `completeMapping()` |
+| 管理端条目 | 筛选发用户四态 `state=` | 改用内部 `status=`（管理端看内部状态） |
+| 管理端审计 | 动作下拉写死五个 | 用 `GET /admin/v1/audit` 返回的 `actions` |
+| 管理端用户详情 | 列的是全站条目 | 带 `user_id=` 过滤 |
+
+**5. 服务端三处真实缺陷**（由 H-6 暴露）
+
+| 缺陷 | 现象 | 修复 |
+|---|---|---|
+| `GET /tasks/{id}/stats` 的 `task_id` 是内部 `t_…` | 与条目 DTO、export-data 的「用户可见标识」不一致 | 改回 `external_task_id`；`/tasks/{id}` 保持内部 id 以便回填路径参数（Q13），并在注释里写明这处差异 |
+| `GET /credits/ledger` 空页返回 `null` | 06 §2.2 写的是数组，前端 `entries.length` 会炸 | `store.Ledger` 初始化为非 nil 空切片 |
+| stub 模式下人工编辑被「免费润色」替换 | 润色调用在 stub 下返回的是核查 JSON，把用户写的说明整个覆盖 | 新增 `model.StubPolishMode`（回显用户文本）与 `channels.BuildPolishRouter`，`cmd/api` 的 `Rewriter` 改用它 |
+
+**6. H-6 三端对真实后端的自动化测试**
+
+新增 `server/internal/livetest`（Go）与 `web/test/live.test.js`（Node）：
+
+- Go 侧构建并启动真实 `cmd/api` 子进程（随机端口，注意本机 `GOROOT` 指向 GOPATH，构建前显式传 `GOROOT`），
+  迁移契约库、种邀请码，再把地址/可执行文件/DSN 交给 JS 侧；缺 `MSFV_LIVE_DSN` / `MSFV_LIVE_REDIS_URL` 时 skip。
+- JS 侧**复用页面同款 `client.js`**（另加 `client.test.js` 13 条单测），覆盖 ALPHA-PLAN §E 三条验收：
+  用户站注册→建 key→上传→任务/条目→人工编辑→导出数据；管理端登录→仪表盘→条目详情（含 `argument`/`provider`）
+  →用户→审计→赠送/改角色；sidepanel 真实 WS 握手→`claim.submit`→`item.review`。
+- 为了让断言稳定，子进程固定 `MODEL_PROVIDER=stub` / `TOOL_PROVIDER=stub`（`.env` 的 key 只被补充、不覆盖
+  命令行已设的变量），并调高 `SIGNUP_RISK_IP_LIMIT`——套件所有注册都来自 127.0.0.1，默认 20/h 会被风控挡掉。
+
+**代码**：`web/shared/api/client.js`（新建）、`web/{user,admin}/index.html`、`web/{user,admin}/app.js`、
+`web/shared/mock/api.js`、`extension/sidepanel/{app.js,html}`、`extension/src/download.js`（新建）、
+`extension/background.js`、`tools/build-web-assets.js`、`server/internal/transport/httpapi/{cors.go,cors_test.go,routes.go,server.go,task_handlers.go}`、
+`server/internal/config/config.go`、`server/cmd/api/main.go`、`server/internal/{channels/channels.go,model/stub.go,store/billing.go}`、
+`server/internal/livetest/{env.go,live_test.go}`（新建）
+**测试**：`web/test/client.test.js`（13 条）、`web/test/live.test.js`（4 条，需真实后端）、
+`server/internal/transport/httpapi/cors_test.go`（4 条）、`server/internal/livetest`（1 条入口）。
+实测：`go test ./... -count=1` 全绿（`contracttest` 74 条顶层仍全通过）；`npm test` **69 条（65 通过 / 4 跳过）**；
+扩展端 20 条通过；`MSFV_LIVE_DSN=… MSFV_LIVE_REDIS_URL=… go test ./internal/livetest -count=1` **4 条全通过**。
+
 
 ---
 

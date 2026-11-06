@@ -6,9 +6,9 @@
 本文 D 节的接口缺口**全部关闭**；数据库为 PostgreSQL 17 + pgvector；条目版本语义为
 「`attempt = 0` 是当前版本」（02 §2.3）。
 
-三个前端的**静态骨架**已落地——`web/user/`、`web/admin/`、`extension/sidepanel/`，零构建，
-请求当前由 `web/shared/mock/` 在页面内应答，**不连后端**。
-下一步工作是让它们改调真实 API，清单见本文 H 节。
+三个前端的**静态骨架**已落地——`web/user/`、`web/admin/`、`extension/sidepanel/`，零构建。
+**2026-11-06 起三个前端都能接真实后端**（本文 §H）：默认仍是页面内 mock 演示，加 `?api=live`
+或切换 sidepanel 的「数据来源」即打到 `cmd/api`；三端对真实后端的自动化联测见 §H。
 
 作业平台的 DOM 结构已按实际运行的拓展核清，见
 [`design/14-作业平台DOM结构.md`](design/14-作业平台DOM结构.md)。
@@ -22,9 +22,9 @@
 
 | 部分 | 交付物 | 服务端就绪度 |
 |---|---|---|
-| **A. 用户前端** | 注册 / 登录 / Key 管理 / 积分与流水 / 任务与条目 / 用户手册 | 接口齐备；前端仍用 mock，需接真实 API |
-| **B. 管理员前端** | 登录 / 仪表盘 / 条目查询 / 用户查询 / 审计日志 / 提示词只读 | 接口齐备；前端仍用 mock，需接真实 API |
-| **C. sidepanel 拓展** | 配置 / 工作台 / 条目卡片 / 证据行 / 反馈 / 导出 / 日志 | WS 与 REST 齐备；需接真实 API + 真实 DOM 联调 |
+| **A. 用户前端** | 注册 / 登录 / Key 管理 / 积分与流水 / 任务与条目 / 用户手册 | 接口齐备；**已接真实后端**（§H） |
+| **B. 管理员前端** | 登录 / 仪表盘 / 条目查询 / 用户查询 / 审计日志 / 提示词只读 | 接口齐备；**已接真实后端**（§H） |
+| **C. sidepanel 拓展** | 配置 / 工作台 / 条目卡片 / 证据行 / 反馈 / 导出 / 日志 | WS 与 REST 齐备；**已接真实后端 + 真实 WS**（§H）；真实站点联调仍需真机 |
 | **D. 服务端补齐** | A/B 需要的缺口接口 | **全部完成** |
 
 ---
@@ -327,20 +327,22 @@ Chrome MV3，`side_panel` 常驻（03 §1）。要的是**能在真实页面上�
 ```
 web/
 ├── shared/
+│   ├── api/           client.js（模式切换 / base URL / refresh / 幂等键 / WS 工厂）
 │   ├── mock/          contracts.js（生成） / scenario.js / api.js / ws.js
 │   ├── ui/            ui.js / base.css
 │   └── vendor/        export.js / xlsx.full.min.js（生成，复制自 extension/）
 ├── user/              index.html / app.js
 ├── admin/             index.html / app.js
-└── test/              mock.test.js / pages.test.js / adapter.test.js
+└── test/              mock.test.js / pages.test.js / adapter.test.js / client.test.js / live.test.js
 extension/
 ├── manifest.json      MV3，权限按 03 §9
-├── background.js      service worker（sidePanel 开关 + 消息中继）
+├── background.js      service worker（sidePanel 开关 + 消息中继 + 导出下载）
 ├── sidepanel.html     侧边栏入口
 ├── sidepanel/app.js   工作台 / 样例页 / 配置 / 日志
-├── src/               selectors.js / claim-adapter.js / evidence-probe.js / export.js
+├── src/               selectors.js / claim-adapter.js / evidence-probe.js / export.js / download.js
 ├── demo/platform.html 样例作业页（按 14 号文档复刻）
 └── vendor/            生成，复制自 web/shared/
+server/internal/livetest/   三端对真实 cmd/api 的联测（H-6）
 tools/
 ├── build-web-assets.js  契约 → contracts.js；web/shared → extension/vendor
 └── dom-stub.js          测试用最小 DOM
@@ -357,24 +359,44 @@ tools/
 
 ```bash
 node tools/build-web-assets.js   # 契约 → web/shared/mock/contracts.js；web/shared → extension/vendor、web/shared/vendor
-npm test                          # 52 条
+npm test                          # 69 条（含 4 条需真实后端、未配置时 skip）
 cd extension && npm test          # 20 条（导出测试）
 ```
 
 ---
 
-## H. 下一步：三端接真实后端
+## H. 三端接真实后端（已完成 2026-11-06）
 
-当前三个页面的请求都由 `web/shared/mock/api.js` 在页面内应答。接真实后端要做的事：
+三个页面现在都能在**同一个入口**下切换数据来源：
 
-| # | 事项 | 位置 |
+| 端 | 演示（默认） | 真实后端 |
 |---|---|---|
-| H-1 | 请求层可切换：`MSFV.api.install()` 换成真实 `fetch`，base URL 可配置（`http://127.0.0.1:18080/api/v1`） | `web/user/app.js`、`web/admin/app.js`、`extension/sidepanel/app.js` 的 `request()` |
-| H-2 | 服务端允许跨域：静态页与拓展从 `file://` / `chrome-extension://` 发起请求，需要 CORS 头与 OPTIONS 预检 | 服务端路由中间件 |
-| H-3 | WS 换成真实连接：`MSFV.ws.connect()` → `new WebSocket(ws://127.0.0.1:18080/api/v1/ws)` | `extension/sidepanel/app.js`、`web/shared/mock/ws.js` 的调用点 |
-| H-4 | 登录态持久化：真实 JWT 与 refresh 轮换，刷新失败要回登录页 | 三端 `ui.store` 用法 |
-| H-5 | 用户态筛选：四态映射在前端做；服务端多值 `state=` 可后补（discussion A3） | `web/user/app.js`、`GET /tasks/{id}/items` |
-| H-6 | 三端对真实后端的自动化测试：起 `cmd/api` → 用测试账号跑主流程 | 新增测试脚本 |
+| 用户站 `web/user/index.html` | 直接打开 | `?api=live&apiBase=http://127.0.0.1:18080` |
+| 管理端 `web/admin/index.html` | 直接打开 | 同上 |
+| sidepanel | 配置页「演示」 | 配置页「真实后端」+ 服务端地址，存 `chrome.storage` |
+
+也可以把 `<body data-msfv-mode="live">` 写死。请求层是 `web/shared/api/client.js`，三端共用。
+
+| # | 事项 | 状态 | 落点 |
+|---|---|---|---|
+| H-1 | 请求层可切换，base URL 可配置 | ✅ | `web/shared/api/client.js`（`configure` / `request` / `normalizeBase`） |
+| H-2 | 服务端 CORS 与预检 | ✅ | `server/internal/transport/httpapi/cors.go`；`CORS_ALLOWED_ORIGINS`（默认 `*`） |
+| H-3 | WS 换真实连接 | ✅ | `client.openSocket()`；sidepanel 走它，demo/live 同形 |
+| H-4 | 登录态与 refresh 轮换，失败回登录页 | ✅ | `client.refresh()`（每会话单飞）；`/auth/*` 的 401 不触发刷新 |
+| H-5 | 用户态筛选在前端做；接口偏差修正 | ✅ | `web/user/app.js`（四态本地过滤）、`web/admin/app.js`（内部 `status=`） |
+| H-6 | 三端对真实后端的自动化测试 | ✅ | `server/internal/livetest` + `web/test/live.test.js` |
+
+H-5 原计划「服务端多值 `state=` 可后补」——现在仍**没做**，前端按 05 §1.6 本地过滤即可；
+若条目量增长到单页装不下，再回到服务端（`discuss/discussion.md` A3 仍在）。
+
+**联测命令**（跳过时说明环境未就绪）：
+
+```bash
+cd server
+MSFV_LIVE_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
+MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
+  GOROOT="C:/Program Files/Go" go test ./internal/livetest -count=1
+```
 
 **接手前先读**：`docs/handoff.md`（现状与坑）、`docs/design/06-接口与协议.md`（接口与错误码）、
 `docs/design/05-用户站与管理站.md`（页面职责）。
