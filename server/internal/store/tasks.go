@@ -160,12 +160,6 @@ func (d *DB) SetTaskStatus(ctx context.Context, id int64, status string) error {
 	return err
 }
 
-// IncrementTaskItems bumps the item counter.
-func (d *DB) IncrementTaskItems(ctx context.Context, id int64, delta int) error {
-	_, err := d.ExecContext(ctx, `UPDATE tasks SET total_items = total_items + ? WHERE id = ?`, delta, id)
-	return err
-}
-
 // ListTasks returns a user's tasks ordered newest first, with cursor on id.
 func (d *DB) ListTasks(ctx context.Context, userID int64, cursor int64, limit int) ([]Task, error) {
 	q := taskCols + ` WHERE user_id = ?`

@@ -200,7 +200,8 @@ func (s *Service) submitOne(ctx context.Context, task *store.Task, c ClaimInput)
 		res.Error = apperr.Internal(err)
 		return res
 	}
-	_ = s.DB.IncrementTaskItems(ctx, task.ID, 1)
+	// tasks.total_items is maintained by the items trigger (0005, gap 44):
+	// counting here as well would double-count and still miss recheck/delete.
 	res.Item = it
 	res.Created = true
 

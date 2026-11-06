@@ -1416,6 +1416,28 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 
 ---
 
+### 2026-11-07 01:35 · 缺口 44：`total_items` 改为触发器派生
+
+改动前有两个口径：`/tasks/{id}/stats` 读 `tasks.total_items`，`/tasks/{id}` 用 `COUNT(items)` 聚合；
+前者只在 `submitOne` 里 `+1`，**重新核查**（新增当前版本）与**删除回退**（复制历史版本）都不动它。
+于是任务在重核查或删除之后两个数字对不上，而 `stats` 这一路没有任何测试覆盖这条路径。
+
+选「让列跟着 items 走」而不是「删掉列」：`total_items` 还被任务列表与导出当分母用，删掉要改
+五六处读路径；而用触发器维护只需一处，且重核查 / 删除回退 / 删除唯一版本三种情形自动正确。
+
+| 项 | 落点 |
+|---|---|
+| 触发器 | `sync_task_total_items()` + `trg_items_total_items`（`AFTER INSERT OR UPDATE OF attempt, deleted_at, task_id OR DELETE`），口径与 `store.currentItem` 一致：`attempt = 0 AND deleted_at IS NULL` |
+| 手工加一 | 删除 `store.IncrementTaskItems` 与 `submitOne` 里的调用——留着会与触发器重复计数 |
+| 回填 | 迁移末尾按同一口径重算一次，上线瞬间两个口径就一致 |
+
+**代码**：`server/migrations/0005_task_total_items_trigger.sql`、`server/internal/store/tasks.go`、
+`server/internal/service/service.go`（`submitOne`）
+**测试**：`server/internal/contracttest/total_items_test.go`（1 条，贯穿重核查 → 删除回退 → 删除唯一版本，
+每步都断言 `tasks.total_items == CountItems().Total`）；`contracttest` 84 → 85 条顶层通过
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。
@@ -1467,7 +1489,7 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 | 41 | ~~`paused` 没有出口~~ | 2026-11-07 修复：`store.ResumeTask` 在同一事务里把 `paused → running` 并重置 `blocked` 条目，经 WS `task.resume` / REST `POST /tasks/{id}/resume` 触发 | 已关闭（`contracttest/resume_test.go` 3 条 + `resume_ws_test.go` 2 条） |
 | 42 | ~~`consume_records.api_key_id` 恒为 NULL~~ | 2026-11-07 修复：条目新增 `items.api_key_id`（迁移 0005），WS `claim.submit` 与 `upload/xlsx` 把认证用的 key 写到条目上，`ChargeAndReady` 从条目取；用户站 JWT 请求保持 NULL，重试/重新核查沿用原条目的 key | 已关闭（`contracttest/consume_key_test.go` 3 条） |
 | 43 | **`xlsx_uploads` / `item_results` / `prompt_versions` / `domain_rules` / `system_config` 无任何读写** | 全仓 grep 确认：`xlsx_uploads` 零引用；`item_results` 只 INSERT 不 SELECT；另外三张表只在注释里出现 | `item_results.links_json` 实际存的是整个 illusion（`billing.go:169`），名不副实。要么接入读取路径，要么在 02 标记为「预留」 |
-| 44 | **`total_items` 与实时聚合双口径** | `/stats` 返回 `tasks.total_items`（`task_handlers.go:152`），`/tasks/{id}` 用 `CountItems` 聚合；前者只在 `submitOne` 加一（`service.go:192`），recheck / delete 都不动 | 选一个作为权威；建议弃用 `total_items`，或改为触发器维护 |
+| 44 | ~~`total_items` 与实时聚合双口径~~ | 2026-11-07 修复：迁移 `0005_task_total_items_trigger.sql` 让 `tasks.total_items` 由 items 表的触发器派生（口径 = `attempt = 0 AND deleted_at IS NULL`），删除 `IncrementTaskItems` 与 `submitOne` 里的手工加一；重核查、删除回退、删除唯一版本三处都自动同步 | 已关闭（`contracttest/total_items_test.go` 1 条） |
 
 ---
 
