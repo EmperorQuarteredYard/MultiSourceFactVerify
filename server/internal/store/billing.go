@@ -210,7 +210,9 @@ func (d *DB) Ledger(ctx context.Context, userID int64, kind string, win LedgerWi
 		return nil, err
 	}
 	defer rows.Close()
-	var out []LedgerEntry
+	// Non-nil so an empty page serialises as `[]`, not `null` (06 §2.2 always
+	// shows an array; a client that does `entries.length` must not crash).
+	out := []LedgerEntry{}
 	for rows.Next() {
 		var e LedgerEntry
 		var created time.Time

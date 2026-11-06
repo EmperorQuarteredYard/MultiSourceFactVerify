@@ -56,6 +56,9 @@ const StubNoEvidenceJSON = `{"adoption_status":"无法确定","rewritten_claim":
 func (s *StubClient) Complete(ctx context.Context, req *Request) (*Response, error) {
 	started := time.Now()
 	text := s.text()
+	if s.Mode == StubPolishMode {
+		text = lastUserMessage(req)
+	}
 	return &Response{
 		Text:      text,
 		Usage:     Usage{InputTokens: estimateTokens(req), OutputTokens: 320},
@@ -66,8 +69,15 @@ func (s *StubClient) Complete(ctx context.Context, req *Request) (*Response, err
 	}, nil
 }
 
-func (s *StubClient) text() string {
-	switch s.Mode {
+// StubPolishMode makes the stub echo the user message instead of returning a
+// verification result.
+//
+// Offline, the only honest answer to "polish this text" is "here is your text":
+// a stub cannot improve prose, and returning the verification JSON here would
+// overwrite a real user edit with an unrelated object.
+const StubPolishMode = "polish"
+
+func (s *StubClient) text() string {	switch s.Mode {
 	case "invalid":
 		return `{"adoption_status":"结论不明","rewritten_claim":"","illusion":{}}`
 	case "missing_anchor":
@@ -77,6 +87,18 @@ func (s *StubClient) text() string {
 	default:
 		return StubFullJSON
 	}
+}
+
+// lastUserMessage returns the concatenated user turns; the polish path sends
+// exactly one.
+func lastUserMessage(req *Request) string {
+	var out []string
+	for _, m := range req.Messages {
+		if m.Role == RoleUser {
+			out = append(out, m.Content)
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 func estimateTokens(req *Request) int {

@@ -148,8 +148,12 @@ func (s *Server) handleTaskStats(w http.ResponseWriter, r *http.Request) {
 	if date == "" {
 		date = start.Format("2006-01-02")
 	}
+	// `task_id` is the user-facing identifier, i.e. the external one, matching
+	// the item DTO and export-data (02 §1.5). `/tasks/{id}` keeps `task_id` for
+	// the internal id because its response also has to round-trip as a path
+	// parameter (Q13), so this is the one place the two differ.
 	writeJSON(w, http.StatusOK, map[string]any{
-		"task_id": t.PublicID, "date": date,
+		"task_id": t.ExternalTaskID, "date": date,
 		"submitted_today": submitted, "completed_today": completed, "total_items": t.TotalItems,
 	})
 }

@@ -54,3 +54,17 @@ func BuildModel(cfg *config.Config, logger *slog.Logger) *model.Router {
 	r, _, _ := Build(cfg, logger)
 	return r
 }
+
+// BuildPolishRouter is BuildModel for the free explanation polish (D8/Q2).
+//
+// The polish task is a plain text edit, not a verification: offline the stub has
+// to echo the user's text rather than answer with a verification JSON, otherwise
+// a real edit would be replaced by an unrelated object. Online the router is the
+// same one Build returns.
+func BuildPolishRouter(cfg *config.Config, logger *slog.Logger) *model.Router {
+	if cfg.ModelProvider == "stub" {
+		return model.NewRouter(model.NewStubClient(model.StubPolishMode), nil)
+	}
+	r, _, _ := Build(cfg, logger)
+	return r
+}
