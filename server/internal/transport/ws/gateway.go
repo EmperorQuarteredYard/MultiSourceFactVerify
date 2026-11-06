@@ -159,6 +159,8 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			g.handleTaskResume(ctx, user, frame.Payload, out)
 		case "item.review":
 			g.handleItemReview(ctx, user, frame.Payload, out)
+		case "probe.report":
+			g.handleProbeReport(ctx, user, frame.Payload, out)
 		default:
 			out <- outEnvelope{V: 1, Type: "error", TS: now(), Payload: map[string]any{
 				"code": apperr.CodeValidation, "message": "未知消息类型",
@@ -340,6 +342,75 @@ func (g *Gateway) handleFeedback(ctx context.Context, user *store.User, payload 
 			_ = g.Claims.RepublishItem(ctx, it)
 		}
 	}
+}
+
+// handleProbeReport stores the three-layer probe result for evidence rows the
+// client actually looked at (Q21 / A13, 06 §3.3).
+//
+// The extension computes page reachability (03 §4.2), raw_key_text hits (§4.3)
+// and authority (§4.4) for every row it renders. Until this message existed the
+// first two had nowhere to go: `evidence_links.page_state` / `hit_result` were
+// written as `unchecked` / `n/a` at parse time and never updated, so the domain
+// statistics the cache and blacklist work depends on had no data source.
+//
+// The report is per row and best-effort: an unknown content_id or an
+// out-of-enum value is skipped, never fatal, because a stale client must not be
+// able to break the session. `client_msg_id` shares the claim idempotency table
+// (D7), so a resend after a reconnect replays instead of double-writing.
+func (g *Gateway) handleProbeReport(ctx context.Context, user *store.User, payload json.RawMessage, out chan<- any) {
+	var p struct {
+		ClientMsgID string `json:"client_msg_id"`
+		ItemID      string `json:"item_id"`
+		Results     []struct {
+			ContentID string `json:"content_id"`
+			PageState string `json:"page_state"`
+			HitResult string `json:"hit_result"`
+		} `json:"results"`
+	}
+	if json.Unmarshal(payload, &p) != nil || p.ItemID == "" {
+		out <- outEnvelope{V: 1, Type: "error", TS: now(), Payload: map[string]any{
+			"code": apperr.CodeValidation, "message": "请求体格式不正确",
+		}}
+		return
+	}
+	it, err := g.DB.ItemByPublicID(ctx, p.ItemID)
+	if err != nil || it.UserID != user.ID {
+		// Same rule as every other item operation: a foreign id is E_NOT_FOUND,
+		// not a silent success (06 §1).
+		out <- outEnvelope{V: 1, Type: "error", TS: now(), Payload: map[string]any{
+			"code": apperr.CodeNotFound, "message": "条目不存在", "item_id": p.ItemID,
+		}}
+		return
+	}
+	if p.ClientMsgID != "" && g.Idem != nil {
+		claimed, recorded := g.Idem.Claim(ctx, user.ID, p.ClientMsgID)
+		if !claimed {
+			// Replay the first outcome; the rows are already written.
+			out <- outEnvelope{V: 1, Type: "probe.reviewed", TS: now(), Payload: recorded}
+			return
+		}
+	}
+
+	stored, skipped := 0, 0
+	for _, r := range p.Results {
+		if r.ContentID == "" ||
+			(r.PageState != "" && !enum.IsPageState(r.PageState)) ||
+			(r.HitResult != "" && !enum.IsHitResult(r.HitResult)) {
+			skipped++
+			continue
+		}
+		ok, err := g.DB.UpdateProbe(ctx, it.ID, r.ContentID, r.PageState, r.HitResult)
+		if err != nil || !ok {
+			skipped++
+			continue
+		}
+		stored++
+	}
+	reply := map[string]any{"item_id": it.PublicID, "stored": stored, "skipped": skipped}
+	if p.ClientMsgID != "" && g.Idem != nil {
+		_ = g.Idem.Save(ctx, user.ID, p.ClientMsgID, reply)
+	}
+	out <- outEnvelope{V: 1, Type: "probe.reviewed", TS: now(), Payload: reply}
 }
 
 // handleTaskResume takes a paused task back to running (gap 41). `paused` is

@@ -197,11 +197,48 @@ const (
 	BasisDefault   = "default"
 )
 
-// Evidence runtime states.
+// Evidence runtime states (02 §5.1). The first two are what the worker writes at
+// parse time; the rest come from the extension's three-layer probe, which had no
+// way to report them (Q21 / A13).
 const (
-	PageUnchecked = "unchecked"
-	HitNA         = "n/a"
+	PageUnchecked    = "unchecked"
+	HitNA            = "n/a"
+	PageOpening      = "opening"
+	PageOK           = "ok"
+	PageError        = "error"
+	PageErrorCustom  = "error_custom"
+	PageRedirectHome = "redirect_home"
+	PageDownload     = "download"
+	PageLoginNeeded  = "login_required"
+	// `unchecked` is accepted from a client too: the probe denies a link without
+	// having opened it (bridge refusal), and saying "we did not look" is more
+	// honest than inventing `error`.
+
+	HitAll     = "all"
+	HitPartial = "partial"
+	HitNone    = "none"
 )
+
+var pageStates = map[string]bool{
+	PageUnchecked: true, PageOpening: true, PageOK: true, PageError: true,
+	PageErrorCustom: true, PageRedirectHome: true, PageDownload: true, PageLoginNeeded: true,
+}
+
+var hitResults = map[string]bool{HitNA: true, HitAll: true, HitPartial: true, HitNone: true}
+
+// IsPageState reports whether s is a documented evidence.page_state.
+func IsPageState(s string) bool { return pageStates[s] }
+
+// IsHitResult reports whether s is a documented evidence.hit_result.
+func IsHitResult(s string) bool { return hitResults[s] }
+
+// ProbeResults is the per-content_id report a client sends (06 §3.3,
+// `probe.report`). Empty fields mean "the probe did not determine this".
+type ProbeResult struct {
+	ContentID string
+	PageState string
+	HitResult string
+}
 
 // RigorsFor returns the allowed rigors for an authority level.
 func RigorsFor(authority string, liteAllowed bool) []string {

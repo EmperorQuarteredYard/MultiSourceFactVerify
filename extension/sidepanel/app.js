@@ -360,6 +360,7 @@
             log('warn', '自动置无关（page_error）：' + ev.content_id);
           }
           paint();
+          reportProbe(item, ev, value);
         })
         .catch(function (e) {
           state.probe[ev.content_id] = { state: 'error', hit: null, detail: String(e && e.message ? e.message : e) };
@@ -368,6 +369,28 @@
         });
     });
     paint();
+  }
+
+  /**
+   * 上行三级校验的第一、二层（06 §3.3 `probe.report`，Q21/A13）。
+   * 服务端在解析时就写死 unchecked / n/a，没有这条消息时，这里算出的可达性与
+   * 命中结果会直接丢掉，domain_rules 的统计永远没有数据源。
+   * 第三层（authority）本来就在证据项上，不上行（B3）。
+   * 离线或没有条目时静默跳过：探测结果丢一次不影响用户，卡住探测流才会。
+   */
+  function reportProbe(item, ev, value) {
+    if (!state.connected || !state.socket || !item || !item.item_id) return;
+    var hit = value.hit && value.hit.result;
+    var pageState = value.state;
+    if (!pageState && !hit) return;
+    state.socket.send(JSON.stringify({
+      v: 1, type: 'probe.report',
+      payload: {
+        client_msg_id: 'cm_probe_' + ev.content_id + '_' + Date.now(),
+        item_id: item.item_id,
+        results: [{ content_id: ev.content_id, page_state: pageState || '', hit_result: hit || '' }],
+      },
+    }));
   }
 
   /** 14 §7: these hosts never yield readable text; reachable = pass. */

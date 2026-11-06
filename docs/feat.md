@@ -1535,6 +1535,31 @@ id 与行都不同）；`contracttest` 92 → 93 条顶层通过；`go test ./..
 
 ---
 
+### 2026-11-07 04:15 · A13 / Q21：`probe.report` 上行通道
+
+改动前：`evidence_links.page_state` / `hit_result` 在解析时就写成 `unchecked` / `n/a`，之后**全仓
+没有任何写入点**。拓展端每次渲染证据行都会算出可达性与 `raw_key_text` 命中（03 §4.2–4.4），
+算完直接丢掉——服务端有列、前端有产出，中间没有通道。
+
+| 项 | 落点 |
+|---|---|
+| WS 消息 | `probe.report`（C→S）/ `probe.reviewed`（S→C），`ws/gateway.go` 的 `handleProbeReport` |
+| 校验 | 枚举集中在 `enum.IsPageState` / `IsHitResult`；非法值与未知 `content_id` **逐条跳过并计数**，不整批失败 |
+| 写入 | `store.UpdateProbe`：`CASE WHEN ? = '' THEN 原值 ELSE 新值`，空串表示「本次没算出」，不覆盖 |
+| 归属 | 他人的 `item_id` 回 `error{E_NOT_FOUND}`，与其它条目操作一致 |
+| 幂等 | 复用 D7 的 `client_msg_id` 表，重连重发只重放首次结果 |
+| 拓展端 | `probeEvidence` 拿到结果后调 `reportProbe`；离线或没有条目时静默跳过 |
+
+**边界**：服务端不因 `hit_result = none` 直接改反馈——自动置无关仍由客户端发 `feedback.submit`
+（03 §4.5 联动），服务端只存事实。
+
+**代码**：`server/internal/domain/enum/enum.go`、`server/internal/store/tasks.go`（`UpdateProbe`）、
+`server/internal/transport/ws/gateway.go`（`handleProbeReport`）、`extension/sidepanel/app.js`（`reportProbe`）
+**测试**：`server/internal/contracttest/probe_report_test.go`（4 条：写入与回读、空字段不覆盖、非法枚举与跨用户、
+幂等重放）；`contracttest` 96 → 100 条顶层通过
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。

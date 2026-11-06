@@ -845,6 +845,34 @@ func (d *DB) UpdateFeedback(ctx context.Context, itemID int64, contentID, value,
 	return true, tx.Commit()
 }
 
+// UpdateProbe records the three-layer probe result for one evidence row
+// (Q21 / A13). Empty pageState / hitResult leave the column alone, so a client
+// that only learned reachability does not overwrite a hit result it never
+// computed.
+//
+// This is the write half of `probe.report`; without it the extension computed
+// page_state and hit_result for every row it showed and then threw them away,
+// leaving `domain_rules` statistics with no data source.
+func (d *DB) UpdateProbe(ctx context.Context, itemID int64, contentID, pageState, hitResult string) (bool, error) {
+	if pageState == "" && hitResult == "" {
+		return false, nil
+	}
+	res, err := d.ExecContext(ctx,
+		`UPDATE evidence_links
+		    SET page_state = CASE WHEN ? = '' THEN page_state ELSE ? END,
+		        hit_result = CASE WHEN ? = '' THEN hit_result ELSE ? END
+		  WHERE item_id = ? AND content_id = ?`,
+		pageState, pageState, hitResult, hitResult, itemID, contentID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
 // nullableKey turns the "no key" sentinel into SQL NULL, so the column means
 // "submitted with a key" rather than "submitted with key 0" (0005).
 func nullableKey(id int64) any {
