@@ -1,11 +1,13 @@
 /**
- * Side panel（静态演示版）。
+ * Side panel。
  *
  * 三个区块来自 03 §1：工作台 / 配置 / 日志，另加一个「样例页」区块，用来在
  * 没有真实作业平台的情况下验证 C5 适配器与 C6 三级校验。
  *
- * 连接走 `MSFV.ws`（与生产同形的 onopen/send/onmessage），数据走 `MSFV.api`。
- * 两者都只在本页内存里跑，不发网络请求。
+ * 数据来源与连接目标都由 `web/shared/api/client.js` 决定（ALPHA-PLAN H-1/H-3）：
+ * 默认 demo，REST 由页面内 mock 应答、WS 走脚本化 mock 连接；在拓展里
+ * `chrome.storage` 里把 `mode` 设成 `live` 后，REST 打到配置的服务端地址、
+ * WS 走真实 `/api/v1/ws`，并用配置的 key 握手。
  */
 (function () {
   'use strict';
@@ -17,6 +19,7 @@
   var root = document.getElementById('root');
   var toasts = document.getElementById('toasts');
   var prefs = ui.store('panel');
+  var client = MSFV.client;
 
   var state = {
     pane: 'workbench',
@@ -40,9 +43,29 @@
   };
 
   var MAX_LOGS = 800;
+  // 03 §3.1: reconnect backoff, in milliseconds.
+  var BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000];
   var mock = MSFV.api.install({ log: function (line) { log('debug', line); } });
   var world = mock.world;
   var SEL = window.MSFVSelectors || { version: '?' };
+
+  // 拓展里没有 query string，模式与地址都从 chrome.storage 读（配置页可改）。
+  client.configure({
+    mock: mock,
+    mode: prefs.get('mode', 'demo') === 'live' ? 'live' : 'demo',
+    baseUrl: prefs.get('baseUrl', client.DEFAULT_BASE),
+  });
+
+  /**
+   * 统一的后端调用。live 模式用配置的 key 走 `X-Api-Key`；demo 模式仍由 mock 应答，
+   * 两边的错误形状一致（`{code,status,body}`）。
+   */
+  function api(method, path, body) {
+    return client.request(method, path, body, {
+      apiKey: prefs.get('appKey', ''),
+      headers: prefs.get('appKey', '') ? { 'X-Api-Key': prefs.get('appKey', '') } : undefined,
+    });
+  }
 
   /** The probe is a content-script module; in the demo it is loaded locally. */
   function probeApi() {
@@ -62,18 +85,28 @@
   // ---- Connection ---------------------------------------------------------
 
   function connect() {
-    // Demo default so the panel is usable on first open; the config pane
-    // overwrites it once the user saves their own key.
-    if (!prefs.get('appKey', '')) prefs.set('appKey', 'ak_live_demo');
+    var cfg = client.config();
+    // 演示模式下第一次打开给一个能通过 mock 校验的 key；live 模式必须由使用者
+    // 在配置页填入真实 key，否则握手必然返回 E_KEY_INVALID。
+    if (!cfg.live && !prefs.get('appKey', '')) prefs.set('appKey', 'ak_live_demo');
     state.phase = 'connecting';
-    state.detail = '正在连接…';
+    state.detail = cfg.live ? '正在连接 ' + cfg.wsUrl : '正在连接…';
     paint();
 
-    var socket = MSFV.ws.connect(world, {});
+    var socket;
+    try {
+      socket = client.openSocket(world, {});
+    } catch (e) {
+      state.phase = 'offline';
+      state.detail = '无法建立连接：' + e.message;
+      log('err', state.detail);
+      paint();
+      return;
+    }
     state.socket = socket;
 
     socket.onopen = function () {
-      log('info', 'WS 已连接');
+      log('info', 'WS 已连接' + (cfg.live ? '（' + cfg.wsUrl + '）' : ''));
       socket.send(JSON.stringify({
         v: 1, type: 'hello',
         payload: {
@@ -82,6 +115,11 @@
           last_event_id: state.lastEventId,
         },
       }));
+    };
+
+    socket.onerror = function () {
+      // The real WebSocket does not say why; onclose carries the code.
+      log('warn', 'WS 错误');
     };
 
     socket.onmessage = function (ev) {
@@ -102,7 +140,8 @@
 
   function scheduleReconnect() {
     if (state.disposed) return;
-    var delay = MSFV.ws.BACKOFF_MS[Math.min(state.backoffIndex, MSFV.ws.BACKOFF_MS.length - 1)];
+    var steps = BACKOFF_MS;
+    var delay = steps[Math.min(state.backoffIndex, steps.length - 1)];
     state.backoffIndex += 1;
     log('info', '将在 ' + delay / 1000 + ' 秒后重连（退避 1/2/4/8/16/30）');
     state.reconnectTimer = setTimeout(function () {
@@ -177,9 +216,9 @@
   }
 
   function fullResync() {
-    fetch('/api/v1/tasks')
-      .then(function (r) { return r.json(); })
-      .then(function (data) { log('info', '全量对齐：任务 ' + data.tasks.length + ' 个'); });
+    api('GET', '/tasks')
+      .then(function (data) { log('info', '全量对齐：任务 ' + data.tasks.length + ' 个'); })
+      .catch(function (e) { log('err', '全量对齐失败：' + (e.code || e.message)); });
   }
 
   function upsertItem(item) {
@@ -213,9 +252,8 @@
   function refreshStats() {
     var task = currentTaskId();
     if (!task) return;
-    fetch('/api/v1/tasks/' + encodeURIComponent(task) + '/stats', {
-      headers: { 'X-Api-Key': prefs.get('appKey', 'ak_live_demo') },
-    }).then(function (r) { return r.json(); }).then(function (data) {
+    // 今日提交数只能来自服务端（03 §1），本地累加会在换题/重连后失真。
+    api('GET', '/tasks/' + encodeURIComponent(task) + '/stats').then(function (data) {
       state.lastStats = data;
       paint();
     }).catch(function () { /* stats are advisory only */ });
@@ -360,17 +398,9 @@
       paint();
       return;
     }
-    fetch('/api/v1/feedback', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Api-Key': prefs.get('appKey', 'ak_live_demo'),
-        'Idempotency-Key': 'idem-' + evidence.content_id + '-' + feedback,
-      },
-      body: JSON.stringify({
-        items: [{ item_id: it.item_id, content_id: evidence.content_id, feedback: feedback, reason: 'manual' }],
-      }),
-    }).then(function () {
+    api('POST', '/feedback', {
+      items: [{ item_id: it.item_id, content_id: evidence.content_id, feedback: feedback, reason: 'manual' }],
+    }, { idempotencyKey: 'idem-' + evidence.content_id + '-' + feedback }).then(function () {
       log('ok', '反馈已提交：' + evidence.content_id + ' → ' + feedback);
       paint();
     }).catch(function (e) {
@@ -383,11 +413,9 @@
     if (!queued.length) return;
     prefs.set('pendingFeedback', []);
     queued.forEach(function (fb) {
-      fetch('/api/v1/feedback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Api-Key': prefs.get('appKey', 'ak_live_demo') },
-        body: JSON.stringify({ items: [fb] }),
-      }).then(function () { log('ok', '补传反馈 ' + fb.content_id); });
+      api('POST', '/feedback', { items: [fb] })
+        .then(function () { log('ok', '补传反馈 ' + fb.content_id); })
+        .catch(function (e) { log('err', '补传反馈失败 ' + fb.content_id + '：' + (e.code || e.message)); });
     });
   }
 
@@ -599,11 +627,7 @@
               explanation: explanation.value,
               evidence_links: links.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean),
             };
-            fetch('/api/v1/items/' + encodeURIComponent(it.item_id), {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json', 'X-Api-Key': prefs.get('appKey', 'ak_live_demo') },
-              body: JSON.stringify(body),
-            }).then(function (r) { return r.json(); }).then(function (updated) {
+            api('PATCH', '/items/' + encodeURIComponent(it.item_id), body).then(function (updated) {
               upsertItem(updated);
               state.editing = null;
               log('ok', '人工编辑已保存 ' + updated.item_id + ' v' + updated.version);
@@ -645,21 +669,32 @@
 
   function exportArea() {
     var task = state.task;
+    var cfg = client.config();
     return h('div.sp-section', {}, h('div.card', {}, [
       h('h3', {}, '导出'),
-      h('p.small.faint', {}, '拉 export-data → 校验 seq_ok → 本地 SheetJS 组装（B4）。'),
+      h('p.small.faint', {}, '拉 export-data → 校验 seq_ok → 本地 SheetJS 组装（B4）。服务端只提供分页数据，文件在这里生成。'),
       h('button.small', {
         disabled: !state.connected || !task,
         onclick: function () {
           if (!window.MSFVExport) { ui.toast(toasts, '导出模块未加载', 'error'); return; }
           MSFVExport.exportTask({
             XLSX: window.XLSX,
-            baseUrl: '/api/v1',
+            // live 模式必须用绝对地址：sidepanel 的文档 origin 是 chrome-extension://，
+            // 相对路径不会打到 API 上。
+            baseUrl: cfg.live ? cfg.baseUrl : '/api/v1',
             taskId: currentTaskId(),
-            apiKey: prefs.get('appKey', 'ak_live_demo'),
+            apiKey: prefs.get('appKey', ''),
             fetchImpl: window.fetch,
-            save: function (name) {
-              log('ok', '已生成 ' + name + '.xlsx');
+            // 缺省 saver 走 <a download>；MV3 的 side panel 里它会被静默拦截，
+            // 所以两边都注入一个明确的保存动作。
+            save: function (name, wb) {
+              if (cfg.live && window.MSFVDownload) {
+                window.MSFVDownload.save(name, wb, window.XLSX);
+                log('ok', '已保存 ' + name + '.xlsx');
+                ui.toast(toasts, '已保存 ' + name + '.xlsx', 'ok');
+                return;
+              }
+              log('ok', '已生成 ' + name + '.xlsx（演示不落盘）');
               ui.toast(toasts, '已生成 ' + name + '（演示不落盘）', 'ok');
             },
           }).catch(function (e) {
@@ -674,8 +709,10 @@
   // ---- Config -------------------------------------------------------------
 
   function config() {
-    var appKey = h('input', { type: 'text', value: prefs.get('appKey', 'ak_live_demo'), placeholder: 'ak_live_…' });
+    var cfg = client.config();
+    var appKey = h('input', { type: 'text', value: prefs.get('appKey', cfg.live ? '' : 'ak_live_demo'), placeholder: 'ak_live_…' });
     var taskId = h('input', { type: 'text', value: prefs.get('taskId', '208272') });
+    var baseUrl = h('input', { type: 'text', value: cfg.baseUrl, placeholder: client.DEFAULT_BASE });
     var rigors = state.hello ? state.hello.rigors : S.RIGORS[prefs.get('authority', 'cobuilder')];
     var rigor = h('select', {}, rigors.map(function (r) {
       return h('option', { value: r, selected: r === prefs.get('rigor', 'full') }, ui.rigorLabel(r));
@@ -683,6 +720,30 @@
     rigor.value = prefs.get('rigor', 'full');
 
     return h('div.sp-body', {}, [
+      h('div.sp-section', {}, [
+        h('h3', {}, '数据来源'),
+        h('div.segmented', {}, [
+          { v: 'demo', l: '演示' }, { v: 'live', l: '真实后端' },
+        ].map(function (opt) {
+          return h('button', {
+            class: cfg.mode === opt.v ? 'on' : '',
+            onclick: function () {
+              prefs.set('mode', opt.v);
+              client.configure({ mode: opt.v, baseUrl: prefs.get('baseUrl', client.DEFAULT_BASE) });
+              log('info', '数据来源切换为 ' + opt.v);
+              if (state.socket) state.socket.close(1000, 'mode');
+              state.seenEvents.clear();
+              state.backoffIndex = 0;
+              state.phase = 'offline';
+              state.detail = '重新连接中';
+              connect();
+            },
+          }, opt.l);
+        })),
+        h('p.small.faint', {}, '演示模式由页面内 mock 应答，不连后端；真实后端模式按下面的地址与 key 发起 REST 与 WS。'),
+        h('label.field', {}, [h('span', {}, '服务端地址'), baseUrl]),
+      ]),
+
       h('div.sp-section', {}, [
         h('h3', {}, '连接'),
         h('label.field', {}, [h('span', {}, '应用 key'), appKey]),
@@ -692,7 +753,9 @@
             onclick: function () {
               prefs.set('appKey', appKey.value.trim());
               prefs.set('taskId', taskId.value.trim());
-              log('info', '配置已保存，重新握手');
+              prefs.set('baseUrl', baseUrl.value.trim() || client.DEFAULT_BASE);
+              client.configure({ baseUrl: prefs.get('baseUrl'), mode: prefs.get('mode', 'demo') });
+              log('info', '配置已保存，重新握手（' + client.config().wsUrl + '）');
               if (state.socket) state.socket.close(1000, 'reconfig');
               state.seenEvents.clear();
               state.backoffIndex = 0;
@@ -703,7 +766,8 @@
           }, '保存并连接'),
           h('button.small', {
             onclick: function () {
-              if (state.socket) state.socket.simulateDrop();
+              if (state.socket && state.socket.simulateDrop) state.socket.simulateDrop();
+              else if (state.socket) state.socket.close();
             },
           }, '模拟断线'),
         ]),
@@ -983,7 +1047,10 @@
     if (state.phase !== 'online' || !state.socket) return;
     if (missedPongs >= 2) {
       log('err', '连续两次无 pong，判定断线');
-      state.socket.simulateDrop();
+      // Real sockets have no injectable failure: closing makes onclose run the
+      // same offline + backoff path the demo's simulateDrop triggers.
+      if (state.socket.simulateDrop) state.socket.simulateDrop();
+      else if (state.socket) state.socket.close();
       missedPongs = 0;
       return;
     }

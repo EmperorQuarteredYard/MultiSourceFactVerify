@@ -36,5 +36,16 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     });
     return true;
   }
+  // Saving an exported workbook (B4: the client builds the file). A data: URL
+  // created here keeps the side panel's document out of the download path, which
+  // MV3 otherwise blocks for panel-owned anchors.
+  if (msg.kind === 'download') {
+    const url = `data:${msg.mimeType};base64,${msg.dataBase64}`;
+    chrome.downloads.download({ url, filename: msg.fileName, saveAs: false }).then(
+      (id) => sendResponse({ ok: true, downloadId: id }),
+      (err) => sendResponse({ ok: false, error: String(err && err.message ? err.message : err) })
+    );
+    return true; // async response
+  }
   return undefined;
 });
