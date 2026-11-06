@@ -1130,6 +1130,25 @@ Q22–Q28 已由 `discuss/discussResult.md` 拍板，正文按决议改写。Q29
 
 ---
 
+### 2026-11-06 18:30 · Alpha D 节开工：D-1 / D-2 / D-3 / D-4 落地
+
+先前核对的结论是 D 节除 D-9b 外全部未实现。这一轮按依赖顺序做完账号侧的四个。
+
+| # | 实现 |
+|---|---|
+| D-2 | `GET /me` 补 `role` / `email` / `credits` / `preferences`。管理端靠 `role` 判定放行，缺字段时真实后端上的管理员会落到 403 页 |
+| D-1 | 新增 `PATCH /api/v1/me/preferences`：低额度提醒阈值、提醒开关、默认档位。存 `system_config` 的 `user_prefs:<public_id>` JSON 文档，缺省字段表示沿用平台默认；档位覆写仍走 `checkRigor`（B7）。`GET /credits/balance` 改用用户自己的阈值，关闭提醒时只压低 `low_level`、不隐藏余额数字 |
+| D-3 | `DELETE /keys/{id}` 改为**物理删除**（Q12 / A6），新增 `PATCH /keys/{id}` 做禁用。审计分别记 `key_delete`（只写前缀，不写哈希）与 `key_disable` |
+| D-4 | `GET /credits/ledger` 支持 `from` / `to`（`from` 含、`to` 不含），接受 RFC3339 与 `YYYY-MM-DD`；`from >= to` 返回 400 |
+
+`store` 新增 `config.go`（`GetConfig` / `SetConfigBy`，`ON CONFLICT` upsert）与 `DeleteAPIKey` /
+`APIKeyByUserAndPublicID`；`Ledger` 的签名改为接收 `LedgerWindow`。
+
+**代码**：`internal/transport/httpapi/preferences.go`（新建）、`internal/transport/httpapi/{auth_handlers,credits_handlers,routes}.go`、`internal/store/{config,users,billing}.go`、`testdata/contracts/rest/{keys.disable,keys.delete}.json`、`docs/design/06-接口与协议.md`
+**测试**：`internal/contracttest/account_test.go`（5 条：`/me` 的 role 前后、偏好默认与覆写并反映到余额阈值、非法值 400/403、Key 禁用与删除的审计、ledger 时间窗与参数校验）；契约 `rest.keys.disable`、`rest.keys.delete`。实测 `go test ./... -count=1` 全绿、`contracttest` 全绿（22 秒）。
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。
