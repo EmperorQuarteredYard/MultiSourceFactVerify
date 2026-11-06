@@ -247,6 +247,27 @@ Content-Type: application/json
   "note": "工作机"
 }
 
+### rest.keys.delete · 06 §2.2、Q12
+# DELETE 物理删除 key，不可恢复；列表里不再出现
+# 期望状态：200
+# 断言：删掉的 key 不能再通过 X-Api-Key 鉴权
+# 断言：审计记 key_delete，只写前缀不写哈希
+DELETE {{baseUrl}}/api/v1/keys/{{key_id}}
+Authorization: Bearer {{jwt}}
+
+### rest.keys.disable · 06 §2.2、Q12
+# PATCH 禁用 key，可恢复的日常操作；DELETE 才是物理删除
+# 期望状态：200
+# 断言：禁用后该 key 不能再通过 X-Api-Key 鉴权
+# 断言：审计记 key_disable
+PATCH {{baseUrl}}/api/v1/keys/{{key_id}}
+Authorization: Bearer {{jwt}}
+Content-Type: application/json
+
+{
+  "status": "disabled"
+}
+
 ### rest.keys.list · 06 §2.2
 # 列表不返回完整 key，只返回前缀加掩码
 # 期望状态：200

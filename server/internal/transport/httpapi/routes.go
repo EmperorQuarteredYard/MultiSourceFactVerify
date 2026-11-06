@@ -21,11 +21,13 @@ func (s *Server) Routes() http.Handler {
 	// Account.
 	mux.HandleFunc("GET /api/v1/me", s.requireUser(s.handleMe))
 	mux.HandleFunc("POST /api/v1/me/invite-upgrade", s.requireUser(s.handleInviteUpgrade))
+	mux.HandleFunc("PATCH /api/v1/me/preferences", s.requireUser(s.handlePatchPreferences))
 
 	// Keys.
 	mux.HandleFunc("GET /api/v1/keys", s.requireUser(s.handleKeysList))
 	mux.HandleFunc("POST /api/v1/keys", s.requireUser(s.handleKeysCreate))
-	mux.HandleFunc("DELETE /api/v1/keys/{id}", s.requireUser(s.handleKeysDisable))
+	mux.HandleFunc("PATCH /api/v1/keys/{id}", s.requireUser(s.handleKeysPatch))
+	mux.HandleFunc("DELETE /api/v1/keys/{id}", s.requireUser(s.handleKeysDelete))
 
 	// Credits.
 	mux.HandleFunc("GET /api/v1/credits/balance", s.requireUser(s.handleBalance))

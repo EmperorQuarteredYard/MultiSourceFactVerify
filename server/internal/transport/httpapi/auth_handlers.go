@@ -202,13 +202,20 @@ func (s *Server) handleSignupPolicy(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleMe is the account snapshot every client starts from. `role` decides
+// whether the admin console lets the user in (ADR-039); without it the console
+// has to guess, and a real admin would land on the 403 page.
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	u := mustUser(r)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user_id":        u.PublicID,
+		"email":          u.Email,
 		"authority":      u.Authority,
+		"role":           u.Role,
+		"credits":        u.CreditBalance,
 		"registered_via": u.RegisteredVia,
 		"rigors":         enum.RigorsFor(u.Authority, s.liteAllowed(u.Authority)),
+		"preferences":    s.preferences(r.Context(), u),
 	})
 }
 
@@ -365,14 +372,47 @@ func (s *Server) handleKeysList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"keys": out})
 }
 
-func (s *Server) handleKeysDisable(w http.ResponseWriter, r *http.Request) {
+// handleKeysPatch disables a key. Disabling is the frequent, reversible
+// operation, so it gets its own verb rather than sharing DELETE with the
+// irreversible removal (Q12 / A6).
+func (s *Server) handleKeysPatch(w http.ResponseWriter, r *http.Request) {
 	u := mustUser(r)
 	id := r.PathValue("id")
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	if req.Status != "disabled" {
+		writeErr(w, r, apperr.Validation("status 只接受 disabled"))
+		return
+	}
 	if err := s.DB.DisableAPIKey(r.Context(), u.ID, id); err != nil {
 		writeErr(w, r, apperr.NotFound())
 		return
 	}
+	s.DB.Audit(r.Context(), "user", u.PublicID, "key_disable", id, "{}")
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "disabled"})
+}
+
+// handleKeysDelete removes a key permanently (Q12 / A6). The audit row keeps the
+// prefix only: the hash is what authenticates, so it never leaves the table.
+func (s *Server) handleKeysDelete(w http.ResponseWriter, r *http.Request) {
+	u := mustUser(r)
+	id := r.PathValue("id")
+	key, err := s.DB.APIKeyByUserAndPublicID(r.Context(), u.ID, id)
+	if err != nil {
+		writeErr(w, r, apperr.NotFound())
+		return
+	}
+	if err := s.DB.DeleteAPIKey(r.Context(), u.ID, id); err != nil {
+		writeErr(w, r, apperr.NotFound())
+		return
+	}
+	s.DB.Audit(r.Context(), "user", u.PublicID, "key_delete", key.KeyPrefix, "{}")
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "deleted": true})
 }
 
 func validEmail(s string) bool {

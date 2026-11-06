@@ -1,0 +1,16 @@
+{
+  "id": "rest.keys.delete",
+  "doc": "06 §2.2、Q12",
+  "notes": "DELETE 物理删除 key，不可恢复；列表里不再出现",
+  "request": {
+    "method": "DELETE",
+    "path": "/api/v1/keys/<key_id>",
+    "headers": { "Authorization": "Bearer <jwt>" }
+  },
+  "fixtures": { "users": [{ "email": "invitee@example.com", "password": "Passw0rd!2026", "authority": "cobuilder", "keys": 1 }] },
+  "expected": {
+    "status": 200,
+    "body": { "id": "<key_id>", "deleted": true },
+    "assertions": ["删掉的 key 不能再通过 X-Api-Key 鉴权", "审计记 key_delete，只写前缀不写哈希"]
+  }
+}

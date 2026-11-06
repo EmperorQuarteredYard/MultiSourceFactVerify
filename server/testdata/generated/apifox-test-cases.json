@@ -8,7 +8,7 @@
       "budget": 2,
       "errors": 7,
       "parse": 6,
-      "rest": 25,
+      "rest": 27,
       "ws": 7
     }
   },
@@ -470,6 +470,46 @@
       "expected_status": 201,
       "assertions": [
         "body.key 以 'ak_live_' 开头"
+      ]
+    },
+    {
+      "contract_id": "rest.keys.delete",
+      "group": "rest",
+      "doc": "06 §2.2、Q12",
+      "name": "【契约】DELETE /api/v1/keys/<key_id>",
+      "description": "06 §2.2、Q12 · DELETE 物理删除 key，不可恢复；列表里不再出现",
+      "request_type": "http",
+      "method": "DELETE",
+      "path": "/api/v1/keys/{{key_id}}",
+      "headers": {
+        "Authorization": "Bearer {{jwt}}"
+      },
+      "expected_status": 200,
+      "assertions": [
+        "删掉的 key 不能再通过 X-Api-Key 鉴权",
+        "审计记 key_delete，只写前缀不写哈希"
+      ]
+    },
+    {
+      "contract_id": "rest.keys.disable",
+      "group": "rest",
+      "doc": "06 §2.2、Q12",
+      "name": "【契约】PATCH /api/v1/keys/<key_id>",
+      "description": "06 §2.2、Q12 · PATCH 禁用 key，可恢复的日常操作；DELETE 才是物理删除",
+      "request_type": "http",
+      "method": "PATCH",
+      "path": "/api/v1/keys/{{key_id}}",
+      "headers": {
+        "Authorization": "Bearer {{jwt}}",
+        "Content-Type": "application/json"
+      },
+      "body": {
+        "status": "disabled"
+      },
+      "expected_status": 200,
+      "assertions": [
+        "禁用后该 key 不能再通过 X-Api-Key 鉴权",
+        "审计记 key_disable"
       ]
     },
     {

@@ -173,6 +173,43 @@ func (d *DB) DisableAPIKey(ctx context.Context, userID int64, publicID string) e
 	return nil
 }
 
+// DeleteAPIKey removes a key row for good (Q12). Disabling is a status change;
+// deleting is this.
+func (d *DB) DeleteAPIKey(ctx context.Context, userID int64, publicID string) error {
+	res, err := d.ExecContext(ctx,
+		`DELETE FROM api_keys WHERE user_id = ? AND public_id = ?`, userID, publicID)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// APIKeyByUserAndPublicID resolves one of a user's keys by its public id, for
+// the ownership check before a disable or delete.
+func (d *DB) APIKeyByUserAndPublicID(ctx context.Context, userID int64, publicID string) (*APIKey, error) {
+	var k APIKey
+	var last sql.NullTime
+	err := d.QueryRowContext(ctx,
+		`SELECT id, user_id, public_id, key_prefix, key_hash, note, status, last_used_at, created_at
+		 FROM api_keys WHERE user_id = ? AND public_id = ?`, userID, publicID).
+		Scan(&k.ID, &k.UserID, &k.PublicID, &k.KeyPrefix, &k.KeyHash, &k.Note, &k.Status, &last, &k.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if last.Valid {
+		t := last.Time
+		k.LastUsedAt = &t
+	}
+	return &k, nil
+}
+
 // TouchAPIKey records last use.
 func (d *DB) TouchAPIKey(ctx context.Context, id int64, now time.Time) {
 	_, _ = d.ExecContext(ctx, `UPDATE api_keys SET last_used_at = ? WHERE id = ?`, now, id)

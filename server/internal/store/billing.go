@@ -176,13 +176,28 @@ func (d *DB) Balance(ctx context.Context, userID int64) (int, error) {
 	return b, err
 }
 
+// LedgerWindow is the optional half-open time filter on the ledger
+// (`from` inclusive, `to` exclusive). A nil bound means unbounded on that side.
+type LedgerWindow struct {
+	From *time.Time
+	To   *time.Time
+}
+
 // Ledger lists credit ledger entries for a user, newest first.
-func (d *DB) Ledger(ctx context.Context, userID int64, kind string, cursor int64, limit int) ([]LedgerEntry, error) {
+func (d *DB) Ledger(ctx context.Context, userID int64, kind string, win LedgerWindow, cursor int64, limit int) ([]LedgerEntry, error) {
 	q := `SELECT id, type, delta, balance_after, ref_type, ref_id, note, created_at FROM credit_ledger WHERE user_id = ?`
 	args := []any{userID}
 	if kind != "" {
 		q += ` AND type = ?`
 		args = append(args, kind)
+	}
+	if win.From != nil {
+		q += ` AND created_at >= ?`
+		args = append(args, *win.From)
+	}
+	if win.To != nil {
+		q += ` AND created_at < ?`
+		args = append(args, *win.To)
 	}
 	if cursor > 0 {
 		q += ` AND id < ?`

@@ -4,9 +4,11 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/enum"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/store"
 )
 
 func (s *Server) handleBalance(w http.ResponseWriter, r *http.Request) {
@@ -16,14 +18,24 @@ func (s *Server) handleBalance(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, apperr.Internal(err))
 		return
 	}
+	prefs := s.loadPreferences(r.Context(), u)
+	warn := s.Settings.CreditLowWarn
+	if prefs.LowCreditWarn != nil {
+		warn = *prefs.LowCreditWarn
+	}
 	price := s.price(s.Settings.DefaultRigor)
-	level := lowLevel(balance, s.Settings.CreditLowWarn, price)
+	level := lowLevel(balance, warn, price)
+	// A user who turned the reminder off still gets the number; only the level
+	// is suppressed, so the client can honour the setting without hiding data.
+	if prefs.LowCreditNotify != nil && !*prefs.LowCreditNotify {
+		level = "none"
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"balance":                   balance,
 		"low_level":                 level,
 		"estimated_remaining_items": balance / price,
 		"thresholds": map[string]int{
-			"warn":               s.Settings.CreditLowWarn,
+			"warn":               warn,
 			"critical_estimated": price,
 		},
 	})
@@ -51,7 +63,29 @@ func (s *Server) handleLedger(w http.ResponseWriter, r *http.Request) {
 	u := mustUser(r)
 	limit := queryInt(r, "limit", 50, 1, 200)
 	cursor := int64(queryInt(r, "cursor", 0, 0, 1<<30))
-	entries, err := s.DB.Ledger(r.Context(), u.ID, r.URL.Query().Get("type"), cursor, limit)
+	// from / to are the documented filters in 06 §2.2 (D-4). `from` is
+	// inclusive and `to` exclusive, matching the day bounds used elsewhere.
+	var win store.LedgerWindow
+	for _, bound := range []struct {
+		name string
+		dst  **time.Time
+	}{{"from", &win.From}, {"to", &win.To}} {
+		v := r.URL.Query().Get(bound.name)
+		if v == "" {
+			continue
+		}
+		t, ok := parseLedgerTime(v)
+		if !ok {
+			writeErr(w, r, apperr.Validation(bound.name+" 需为 RFC3339 或 YYYY-MM-DD"))
+			return
+		}
+		*bound.dst = &t
+	}
+	if win.From != nil && win.To != nil && !win.From.Before(*win.To) {
+		writeErr(w, r, apperr.Validation("from 必须早于 to"))
+		return
+	}
+	entries, err := s.DB.Ledger(r.Context(), u.ID, r.URL.Query().Get("type"), win, cursor, limit)
 	if err != nil {
 		writeErr(w, r, apperr.Internal(err))
 		return
@@ -61,6 +95,18 @@ func (s *Server) handleLedger(w http.ResponseWriter, r *http.Request) {
 		next = entries[len(entries)-1].ID
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "next_cursor": next})
+}
+
+// parseLedgerTime accepts a full RFC3339 timestamp or a plain date, which is the
+// form a date picker sends. A bare date covers that whole UTC day.
+func parseLedgerTime(v string) (time.Time, bool) {
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		return t.UTC(), true
+	}
+	if t, err := time.Parse("2006-01-02", v); err == nil {
+		return t.UTC(), true
+	}
+	return time.Time{}, false
 }
 
 // handleRecharge is a placeholder: payments are out of MVP scope. It records the

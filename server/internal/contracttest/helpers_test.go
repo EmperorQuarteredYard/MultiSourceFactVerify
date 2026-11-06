@@ -42,6 +42,18 @@ func (s *acceptanceSeed) primaryUserID() string { return s.User.PublicID }
 // seedUserWithKey creates an active cobuilder account with one API key.
 func (e *Env) seedUserWithKey(t *testing.T, credits int) *acceptanceSeed {
 	t.Helper()
+	return e.seedWithAuthority(t, credits, enum.AuthorityCobuilder)
+}
+
+// seedBasicUserWithKey creates a publicly registered `basic` account, which may
+// not use the lite rigor (B7).
+func (e *Env) seedBasicUserWithKey(t *testing.T, credits int) *acceptanceSeed {
+	t.Helper()
+	return e.seedWithAuthority(t, credits, enum.AuthorityBasic)
+}
+
+func (e *Env) seedWithAuthority(t *testing.T, credits int, authority string) *acceptanceSeed {
+	t.Helper()
 	ctx := context.Background()
 	email := fmt.Sprintf("acc_%d@example.com", time.Now().UnixNano())
 	hash, err := auth.HashPassword("Passw0rd!2026")
@@ -50,8 +62,11 @@ func (e *Env) seedUserWithKey(t *testing.T, credits int) *acceptanceSeed {
 	}
 	u := &store.User{
 		PublicID: idgen.UserID(), Email: email, PasswordHash: hash,
-		Authority: enum.AuthorityCobuilder, Status: enum.UserActive,
-		CreditBalance: credits, RegisteredVia: enum.ViaInvite,
+		Authority: authority, Status: enum.UserActive,
+		CreditBalance: credits, RegisteredVia: enum.ViaPublic,
+	}
+	if authority == enum.AuthorityCobuilder {
+		u.RegisteredVia = enum.ViaInvite
 	}
 	if err := e.DB.CreateUser(ctx, u); err != nil {
 		t.Fatalf("seed user: %v", err)

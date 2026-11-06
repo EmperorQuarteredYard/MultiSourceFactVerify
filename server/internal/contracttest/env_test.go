@@ -928,6 +928,13 @@ func (s *Seed) valueOf(name string) (string, bool) {
 			return s.KeyPrefixes[0], true
 		}
 		return "", false
+	case "key_prefix_masked":
+		// GET /keys never returns the full key; it sends the prefix with an
+		// ellipsis appended (06 §2.2).
+		if len(s.KeyPrefixes) > 0 {
+			return s.KeyPrefixes[0] + "…", true
+		}
+		return "", false
 	case "date":
 		return time.Now().UTC().Format("2006-01-02"), true
 	}
