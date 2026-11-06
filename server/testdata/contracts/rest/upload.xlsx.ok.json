@@ -8,6 +8,9 @@
     "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-upload-ok-001", "Content-Type": "application/json" },
     "body": {
       "query_id": "Q-2026-OK",
+      "file_name": "example.xlsx",
+      "sheet_name": "Sheet1",
+      "headers_json": "[\"Fact ID\",\"陈述\",\"采纳情况\",\"查证说明\",\"改写后陈述\",\"证据链接\",\"作业流程\"]",
       "column_mapping": {
         "factId": "Fact ID",
         "claim": "陈述",
@@ -38,7 +41,8 @@
       "accepted_rows == rows 总数（3）",
       "skipped_rows == 0",
       "rejected_rows 为 null（不是空数组，也不是缺键）",
-      "任务按 query_id 创建，条目按 row_seq 入队"
+      "任务按 query_id 创建，条目按 row_seq 入队",
+      "xlsx_uploads 新增一行：total_rows == rows 总数、kept_rows == accepted_rows、mapping_json 为七列映射、file_name / sheet_name / headers_json 与请求一致"
     ]
   }
 }

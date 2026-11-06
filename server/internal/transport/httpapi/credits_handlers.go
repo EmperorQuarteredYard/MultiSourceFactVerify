@@ -129,6 +129,11 @@ func (s *Server) handleUploadXlsx(w http.ResponseWriter, r *http.Request) {
 		ColumnMapping map[string]string `json:"column_mapping"`
 		Rows          []UploadRow       `json:"rows"`
 		Rigor         string            `json:"rigor"`
+		// FileName / SheetName / Headers describe the file the rows came from and
+		// are stored in xlsx_uploads (gap 43). None of them affect validation.
+		FileName    string   `json:"file_name"`
+		SheetName   string   `json:"sheet_name"`
+		HeadersJSON string   `json:"headers_json"`
 	}
 	// Accept either JSON or multipart; MVP clients send JSON.
 	if err := decodeJSON(r, &req); err != nil {
@@ -148,7 +153,8 @@ func (s *Server) handleUploadXlsx(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	res, err := s.Uploader.Upload(r.Context(), u.ID, callerKeyID(r), req.QueryID, rigor, req.ColumnMapping, req.Rows)
+	meta := &UploadMeta{FileName: req.FileName, SheetName: req.SheetName, HeadersJSON: req.HeadersJSON}
+	res, err := s.Uploader.Upload(r.Context(), u.ID, callerKeyID(r), req.QueryID, rigor, req.ColumnMapping, meta, req.Rows)
 	if err != nil {
 		writeErr(w, r, err)
 		return

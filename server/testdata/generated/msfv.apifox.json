@@ -2105,6 +2105,14 @@
                     },
                     "type": "object"
                   },
+                  "file_name": {
+                    "example": "example.xlsx",
+                    "type": "string"
+                  },
+                  "headers_json": {
+                    "example": "[\"Fact ID\",\"陈述\",\"采纳情况\",\"查证说明\",\"改写后陈述\",\"证据链接\",\"作业流程\"]",
+                    "type": "string"
+                  },
                   "query_id": {
                     "example": "Q-2026-OK",
                     "type": "string"
@@ -2128,6 +2136,10 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "sheet_name": {
+                    "example": "Sheet1",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -2146,7 +2158,7 @@
               {
                 "id": "200032",
                 "name": "默认用例",
-                "description": "06 §2.3 · 全部行合法：accepted_rows == rows 总数，skipped_rows = 0，rejected_rows 为 null\n\n断言：\n- accepted_rows == rows 总数（3）\n- skipped_rows == 0\n- rejected_rows 为 null（不是空数组，也不是缺键）\n- 任务按 query_id 创建，条目按 row_seq 入队"
+                "description": "06 §2.3 · 全部行合法：accepted_rows == rows 总数，skipped_rows = 0，rejected_rows 为 null\n\n断言：\n- accepted_rows == rows 总数（3）\n- skipped_rows == 0\n- rejected_rows 为 null（不是空数组，也不是缺键）\n- 任务按 query_id 创建，条目按 row_seq 入队\n- xlsx_uploads 新增一行：total_rows == rows 总数、kept_rows == accepted_rows、mapping_json 为七列映射、file_name / sheet_name / headers_json 与请求一致"
               }
             ],
             "mocks": []

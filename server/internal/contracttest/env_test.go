@@ -235,12 +235,18 @@ func (e *Env) Reset(t *testing.T) {
 // uploaderAdapter bridges service.UploadRow to the transport DTO.
 type uploaderAdapter struct{ svc *service.Service }
 
-func (a uploaderAdapter) Upload(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, rows []httpapi.UploadRow) (*httpapi.UploadResult, error) {
+func (a uploaderAdapter) Upload(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, meta *httpapi.UploadMeta, rows []httpapi.UploadRow) (*httpapi.UploadResult, error) {
 	in := make([]service.UploadRow, 0, len(rows))
 	for _, r := range rows {
 		in = append(in, service.UploadRow{RowSeq: r.RowSeq, FactID: r.FactID, Claim: r.Claim, Workflow: r.Workflow})
 	}
-	res, err := a.svc.UploadXlsx(ctx, userID, apiKeyID, queryID, rigor, mapping, in)
+		var sm *store.UploadMeta
+	headers := ""
+	if meta != nil {
+		sm = &store.UploadMeta{FileName: meta.FileName, SheetName: meta.SheetName}
+		headers = meta.HeadersJSON
+	}
+	res, err := a.svc.UploadXlsx(ctx, userID, apiKeyID, queryID, rigor, mapping, sm, headers, in)
 	if err != nil {
 		return nil, err
 	}

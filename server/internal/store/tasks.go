@@ -853,3 +853,25 @@ func nullableKey(id int64) any {
 	}
 	return id
 }
+
+// RecordXlsxUpload stores the batch metadata for an upload (02 §4). One row per
+// upload; `kept_rows` is the accepted count (accepted_rows, 06 §2.3), and the
+// column mapping is kept whole so a later question about a wrong column can be
+// answered from the database rather than from the client's memory.
+func (d *DB) RecordXlsxUpload(ctx context.Context, taskID int64, meta *UploadMeta, headersJSON, mappingJSON string, totalRows, keptRows int) error {
+	fileName, sheetName := "", ""
+	if meta != nil {
+		fileName, sheetName = meta.FileName, meta.SheetName
+	}
+	_, err := d.ExecContext(ctx,
+		`INSERT INTO xlsx_uploads (task_id, file_name, sheet_name, headers_json, mapping_json, total_rows, kept_rows)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		taskID, fileName, sheetName, headersJSON, mappingJSON, totalRows, keptRows)
+	return err
+}
+
+// UploadMeta carries the file-level fields of one upload.
+type UploadMeta struct {
+	FileName  string
+	SheetName string
+}

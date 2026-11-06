@@ -1508,6 +1508,33 @@ id 与行都不同）；`contracttest` 92 → 93 条顶层通过；`go test ./..
 
 ---
 
+### 2026-11-07 03:40 · 缺口 43（部分）：`xlsx_uploads` 接入写入
+
+改动前：`xlsx_uploads` 在 0001 里建了表，02 §4 与 06 §2.3 都写了「落库」，但**全仓零引用**。
+一次坏的上传事后无从回答「这批是哪个文件、按哪七列映射、多少行被筛掉」。
+
+现在 `UploadXlsx` 在条目全部写完之后插一行元数据：
+
+| 列 | 取值 |
+|---|---|
+| `file_name` / `sheet_name` / `headers_json` | 请求新增的三个**可选**字段，缺省落 `""` 与 `[]` |
+| `mapping_json` | 整份七列映射 |
+| `total_rows` | 请求里的行数（含被拒的行） |
+| `kept_rows` | `accepted_rows`（06 §2.3 的口径，含 `skipped_rows`） |
+
+同一 `query_id` 重复上传会复用任务，但**每个批次各留一行**——留档要的是「这次传了什么」，
+不是「这个任务最后有什么」。写入失败只记日志不失败请求：任务与条目已建好，元数据是观测不是业务结果。
+
+**仍未接入**：`item_results`（只 INSERT）、`prompt_versions`（只被管理端列出）、`domain_rules`（零引用）。
+缺口 43 保持打开，描述已按实际情况改写。
+
+**代码**：`server/internal/store/tasks.go`（`RecordXlsxUpload` / `UploadMeta`）、`server/internal/service/service.go`（`UploadXlsx`）、
+`server/internal/transport/httpapi/{credits_handlers,server}.go`、`server/cmd/api/main.go`、`web/user/app.js`
+**测试**：`server/internal/contracttest/upload_record_test.go`（3 条：元数据与响应一致、缺省值、每批一行）；
+契约样本 `rest.upload.xlsx.ok.json` 补三个可选字段与一条断言
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。
@@ -1558,7 +1585,7 @@ id 与行都不同）；`contracttest` 92 → 93 条顶层通过；`go test ./..
 | 40 | ~~证据反馈不回流到用户可见的 `illusion`~~ | 2026-11-06 修复：新增 `item.ProjectIllusionWithFeedback`，REST `itemView` / `service.UserView` / `orchestrator.userView` 三个读取路径都用 `evidence_links` 的 feedback 覆盖；`illusion_json` 保持模型原始输出不改。真机验证：标 `related` 后 `illusion.feedback` 立即变 | 已关闭（`contracttest/projection_test.go` 的 `TestIllusionFeedbackFollowsEvidenceLinks` 守护） |
 | 41 | ~~`paused` 没有出口~~ | 2026-11-07 修复：`store.ResumeTask` 在同一事务里把 `paused → running` 并重置 `blocked` 条目，经 WS `task.resume` / REST `POST /tasks/{id}/resume` 触发 | 已关闭（`contracttest/resume_test.go` 3 条 + `resume_ws_test.go` 2 条） |
 | 42 | ~~`consume_records.api_key_id` 恒为 NULL~~ | 2026-11-07 修复：条目新增 `items.api_key_id`（迁移 0005），WS `claim.submit` 与 `upload/xlsx` 把认证用的 key 写到条目上，`ChargeAndReady` 从条目取；用户站 JWT 请求保持 NULL，重试/重新核查沿用原条目的 key | 已关闭（`contracttest/consume_key_test.go` 3 条） |
-| 43 | **`xlsx_uploads` / `item_results` / `prompt_versions` / `domain_rules` / `system_config` 无任何读写** | 全仓 grep 确认：`xlsx_uploads` 零引用；`item_results` 只 INSERT 不 SELECT；另外三张表只在注释里出现 | `item_results.links_json` 实际存的是整个 illusion（`billing.go:169`），名不副实。要么接入读取路径，要么在 02 标记为「预留」 |
+| 43 | **`item_results` / `prompt_versions` / `domain_rules` 无读取路径** | 2026-11-07 复核：`xlsx_uploads` **已接入**（`store.RecordXlsxUpload` + 3 条测试）；`system_config` 由 D-1 偏好读写。剩下三张：`item_results` 只 INSERT（`links_json` 存的是整个 illusion，名不副实）、`prompt_versions` 只被管理端列出、`domain_rules` 零引用 | 在 02 §4 标注为「预留」并说明各自未来的读取方；`item_results.links_json` 的列名问题一并标注 |
 | 44 | ~~`total_items` 与实时聚合双口径~~ | 2026-11-07 修复：迁移 `0005_task_total_items_trigger.sql` 让 `tasks.total_items` 由 items 表的触发器派生（口径 = `attempt = 0 AND deleted_at IS NULL`），删除 `IncrementTaskItems` 与 `submitOne` 里的手工加一；重核查、删除回退、删除唯一版本三处都自动同步 | 已关闭（`contracttest/total_items_test.go` 1 条） |
 
 ---

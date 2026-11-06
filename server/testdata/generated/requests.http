@@ -342,6 +342,7 @@ X-Api-Key: {{api_key}}
 # 断言：skipped_rows == 0
 # 断言：rejected_rows 为 null（不是空数组，也不是缺键）
 # 断言：任务按 query_id 创建，条目按 row_seq 入队
+# 断言：xlsx_uploads 新增一行：total_rows == rows 总数、kept_rows == accepted_rows、mapping_json 为七列映射、file_name / sheet_name / headers_json 与请求一致
 POST {{baseUrl}}/api/v1/upload/xlsx
 Content-Type: application/json
 Idempotency-Key: idem-upload-ok-001
@@ -357,6 +358,8 @@ X-Api-Key: {{api_key}}
     "rewrittenClaim": "改写后陈述",
     "workflow": "作业流程"
   },
+  "file_name": "example.xlsx",
+  "headers_json": "[\"Fact ID\",\"陈述\",\"采纳情况\",\"查证说明\",\"改写后陈述\",\"证据链接\",\"作业流程\"]",
   "query_id": "Q-2026-OK",
   "rows": [
     {
@@ -374,7 +377,8 @@ X-Api-Key: {{api_key}}
       "fact_id": "N0003",
       "row_seq": 3
     }
-  ]
+  ],
+  "sheet_name": "Sheet1"
 }
 
 ### rest.upload.xlsx.partial · 06 §2.3

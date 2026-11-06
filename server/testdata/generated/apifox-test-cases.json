@@ -662,6 +662,8 @@
           "rewrittenClaim": "改写后陈述",
           "workflow": "作业流程"
         },
+        "file_name": "example.xlsx",
+        "headers_json": "[\"Fact ID\",\"陈述\",\"采纳情况\",\"查证说明\",\"改写后陈述\",\"证据链接\",\"作业流程\"]",
         "query_id": "Q-2026-OK",
         "rows": [
           {
@@ -679,14 +681,16 @@
             "fact_id": "N0003",
             "row_seq": 3
           }
-        ]
+        ],
+        "sheet_name": "Sheet1"
       },
       "expected_status": 202,
       "assertions": [
         "accepted_rows == rows 总数（3）",
         "skipped_rows == 0",
         "rejected_rows 为 null（不是空数组，也不是缺键）",
-        "任务按 query_id 创建，条目按 row_seq 入队"
+        "任务按 query_id 创建，条目按 row_seq 入队",
+        "xlsx_uploads 新增一行：total_rows == rows 总数、kept_rows == accepted_rows、mapping_json 为七列映射、file_name / sheet_name / headers_json 与请求一致"
       ]
     },
     {

@@ -948,7 +948,7 @@
   }
 
   function uploadView(outlet) {
-    var parsed = { headers: [], rows: [] };
+    var parsed = { headers: [], rows: [], fileName: '', sheetName: '' };
     var mapping = {};
     var fileInput = h('input', { type: 'file', accept: '.xlsx,.xls,.csv' });
     var previewSlot = h('div', {}, h('p.faint.small', {}, '选择文件后在这里预览。没有真实文件时可用「载入示例表」。'));
@@ -1020,6 +1020,11 @@
       });
       request('POST', '/upload/xlsx', {
         query_id: 'Q-' + new Date().toISOString().slice(0, 10),
+        // 文件名 / 表名 / 表头落到 xlsx_uploads（02 §4、06 §2.3）：事后要能回答
+        // 「这批是哪个文件、按哪七列映射上传的」，服务端不保存文件正文（B4）。
+        file_name: parsed.fileName || '',
+        sheet_name: parsed.sheetName || '',
+        headers_json: JSON.stringify(parsed.headers || []),
         // 06 §2.3：服务端要求七个键齐全（值可为空串，表示该列未映射），
         // 只传命中的列会被整个请求拒掉。回写列先原样保留映射，未映射记空。
         column_mapping: completeMapping(mapping),
@@ -1048,7 +1053,9 @@
           var sheet = wb.Sheets[wb.SheetNames[0]];
           var json = window.XLSX.utils.sheet_to_json(sheet, { defval: '' });
           var headers = json.length ? Object.keys(json[0]) : [];
+          parsed.sheetName = wb.SheetNames[0] || '';
           applyParsed(headers, json, file.name);
+          parsed.fileName = file.name;
         } catch (err) {
           toast('解析失败：' + err.message, 'error');
         }

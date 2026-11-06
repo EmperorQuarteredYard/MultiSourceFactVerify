@@ -505,11 +505,15 @@ type UploadResult struct {
 
 // Upload adapts UploadXlsx to the transport interface, converting row DTOs.
 func (s *Service) Upload(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, rows []UploadRowDTO) (*UploadResult, error) {
+	return s.UploadXlsx(ctx, userID, apiKeyID, queryID, rigor, mapping, nil, "", toServiceRows(rows))
+}
+
+func toServiceRows(rows []UploadRowDTO) []UploadRow {
 	in := make([]UploadRow, 0, len(rows))
 	for _, r := range rows {
 		in = append(in, UploadRow{RowSeq: r.RowSeq, FactID: r.FactID, Claim: r.Claim, Workflow: r.Workflow})
 	}
-	return s.UploadXlsx(ctx, userID, apiKeyID, queryID, rigor, mapping, in)
+	return in
 }
 
 // UploadRowDTO is the transport-level row shape.
@@ -521,7 +525,7 @@ type UploadRowDTO struct {
 }
 
 // UploadXlsx validates and creates a batch task (06 §2.3).
-func (s *Service) UploadXlsx(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, rows []UploadRow) (*UploadResult, error) {
+func (s *Service) UploadXlsx(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, meta *store.UploadMeta, headersJSON string, rows []UploadRow) (*UploadResult, error) {
 	if queryID == "" {
 		return nil, apperr.Validation("query_id 必填")
 	}
@@ -576,6 +580,23 @@ func (s *Service) UploadXlsx(ctx context.Context, userID, apiKeyID int64, queryI
 		accepted++
 		if isBlank(r.Claim) {
 			skipped++
+		}
+	}
+	// The batch metadata goes to xlsx_uploads (02 §4, 06 §2.3). Without this row
+	// nothing records what was uploaded, which columns were mapped, or how many
+	// of the file's rows survived filtering — a failed upload could not be
+	// explained after the fact (gap 43).
+	metaJSON, _ := json.Marshal(mapping)
+	if headersJSON == "" {
+		headersJSON = "[]"
+	}
+	if err := s.DB.RecordXlsxUpload(ctx, task.ID, meta, headersJSON, string(metaJSON),
+		len(rows), accepted); err != nil {
+		// The task and its items are already created; failing the whole request
+		// would strand them. Log and carry on — the upload row is observability,
+		// not the business result.
+		if s.Logger != nil {
+			s.Logger.Error("record xlsx upload failed", "task_id", task.ID, "err", err)
 		}
 	}
 	return &UploadResult{

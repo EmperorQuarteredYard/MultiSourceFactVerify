@@ -48,7 +48,16 @@ type Server struct {
 
 // Uploader validates and creates an xlsx batch.
 type Uploader interface {
-	Upload(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, rows []UploadRow) (*UploadResult, error)
+	Upload(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, meta *UploadMeta, rows []UploadRow) (*UploadResult, error)
+}
+
+// UploadMeta is the file-level part of a batch upload (06 §2.3). The file body
+// is optional and, when present, is archived for the record only — the export is
+// generated client-side (B4).
+type UploadMeta struct {
+	FileName    string `json:"file_name"`
+	SheetName   string `json:"sheet_name"`
+	HeadersJSON string `json:"headers_json"`
 }
 
 // UploadRow is one row of a batch upload.
