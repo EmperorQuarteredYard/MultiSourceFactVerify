@@ -85,6 +85,11 @@ type Config struct {
 	// default must be high enough that a normal user never notices it.
 	RateLimitRPS   float64
 	RateLimitBurst int
+
+	// CORSAllowedOrigins is the allow-list for the static front-ends (H-2).
+	// Empty or "*" means any origin, including the `null` origin a `file://`
+	// page sends.
+	CORSAllowedOrigins string
 }
 
 // Load reads .env (if present) then the environment and validates required keys.
@@ -150,6 +155,7 @@ func Load() (*Config, error) {
 		QuotaPollSeconds:    envInt("QUOTA_POLL_SECONDS", 600),
 		RateLimitRPS:        envFloat("RATE_LIMIT_RPS", 10),
 		RateLimitBurst:      envInt("RATE_LIMIT_BURST", 20),
+		CORSAllowedOrigins:  env("CORS_ALLOWED_ORIGINS", "*"),
 	}
 	return c, nil
 }

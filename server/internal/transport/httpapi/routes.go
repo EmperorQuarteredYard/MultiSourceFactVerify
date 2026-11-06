@@ -71,6 +71,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PATCH /admin/v1/users/{id}/role", s.requireAdmin(s.handleAdminSetRole))
 
 	var h http.Handler = mux
+	h = s.withCORS(h)
 	h = s.withTrace(h)
 	h = s.withRecovery(h)
 	return h

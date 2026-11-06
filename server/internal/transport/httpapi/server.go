@@ -39,7 +39,11 @@ type Server struct {
 	// Rewriter polishes a user-edited explanation (D8/Q2). Nil returns the text
 	// unchanged.
 	Rewriter *rewrite.Rewriter
-	Handler  http.Handler
+	// CORS gates which origins the static front-ends may call from (H-2). The
+	// zero value means "no allow-list", which ParseCORSOrigins turns into
+	// allow-any.
+	CORS    CORSConfig
+	Handler http.Handler
 }
 
 // Uploader validates and creates an xlsx batch.

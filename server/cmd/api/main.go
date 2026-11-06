@@ -177,7 +177,8 @@ func runAPI() {
 		Version:       cfg.ServerVersion,
 		ReadyCheck:    func(ctx context.Context) bool { return rdb.Ping(ctx).Err() == nil },
 		Limiter:       ratelimit.New(rdb, cfg.RateLimitRPS, cfg.RateLimitBurst),
-		Rewriter:      rewrite.New(channels.BuildModel(cfg, logger)),
+		Rewriter:      rewrite.New(channels.BuildPolishRouter(cfg, logger)),
+		CORS:          httpapi.ParseCORSOrigins(cfg.CORSAllowedOrigins),
 		Settings: httpapi.Settings{
 			MaxRowsPerTask: cfg.MaxRowsPerTask,
 			MaxClaimLen:    cfg.MaxClaimLen,
