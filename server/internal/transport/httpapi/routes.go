@@ -60,6 +60,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /admin/v1/users/{id}", s.requireAdmin(s.handleAdminGetUser))
 	mux.HandleFunc("GET /admin/v1/tool-calls", s.requireAdmin(s.handleAdminToolCalls))
 	mux.HandleFunc("GET /admin/v1/tool-usage", s.requireAdmin(s.handleAdminToolUsage))
+	mux.HandleFunc("GET /admin/v1/users", s.requireAdmin(s.handleAdminListUsers))
+	mux.HandleFunc("GET /admin/v1/items", s.requireAdmin(s.handleAdminListItems))
+	mux.HandleFunc("GET /admin/v1/audit", s.requireAdmin(s.handleAdminAudit))
+	mux.HandleFunc("GET /admin/v1/billing", s.requireAdmin(s.handleAdminBilling))
+	mux.HandleFunc("GET /admin/v1/providers", s.requireAdmin(s.handleAdminProviders))
+	mux.HandleFunc("GET /admin/v1/quota", s.requireAdmin(s.handleAdminQuota))
+	mux.HandleFunc("GET /admin/v1/prompts", s.requireAdmin(s.handleAdminPrompts))
+	mux.HandleFunc("POST /admin/v1/credits/grant", s.requireAdmin(s.handleAdminGrantCredits))
+	mux.HandleFunc("PATCH /admin/v1/users/{id}/role", s.requireAdmin(s.handleAdminSetRole))
 
 	var h http.Handler = mux
 	h = s.withTrace(h)

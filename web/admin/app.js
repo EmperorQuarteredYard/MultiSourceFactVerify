@@ -862,7 +862,7 @@
           h('button.primary', { onclick: load }, '查询'),
         ]),
         h('p.small.faint', { style: { marginTop: '8px' } },
-          'Alpha 缺口 D-7：表 audit_logs 已存在且 item_edit 正在写入，但还没有读接口。'),
+          '审计检索覆盖人工编辑、升级、赠送、改角色与 key 操作。'),
       ]),
       h('div.card.flush', {}, listSlot),
     ]));
@@ -922,24 +922,24 @@
   // ---- Gaps: the Alpha boundary, in one place ----------------------------
 
   var GAPS = [
-    ['D-1', 'PATCH /me/preferences', '用户站低额度预警设置', '未实现'],
-    ['D-2', 'GET /me 增加 role', '管理端登录后判定管理员', '本演示已按目标形态返回'],
-    ['D-3', 'DELETE /keys/{id} 物理删除', '与 06 §2.2「禁用」语义冲突', '待决议'],
-    ['D-4', 'GET /credits/ledger?from=&to=', '06 已写，实现只读了 type', '实现缺口'],
-    ['D-5', 'GET /admin/v1/users', '用户列表与筛选', '未实现'],
-    ['D-6', 'GET /admin/v1/items', '条目列表与筛选', '未实现'],
-    ['D-7', 'GET /admin/v1/audit', '审计检索', '未实现'],
-    ['D-8', 'GET /admin/v1/billing', '计费概览', '未实现'],
-    ['D-9', 'GET /admin/v1/providers', '模型与成本聚合', '未实现'],
+    ['D-1', 'PATCH /me/preferences', '用户站低额度预警设置', '已实现（2026-11-06）'],
+    ['D-2', 'GET /me 增加 role', '管理端登录后判定管理员', '已实现（2026-11-06）'],
+    ['D-3', 'DELETE /keys/{id} 物理删除', 'PATCH 禁用 / DELETE 删除（Q12）', '已实现（2026-11-06）'],
+    ['D-4', 'GET /credits/ledger?from=&to=', '消费明细时间筛选', '已实现（2026-11-06）'],
+    ['D-5', 'GET /admin/v1/users', '用户列表与筛选', '已实现（2026-11-06）'],
+    ['D-6', 'GET /admin/v1/items', '条目列表与筛选', '已实现（2026-11-06）'],
+    ['D-7', 'GET /admin/v1/audit', '审计检索', '已实现（2026-11-06）'],
+    ['D-8', 'GET /admin/v1/billing', '计费概览', '已实现（2026-11-06）'],
+    ['D-9', 'GET /admin/v1/providers', '模型与成本聚合', '已实现（2026-11-06）'],
     ['D-9b', 'GET /admin/v1/tool-usage · tool-calls', '工具用量与成本拆分', '已实现（2026-10-24）'],
-    ['D-10', 'GET /admin/v1/quota', '额度水位', '未实现'],
-    ['D-11', 'GET /admin/v1/prompts', '提示词只读', '未实现'],
-    ['D-12', 'POST /admin/v1/credits/grant', '赠送积分', '未实现'],
-    ['D-13', 'PATCH /admin/v1/users/{id}/role', '修改角色（取代 CLI）', '未实现'],
+    ['D-10', 'GET /admin/v1/quota', '额度水位', '已实现（2026-11-06）'],
+    ['D-11', 'GET /admin/v1/prompts', '提示词只读', '已实现（2026-11-06）'],
+    ['D-12', 'POST /admin/v1/credits/grant', '赠送积分', '已实现（2026-11-06）'],
+    ['D-13', 'PATCH /admin/v1/users/{id}/role', '修改角色（取代 CLI）', '已实现（2026-11-06）'],
   ];
 
   function gapsView(outlet) {
-    ui.mount(outlet, page('Alpha 缺口', '界面已按目标形态渲染；这些接口本身还没落地', [
+    ui.mount(outlet, page('Alpha 缺口', 'D 节接口已全部落地；本页留作接口清单与边界说明', [
       h('div.card.flush', {}, h('table', {}, [
         h('thead', {}, h('tr', {}, [h('th', {}, '#'), h('th', {}, '接口'), h('th', {}, '用途'), h('th', {}, '状态')])),
         h('tbody', {}, GAPS.map(function (g) {

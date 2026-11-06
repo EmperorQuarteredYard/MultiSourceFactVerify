@@ -142,8 +142,9 @@ func Start(t *testing.T) *Env {
 			DefaultRigor:   cfg.DefaultRigor,
 			PublicSignup:   true,
 			CreditLowWarn:  cfg.CreditLowWarn,
-			Prices:         cfg.Prices(),
-			ToolRates:      pricing.ToolRates{Search: 0.005, Fetch: 0.005},
+			Prices:           cfg.Prices(),
+			ToolRates:        pricing.ToolRates{Search: 0.005, Fetch: 0.005},
+			QuotaPollSeconds: cfg.QuotaPollSeconds,
 		},
 	}
 	srv.Signup = &httpapi.SignupService{

@@ -82,6 +82,9 @@ type Settings struct {
 	Prices         pricing.Table
 	// ToolRates prices search/fetch for cost attribution (09 §8). Observe-only.
 	ToolRates pricing.ToolRates
+	// QuotaPollSeconds is how often the B9 monitor refreshes provider usage; the
+	// admin quota page marks a reading stale after two intervals.
+	QuotaPollSeconds int
 }
 
 // price resolves the unit price for a rigor through the configured table, so the

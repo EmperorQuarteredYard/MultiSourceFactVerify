@@ -126,9 +126,8 @@
       return envelope(world, 200, loginBody(world, auth.kind));
     }
 
-    // Account (06 §2.5).
-    // GAP D-2: role is not in GET /me today; the demo returns it so the admin
-    // console can decide whether to render. Flagged in Q? (Alpha plan B1).
+    // Account (06 §2.5). `role` is what lets the admin console decide whether to
+    // render; the real endpoint returns it since D-2 (2026-11-06).
     if (m === 'GET' && path === '/me') {
       var who = bearer(world, headers);
       if (!who) return fail(world, 'unauthorized');
@@ -137,15 +136,17 @@
           user_id: world.admin.user_id, email: world.admin.email,
           authority: world.admin.authority, registered_via: 'invite',
           rigors: world.admin.rigors, role: 'admin',
+          preferences: world.user.preferences,
         });
       }
       return envelope(world, 200, {
         user_id: world.user.user_id, email: world.user.email,
         authority: world.user.authority, registered_via: world.user.registered_via,
-        rigors: world.user.rigors, role: 'user',
+        rigors: world.user.rigors, role: 'user', credits: world.user.balance,
+        preferences: world.user.preferences,
       });
     }
-    // GAP D-1: PATCH /me/preferences does not exist yet.
+    // Per-user preferences (D-1).
     if (m === 'PATCH' && path === '/me/preferences') {
       Object.assign(world.user.preferences, body || {});
       return envelope(world, 200, world.user.preferences);
