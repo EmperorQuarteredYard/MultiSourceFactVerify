@@ -647,20 +647,20 @@
   }
 
   /**
-   * 05 §1.6 的四态映射。服务端只接受单值内部 `status=`（多值 `state=` 尚未实现，
-   * 见 ALPHA-PLAN A4 / discussion A3），所以四态筛选在前端做：一次拉全量再过滤。
+   * 05 §1.6 的四态映射。服务端已支持 `state=`（Q9 / A3），筛选走服务端，
+   * 这样游标分页的每一页都只含匹配行；本地过滤只用于 mock（演示数据一次性返回）。
    * 内部状态本身不下发也不显示，这里先映射再过滤，展示的永远是用户态。
    */
   var USER_STATE_OF = {
     queued: 'processing', verifying: 'processing', retry_wait: 'processing',
-    blocked: 'pending', failed: 'pending',
+    blocked: 'pending', failed: 'pending', editing: 'pending',
     ready: 'done', confirmed: 'done', submitted: 'done',
     archived: 'archived',
   };
 
   function userStateOf(item) {
     if (item.state) return item.state; // mock 已带用户态
-    return USER_STATE_OF[item.status] || 'done';
+    return USER_STATE_OF[item.status] || 'pending';
   }
 
   function filterByUserState(items, state) {
@@ -676,9 +676,10 @@
     Promise.all([
       request('GET', '/tasks/' + encodeURIComponent(taskId)),
       request('GET', '/tasks/' + encodeURIComponent(taskId) + '/stats'),
-      // 全量拉取后在前端按四态过滤（05 §1.6）：服务端 `status=` 是单值内部状态，
-      // 发 `state=` 会被忽略，从而静默返回全部条目。
-      request('GET', '/tasks/' + encodeURIComponent(taskId) + '/items?limit=200'),
+      // 四态筛选交给服务端（05 §1.6、06 §2.3）：它把用户态翻译成内部状态再查库，
+      // 所以游标分页的每一页都是匹配行。mock 一次性返回全量，过滤照旧兜底。
+      request('GET', '/tasks/' + encodeURIComponent(taskId) + '/items?limit=200' +
+        (stateFilter ? '&state=' + encodeURIComponent(stateFilter) : '')),
     ]).then(function (res) {
       var task = res[0], stats = res[1], pageData = res[2];
       var items = { items: filterByUserState(pageData.items || [], stateFilter) };

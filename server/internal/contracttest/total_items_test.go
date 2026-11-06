@@ -74,7 +74,7 @@ func TestTotalItemsFollowsRecheckAndDelete(t *testing.T) {
 
 	// A recheck turns the old row into history and adds a new current version:
 	// the live count stays 2, and so must the stored counter.
-	items, err := env.DB.ListItems(ctx, seed.User.ID, task.ID, "", nil, 0, 0, 10)
+	items, err := env.DB.ListItems(ctx, seed.User.ID, task.ID, nil, nil, 0, 0, 10)
 	if err != nil || len(items) != 2 {
 		t.Fatalf("list items: %v (%d)", err, len(items))
 	}

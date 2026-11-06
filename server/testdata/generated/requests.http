@@ -310,6 +310,7 @@ X-Api-Key: {{api_key}}
 # 断言：next_cursor == 本页最后一条的 item_id；下一页用 ?cursor=<该值>
 # 断言：最后一页（返回条数 < limit）的 next_cursor 为 null
 # 断言：cursor 指向不属于本任务的条目时返回 400 E_VALIDATION
+# 断言：?state= 取 processing / pending / done / archived 时只返回对应内部状态的条目（05 §1.6 映射）；取值非法返回 400 E_VALIDATION
 # 断言：响应中不存在 argument / provider / prompt_version（含嵌套层级）
 # 断言：跨用户隔离：他人任务返回 E_NOT_FOUND
 GET {{baseUrl}}/api/v1/tasks/{{task_id}}/items?limit=2

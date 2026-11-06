@@ -588,12 +588,19 @@ func (d *DB) ItemByID(ctx context.Context, id int64) (*Item, error) {
 }
 
 // ListItems lists a task's current items ordered by row_seq, filtered by owner.
-func (d *DB) ListItems(ctx context.Context, userID, taskID int64, status string, since *time.Time, cursorRow int, cursorID int64, limit int) ([]Item, error) {
+func (d *DB) ListItems(ctx context.Context, userID, taskID int64, statuses []string, since *time.Time, cursorRow int, cursorID int64, limit int) ([]Item, error) {
 	q := itemCols + ` WHERE user_id = ? AND task_id = ? AND` + currentItem
 	args := []any{userID, taskID}
-	if status != "" {
-		q += ` AND status = ?`
-		args = append(args, status)
+	if len(statuses) > 0 {
+		// Multi-value on purpose: a user-facing state spans several internal
+		// statuses (05 §1.6), and filtering in the client would break cursor
+		// pagination (gap 36 / A3).
+		placeholders := make([]string, len(statuses))
+		for i, st := range statuses {
+			placeholders[i] = "?"
+			args = append(args, st)
+		}
+		q += ` AND status IN (` + strings.Join(placeholders, ",") + `)`
 	}
 	if since != nil {
 		q += ` AND updated_at >= ?`

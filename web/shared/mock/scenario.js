@@ -73,10 +73,9 @@
   // 05 §1.6 user-state mapping (internal status → the only thing the UI shows).
   var USER_STATES = {
     processing: { key: 'processing', label: '处理中', internal: ['queued', 'verifying', 'retry_wait'] },
-    // DEMO assumption: `editing` is absent from the 05 §1.6 table (open question
-    // Q8). Until it is decided it is shown as 处理中.
-    pending: { key: 'pending', label: '待处理', internal: ['blocked', 'failed'] },
-    done: { key: 'done', label: '已完成', internal: ['ready', 'confirmed', 'submitted', 'editing'] },
+    // `editing` is 待处理 (Q8): it waits on a human, it is not running.
+    pending: { key: 'pending', label: '待处理', internal: ['blocked', 'failed', 'editing'] },
+    done: { key: 'done', label: '已完成', internal: ['ready', 'confirmed', 'submitted'] },
     archived: { key: 'archived', label: '已归档', internal: ['archived'] },
   };
 

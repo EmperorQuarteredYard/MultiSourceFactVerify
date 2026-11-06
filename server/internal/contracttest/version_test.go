@@ -71,7 +71,7 @@ func TestItemRecheckMovesOldVersionToHistory(t *testing.T) {
 	}
 
 	// The list and the counts must see exactly one item for this fact.
-	items, err := env.DB.ListItems(context.Background(), it.UserID, it.TaskID, "", nil, 0, 0, 50)
+	items, err := env.DB.ListItems(context.Background(), it.UserID, it.TaskID, nil, nil, 0, 0, 50)
 	if err != nil {
 		t.Fatalf("list items: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestDeleteCurrentItemRestoresNewestHistory(t *testing.T) {
 		t.Errorf("deleted item still resolves by its public id: %v", err)
 	}
 
-	items, err := env.DB.ListItems(context.Background(), original.UserID, original.TaskID, "", nil, 0, 0, 50)
+	items, err := env.DB.ListItems(context.Background(), original.UserID, original.TaskID, nil, nil, 0, 0, 50)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}

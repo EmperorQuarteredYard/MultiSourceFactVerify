@@ -1438,6 +1438,34 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 
 ---
 
+### 2026-11-07 02:05 · 缺口 36 / A2 / A3：服务端用户态筛选 `state=`
+
+改动前：`GET /tasks/{id}/items` 只认单值内部 `status=`，而 05 §1.6 的「处理中」跨三个内部状态。
+用户站按 A3 的设计发 `state=processing`，服务端**静默忽略未知参数**返回全部条目——筛选看起来
+生效了，实际什么都没过滤。前端只能「拉一页再本地过滤」，可一旦单任务条目超过一页，翻页语义就废了。
+
+现在：
+
+| 项 | 落点 |
+|---|---|
+| 映射唯一来源 | `enum.UserStateOf` / `InternalStatusesOf` / `IsUserItemState`（含 `editing → pending`，Q8/A2） |
+| 服务端筛选 | `handleTaskItems`：`state=` 翻译成内部状态后交给 `ListItems`（改成接受 `[]string`，走 `IN (...)`），游标分页的每页都只含匹配行 |
+| 非法值 | `state=running` 这类返回 `400 E_VALIDATION`，不再静默返回全部 |
+| `status=` | 保留并支持逗号多值，供管理端看内部状态；两者同时出现以 `state=` 为准 |
+| 用户站 | 改发 `state=`；本地过滤只留作 mock 兜底 |
+| mock | `USER_STATES` 的 `editing` 从「已完成」挪到「待处理」，与服务端一致 |
+
+**未做**：A3 里的 Redis 缓存。单任务条目上限 5000、带 `(task_id, attempt, deleted_at)` 索引，
+先不做缓存，等真出现慢查询再谈。
+
+**代码**：`server/internal/domain/enum/enum.go`、`server/internal/store/tasks.go`（`ListItems`）、
+`server/internal/transport/httpapi/task_handlers.go`（`handleTaskItems`）、`web/user/app.js`、
+`web/shared/mock/scenario.js`、`server/testdata/contracts/rest/tasks.items.json`
+**测试**：`server/internal/contracttest/state_filter_test.go`（4 条：四态计数、非法值 400、跨页筛选、映射完备性）；
+`contracttest` 85 → 89 条顶层通过；`npm test` 85 条（81 通过 / 4 跳过）
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。
@@ -1481,7 +1509,7 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 | 33 | **page 任务会被置为 `completed`** | `finishTask` 不区分来源（`orchestrator.go:460`），违反 02 §1.6 | 加 `if task.Source != enum.SourceXlsx { return }`；见 Q14 |
 | 34 | **`submitted` 状态无写入点** | 全仓库只有 `enum.ItemSubmitted` 定义；`item.review` 的 `confirm` 只写 `confirmed` | 进度口径 `(submitted+archived)/total` 永远到不了 1；见 Q15 |
 | 35 | ~~用户端 DTO 缺 `claim_text`~~ | 2026-11-06 复核：`itemView`（`task_handlers.go`）、`service.UserView`、`orchestrator.userView` 均返回 `claim_text`。**orchestrator 那一路此前把 `task_id` 也写成空串**，已一并修复 | 已关闭 |
-| 36 | **条目列表无法按用户态筛选** | `GET /tasks/{id}/items?status=` 是单值内部状态，而 05 §1.6 的「处理中」跨三个状态 | 建议加 `state=`；见 Q9 |
+| 36 | ~~条目列表无法按用户态筛选~~ | 2026-11-07 修复：`GET /tasks/{id}/items?state=processing\|pending\|done\|archived` 由 `enum.UserStateOf` / `InternalStatusesOf` 在服务端翻译后查库（`ListItems` 接受多状态）；非法值 400；`status=` 保留多值供管理端；用户站改发 `state=` | 已关闭（`contracttest/state_filter_test.go` 4 条） |
 | 37 | `credit_ledger.type` 无枚举约束 | 05 §1.5 只给中文名，06 §2.2 示例用 `consume`，迁移里是自由 `VARCHAR(24)` | 定英文枚举并写进 02 §5；见 Q10 |
 | 38 | `E_PAYMENT_UNAVAILABLE` 不在 06 §4 表内 | `handleRecharge` 实际返回该码 | 补进错误码表；见 Q11 |
 | 39 | 05 §1.6 的四个用户态未覆盖 `editing` | 02 §2.2 有该状态，`handleItemReview` 会写它 | 定归属后补表；见 Q8 |

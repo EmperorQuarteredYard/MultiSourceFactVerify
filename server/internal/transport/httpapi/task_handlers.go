@@ -193,6 +193,26 @@ func (s *Server) handleTaskItems(w http.ResponseWriter, r *http.Request) {
 			since = &ts
 		}
 	}
+	// `state=` is the user-facing filter (05 §1.6, gap 36 / A3). One state spans
+	// several internal statuses, so it has to be translated on the server:
+	// filtering in the client would mean fetching everything and paginating a
+	// filtered copy, which the cursor cannot express.
+	//
+	// `status=` stays for the admin console, which looks at internal states.
+	var statuses []string
+	if st := r.URL.Query().Get("state"); st != "" {
+		if !enum.IsUserItemState(st) {
+			writeErr(w, r, apperr.Validation("state 取值必须是 "+strings.Join(enum.UserItemStates(), " / ")))
+			return
+		}
+		statuses = enum.InternalStatusesOf(st)
+	} else if raw := r.URL.Query().Get("status"); raw != "" {
+		for _, st := range strings.Split(raw, ",") {
+			if st = strings.TrimSpace(st); st != "" {
+				statuses = append(statuses, st)
+			}
+		}
+	}
 	// The cursor is the public item id of the last row already seen (06 §2.3).
 	// It resolves to the (row_seq, id) pair the query orders by; an id that is
 	// not part of this task is rejected rather than silently restarting.
@@ -206,7 +226,7 @@ func (s *Server) handleTaskItems(w http.ResponseWriter, r *http.Request) {
 		}
 		cursorRow, cursorID = anchor.RowSeq, anchor.ID
 	}
-	items, err := s.DB.ListItems(r.Context(), t.UserID, t.ID, r.URL.Query().Get("status"), since, cursorRow, cursorID, limit)
+	items, err := s.DB.ListItems(r.Context(), t.UserID, t.ID, statuses, since, cursorRow, cursorID, limit)
 	if err != nil {
 		writeErr(w, r, apperr.Internal(err))
 		return

@@ -25,6 +25,7 @@
       "next_cursor == 本页最后一条的 item_id；下一页用 ?cursor=<该值>",
       "最后一页（返回条数 < limit）的 next_cursor 为 null",
       "cursor 指向不属于本任务的条目时返回 400 E_VALIDATION",
+      "?state= 取 processing / pending / done / archived 时只返回对应内部状态的条目（05 §1.6 映射）；取值非法返回 400 E_VALIDATION",
       "响应中不存在 argument / provider / prompt_version（含嵌套层级）",
       "跨用户隔离：他人任务返回 E_NOT_FOUND"
     ]

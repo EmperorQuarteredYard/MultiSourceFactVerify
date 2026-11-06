@@ -117,6 +117,55 @@ const (
 	ItemArchived  = "archived"
 )
 
+// User-facing item states (05 §1.6). Internal statuses never leave the server
+// as a filter value: one user state spans several of them, so the mapping lives
+// here once and both the list filter and the DTO read it (gap 36 / A3).
+const (
+	UserItemProcessing = "processing"
+	UserItemPending    = "pending"
+	UserItemDone       = "done"
+	UserItemArchived   = "archived"
+)
+
+// userStates maps one user state to the internal statuses it covers.
+var userStates = map[string][]string{
+	UserItemProcessing: {ItemQueued, ItemVerifying, ItemRetryWait},
+	UserItemPending:    {ItemBlocked, ItemFailed, ItemEditing},
+	UserItemDone:       {ItemReady, ItemConfirmed, ItemSubmitted},
+	UserItemArchived:   {ItemArchived},
+}
+
+// IsUserItemState reports whether s is one of the four user-facing states.
+func IsUserItemState(s string) bool {
+	_, ok := userStates[s]
+	return ok
+}
+
+// UserStateOf maps an internal item status to its user-facing state. An unknown
+// status is reported as pending: it is something a human has to look at, and
+// silently labelling it done would hide it from the workbench.
+func UserStateOf(status string) string {
+	for state, statuses := range userStates {
+		for _, s := range statuses {
+			if s == status {
+				return state
+			}
+		}
+	}
+	return UserItemPending
+}
+
+// InternalStatusesOf returns the internal statuses behind a user state, in a
+// stable order, or nil for an unknown state.
+func InternalStatusesOf(state string) []string {
+	return userStates[state]
+}
+
+// UserItemStates lists the four states for validation error messages.
+func UserItemStates() []string {
+	return []string{UserItemProcessing, UserItemPending, UserItemDone, UserItemArchived}
+}
+
 // UserStatus values.
 const (
 	UserActive   = "active"
