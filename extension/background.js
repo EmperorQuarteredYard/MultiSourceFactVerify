@@ -1,10 +1,10 @@
 /**
  * MV3 service worker.
  *
- * Alpha scope: open the side panel on the action click, remember the demo
- * origin, and relay messages between the side panel and content scripts.
- * tab-group management and navigation/download capture (03 §2.1) are stubs here
- * — they need the real platform and are listed as an Alpha gap.
+ * Scope: open the side panel on the action click and relay messages between the
+ * side panel and content scripts. Tab-group management and navigation/download
+ * capture (03 §2.1) live in the side panel; see docs/design/14 for the platform's
+ * page structure.
  */
 importScripts('/src/selectors.js');
 

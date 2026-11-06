@@ -1,8 +1,7 @@
 {
   "manifest_version": 3,
   "name": "多源事实核验 · 侧边栏",
-  "description": "在作业平台上完成「读题 → 核查 → 回填 → 提交」的闭环。Alpha 静态演示版：所有数据由本地 mock 提供。",
-  "version": "0.1.0-alpha",
+  "description": "在作业平台上完成「读题 → 核查 → 回填 → 提交」的闭环。当前为静态演示版：所有数据由本地 mock 提供。",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",

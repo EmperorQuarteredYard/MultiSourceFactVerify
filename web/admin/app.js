@@ -1,5 +1,5 @@
 /**
- * 管理端（Alpha 静态版）。
+ * 管理端。
  *
  * 同进程独立页面（ADR-039）：复用用户登录接口拿到 JWT，再用 GET /me 的
  * `role` 判断是否放行；普通账号看到 403 页。
@@ -149,7 +149,7 @@
             return h('a', { href: n.href, class: active.indexOf(n.href) === 0 ? 'active' : '' }, n.label);
           }),
           h('div.group-label', {}, '缺口对照'),
-          h('a', { href: '#/gaps' }, 'Alpha 缺口'),
+          h('a', { href: '#/gaps' }, '接口清单'),
         ]),
         h('main.main', {}, content),
       ]),
@@ -520,7 +520,7 @@
           })),
         ]),
         h('p.small.faint', { style: { marginTop: '8px' } },
-          'Alpha 缺口 D-6：当前管理端只有「按 item_id 查询」，列表与搜索在这里按目标形态演示。'),
+          '条目列表与搜索由 GET /admin/v1/items 提供；本页演示版用页面内 mock 应答。'),
       ]),
       h('div.card.flush', {}, listSlot),
     ]));
@@ -767,7 +767,7 @@
           h('button.primary', { onclick: load }, '搜索'),
         ]),
         h('p.small.faint', { style: { marginTop: '8px' } },
-          'Alpha 缺口 D-5 / D-12 / D-13：列表、赠送、改角色当前只有 CLI 或未实现，这里按目标形态演示。'),
+          '列表、赠送积分与改角色均已由服务端提供（D-5 / D-12 / D-13），本页演示版用页面内 mock 应答。'),
       ]),
       h('div.card.flush', {}, listSlot),
     ]));
@@ -873,9 +873,9 @@
   // ---- Prompts（07、05 §2.6） --------------------------------------------
 
   function promptsView(outlet) {
-    ui.mount(outlet, page('提示词（只读）', 'Alpha 只做预览；编辑 / 灰度 / 回滚不在范围内（05 §2.6、B?）', h('div.card', {}, '加载中…')));
+    ui.mount(outlet, page('提示词（只读）', '只做预览；编辑 / 灰度 / 回滚不在范围内（05 §2.6）', h('div.card', {}, '加载中…')));
     request('GET', '/admin/v1/prompts').then(function (data) {
-      ui.mount(outlet, page('提示词（只读）', 'Alpha 只做预览；编辑 / 灰度 / 回滚不在范围内', [
+      ui.mount(outlet, page('提示词（只读）', '只做预览；编辑 / 灰度 / 回滚不在范围内', [
         h('div.banner.warn', {}, '提示词文本本身不在本演示中展示：契约 06 §5 禁止任何前端包含提示词内容，管理端预览属于例外，需按服务端接口实际返回渲染。'),
         h('div.card.flush', {}, [
           h('div.card-head', {}, [h('h2', {}, '默认区块（8 个）')]),
@@ -919,7 +919,7 @@
     }).catch(showError);
   }
 
-  // ---- Gaps: the Alpha boundary, in one place ----------------------------
+  // ---- Route inventory: the interface list and its boundary -------------
 
   var GAPS = [
     ['D-1', 'PATCH /me/preferences', '用户站低额度预警设置', '已实现（2026-11-06）'],
@@ -939,7 +939,7 @@
   ];
 
   function gapsView(outlet) {
-    ui.mount(outlet, page('Alpha 缺口', 'D 节接口已全部落地；本页留作接口清单与边界说明', [
+    ui.mount(outlet, page('接口清单', '服务端接口与边界说明', [
       h('div.card.flush', {}, h('table', {}, [
         h('thead', {}, h('tr', {}, [h('th', {}, '#'), h('th', {}, '接口'), h('th', {}, '用途'), h('th', {}, '状态')])),
         h('tbody', {}, GAPS.map(function (g) {

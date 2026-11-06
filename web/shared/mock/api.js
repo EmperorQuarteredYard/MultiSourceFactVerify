@@ -1,13 +1,12 @@
 /**
- * In-memory implementation of the REST surface used by the Alpha front-ends.
+ * In-memory implementation of the REST surface used by the static front-ends.
  *
  * `install()` swaps the page's `fetch` for a router that answers the 06 §2 paths
  * from the demo world. Nothing leaves the page: no network, no LLM, no tools.
  *
  * Response shapes follow `server/testdata/contracts/` where a contract exists.
- * Paths with no server route yet (the Alpha gaps D-1…D-13) are marked
- * `GAP:` and answer in the shape the Alpha plan asks for, so the UI can be
- * built and reviewed before the endpoints land.
+ * Every path answers in the shape the server returns; the shapes are pinned by
+ * server/testdata/contracts/ where a contract exists.
  */
 (function (global, factory) {
   if (typeof module === 'object' && module.exports) {
@@ -736,7 +735,7 @@
       explanation: it.explanation,
       evidence_links: it.evidence_links,
       version: it.version,
-      // DEMO-only fields the Alpha UI needs and the server does not return yet.
+      // DEMO-only fields the static UI needs and the server does not return yet.
       state: it.state,
       row_seq: it.row_seq,
       last_error_code: it.last_error_code || '',

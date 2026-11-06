@@ -100,7 +100,7 @@
       return;
     }
     if (frame.type === 'feedback.submit') {
-      // Handled by the REST endpoint in the Alpha UI; ack silently here.
+      // Handled by the REST endpoint in the UI; ack silently here.
       return;
     }
     this._emit('error', { code: 'E_VALIDATION', message: '未知消息类型' }, this._nextEvent());

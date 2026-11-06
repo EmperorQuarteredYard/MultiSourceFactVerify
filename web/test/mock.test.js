@@ -421,7 +421,7 @@ test('user state badges never show an internal status', () => {
   }
 });
 
-// ---- Boundary checks the Alpha plan depends on --------------------------
+// ---- Boundary checks the plan depends on --------------------------------
 
 test('a manual edit is visible on every read path (D8)', async () => {
   await withMock(async () => {

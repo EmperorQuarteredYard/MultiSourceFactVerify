@@ -1,7 +1,6 @@
 {
   "name": "msfv-web",
   "private": true,
-  "version": "0.0.1-alpha",
   "description": "多源事实核验静态前端（用户站 / 管理端），无构建步骤",
   "scripts": {
     "test": "node --test web/test/*.test.js",

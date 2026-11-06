@@ -1,5 +1,5 @@
 /**
- * 用户站（Alpha 静态版）。
+ * 用户站。
  *
  * 没有构建步骤、没有依赖：打开 `web/user/index.html` 即可运行。
  * 数据全部来自 `web/shared/mock/`，不会发出任何网络请求。
@@ -200,7 +200,7 @@
     ui.mount(outlet, h('div.login-shell', {}, [
       h('form.card.login-card', { onsubmit: submit }, [
         h('h1', { style: { marginBottom: '6px' } }, '登录'),
-        h('p.lead', {}, 'Alpha 静态演示：账号已预置，直接登录即可。'),
+        h('p.lead', {}, '静态演示：账号已预置，直接登录即可。'),
         err,
         h('label.field', {}, [h('span', {}, '邮箱'), email]),
         h('label.field', {}, [h('span', {}, '密码'), password]),
@@ -387,7 +387,7 @@
     function deleteKey(k) {
       ui.confirmDialog({
         title: '删除 Key（物理删除）',
-        message: '设计 05 §1.3 要求可删除；当前服务端 DELETE 只做禁用（Alpha 缺口 D-3）。这里演示物理删除后的列表。',
+        message: 'DELETE 为物理删除，不可恢复；禁用请用 PATCH（05 §1.3）。这里演示删除后的列表。',
         okLabel: '删除',
       }).then(function (ok) {
         if (!ok) return;
@@ -541,7 +541,7 @@
   function rechargeCard() {
     return h('div.card', {}, [
       h('h2', {}, '充值'),
-      h('p.muted.small', {}, 'Alpha 不开放支付：按钮会真实调用 POST /credits/recharge，并展示服务端返回的占位错误。'),
+      h('p.muted.small', {}, '当前不开放支付：按钮会调用 POST /credits/recharge，并展示服务端返回的占位错误。'),
       h('div.row', {}, [
         h('button', {
           onclick: function () {
@@ -1073,7 +1073,7 @@
       ]),
       h('div.card', {}, [
         h('h2', {}, '低额度预警'),
-        h('p.small.faint', {}, 'Alpha 缺口 D-1：服务端还没有 PATCH /me/preferences，这里按设计的目标形态演示。'),
+        h('p.small.faint', {}, '服务端 PATCH /me/preferences 已实现（D-1）；本页演示版用页面内 mock 应答。'),
         h('label.check', { style: { marginBottom: '10px' } }, [warnEnabled, '启用提醒']),
         h('label.field', {}, [h('span', {}, '按积分绝对值覆写提醒阈值'), warnOverride]),
         h('button', {

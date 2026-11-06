@@ -1,5 +1,5 @@
 /**
- * Demo scenario for the Alpha static front-ends.
+ * Demo scenario for the static front-ends.
  *
  * Everything here is derived from `server/testdata/contracts/**` wherever the
  * contracts pin a value (enum lists, thresholds, error messages, row data,
@@ -9,7 +9,7 @@
  *
  * The mock follows `manual/design/` (the design source of truth), not the
  * current Go implementation. Where the two disagree, the difference is listed
- * in `manual/discussion.md` and in the Alpha plan; the demo must not be read as
+ * in `discuss/discussion.md` and in `docs/ALPHA-PLAN.md`; the demo must not be read as
  * proof that the server already behaves this way.
  */
 (function (global, factory) {

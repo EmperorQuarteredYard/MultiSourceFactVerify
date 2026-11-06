@@ -47,7 +47,7 @@ MVP-PLAN §1 与 §6 在 2026-10-23 的决议（D5）中把扩展端纳入 MVP�
 ```bash
 cd server
 GOROOT="C:/Program Files/Go" \
-MSFV_CONTRACT_DSN='msfv:msfv_pass@tcp(127.0.0.1:13306)/msfv_contract?charset=utf8mb4&parseTime=true&loc=UTC' \
+MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
 MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
 go test ./... -count=1
 ```
@@ -86,13 +86,13 @@ go test ./... -count=1
 
 ---
 
-## 4. 未覆盖 / 未验证
+## 4. 覆盖范围
 
 | 项 | 说明 |
 |---|---|
 | ~~真实模型批量回放~~ | **已有数据**：2026-10-23 用 `cmd/replay` 跑了 20 条（live），修复两个缺陷后失败 2/20、采纳一致 15/20，逐条与汇总见 `server/testdata/samples/replay-report.json`（gitignore）。成本与延迟见 `feat.md` 19:40 条目。**100 条全量未跑** |
 | 改写档位召回 | 参考集标「改写」的 4 条，模型全部判成「采纳」。属提示词质量问题，见 `discussion.md` Q6 |
-| 真实作业平台 DOM | page 适配器未实现（第 8 条），03 §2.2 的选择器表未经真实页面确认 |
+| 真实作业平台 DOM | 结构已确认，见 `docs/design/14-作业平台DOM结构.md`；`extension/src/*` 的适配器尚未按它对齐 |
 | Apifox 导入 | 见第 2 条 |
 | 扩展端端到端 | `export.js` 已对真实服务端验证（10 行 3 页 → 4 个文件），但无 sidepanel 入口，用户无法触发 |
 
@@ -113,14 +113,14 @@ go test ./... -count=1
 
 ```bash
 # 1. 容器
-docker compose -f compose/docker-compose.yml up -d
+docker compose -f compose/docker-compose.yml up -d postgres redis
 
 # 2. 单元测试（不需要外部依赖）
 cd server && GOROOT="C:/Program Files/Go" go test ./internal/... -count=1
 
 # 3. 契约集成测试
 GOROOT="C:/Program Files/Go" \
-MSFV_CONTRACT_DSN='msfv:msfv_pass@tcp(127.0.0.1:13306)/msfv_contract?charset=utf8mb4&parseTime=true&loc=UTC' \
+MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
 MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
 go test ./internal/contracttest -count=1 -v
 

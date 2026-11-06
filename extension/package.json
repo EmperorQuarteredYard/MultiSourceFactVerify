@@ -1,7 +1,6 @@
 {
   "name": "msfv-extension",
   "private": true,
-  "version": "0.1.0",
   "description": "多源事实核验 Chrome 拓展（MV3）",
   "scripts": {
     "test": "node --test"

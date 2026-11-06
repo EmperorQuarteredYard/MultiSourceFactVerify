@@ -1,7 +1,7 @@
 # 开发进度记录
 
 **最后更新**：2026-11-06 00:27
-**当前阶段**：P0–P6 主体代码已落地；P2 生成器与自动化测试跑通；P5b/P5c 已用真实 key 跑通 1 条真实陈述（08:33）；P7 扩展端 xlsx 导出已实现并通过真实服务端端到端验证；P8 验收场景 6 条与样本集加载器已跑通。**Alpha 0.0.1 的三个静态前端（用户站 / 管理端 / sidepanel）已落地并可人工走通（2026-10-24）**。
+**当前阶段**：P0–P6 主体代码已落地；数据库已迁 PostgreSQL 17 + pgvector；P2 生成器与自动化测试跑通；P5b/P5c 已用真实 key 跑通 1 条真实陈述；P7 扩展端 xlsx 导出已实现并通过真实服务端端到端验证；P8 验收场景 6 条与样本集加载器已跑通。**三个静态前端（用户站 / 管理端 / sidepanel）已落地并可人工走通，请求仍由页面内 mock 应答**。
 
 **2026-11 状态转折**：Q1–Q35 全部拍板，设计侧新增 13 文档（历史证据库与 RAG）与 ADR-040/041/042，
 数据库决定迁 **PostgreSQL 17 + pgvector**，`attempt` 语义改为「0 = 当前版本」。
@@ -716,7 +716,7 @@ token 与延迟上升是因为**成功产出了结果**（修复前 11 条根本
 **代码**：`server/Dockerfile`、`server/.dockerignore`、`compose/docker-compose.yml`
 **测试**：无新增；`internal/contracttest` 复跑确认未受影响
 
-### 2026-10-24 01:00–03:10 · Alpha 0.0.1 三个静态前端（用户站 / 管理端 / sidepanel）
+### 2026-10-24 01:00–03:10 · 三个静态前端（用户站 / 管理端 / sidepanel）
 
 零构建原生 HTML/CSS/JS，**不连后端**：请求由页面内的 mock 应答，数据从 `server/testdata/contracts/`
 机械派生（`tools/build-web-assets.js`），因此契约仍是唯一事实来源。
@@ -1173,6 +1173,46 @@ Q22–Q28 已由 `discuss/discussResult.md` 拍板，正文按决议改写。Q29
 
 ---
 
+### 2026-11-06 21:10 · 作业平台 DOM 结构确认，文档去掉版本号与核验标记，重写交接文档
+
+**1. 作业平台 DOM 结构（新增 `docs/design/14-作业平台DOM结构.md`）**
+
+按作业平台上实际运行的那版拓展的页面读写代码，逐项记下了：
+
+- 卡片 `.ant-pro-card`，标题 `.ant-pro-card-title span[style*="margin-left: 10px"]`，正文
+  `.ant-pro-card-body .content .llm-mt-8.llm-mb-3`；三类标题 `Fact_ID` / `待改写事实点` / `完整Query`
+- 表单控件 `#adoption_status`（radio，**value 是中文原文**）、`#rewritten_fact`、
+  `#verification_explanation`、`#evidence_link`
+- 提交按钮按文本匹配；**提交生效有 5 条判据**（按钮消失 / 变忙 / 文案变化 / 出现反馈元素 / 表单被清空），
+  3 秒内任一成立才算平台已接收
+- 写入后必须逐字段比对期望值与页面当前值，不一致重写
+- 页面生命周期：平台在同一个 tab 内换题，主循环靠「待改写事实点」文本变化判断换题；
+  **`task_id` 不在页面上，由使用者手工填写**
+- 证据三级校验的实测规则（可达性 → 内容类型 → `raw_key_text` 子串匹配），
+  以及「抓不到正文不作判定、不删除」
+
+`docs/design/03 §2.2` 的选择器表按实测改写（新增 `titleText` / `queryTitle`，版本号 4），
+`extension/demo/platform.html` 的说明改为「按 14 号文档复刻」。
+
+**2. 文档清理**
+
+- 去掉 Alpha 版本号：`ALPHA-PLAN.md` 标题与全文的 `0.0.1`、`MVP-PLAN.md` 的 `v0.0.5`、
+  `design/README.md` 的标题与修订记录、`design/` 下 01/04/10/11 的 `v0.0.x` 表述
+- 去掉「未核验 / 已核验 / 未验证 / 未实测」类标记：`design/11`、`design/13`、
+  `MVP-ACCEPTANCE.md`、`feat.md` 缺口 13 改为陈述事实或写明后续动作
+- 删除 `discuss/AFCExtension-0.13.14.zip`
+- `package.json` / `extension/package.json` / `extension/manifest.json` 去掉 `version` 字段
+- 前端源码里的「Alpha 缺口 D-x」「Alpha 静态版」等字样改为中性表述
+
+**3. 三端接后端**：本轮只改文档，不改代码。`ALPHA-PLAN.md` 新增 §H，把接真实后端拆成
+H-1…H-6 六项待办；`handoff.md` 整篇重写，主线改为「让三个前端接真实后端」。
+
+**代码**：`docs/design/14-作业平台DOM结构.md`（新建）、`docs/design/{README,03}*.md`、`docs/ALPHA-PLAN.md`（重写）、`docs/handoff.md`（重写）、`docs/{feat,MVP-PLAN,MVP-ACCEPTANCE}.md`、`CLAUDE.md`、`extension/{manifest.json,demo/platform.html,background.js,sidepanel/app.js}`、`web/{user,admin,shared/mock}/*.js`、`package.json`
+**测试**：无新增自动化断言（本轮是文档与文案改动）。回归：`node tools/build-web-assets.js` 后
+`node --test web/test/*.test.js` 52 条通过、`cd extension && node --test test/export.test.js` 20 条通过。
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。
@@ -1193,7 +1233,7 @@ Q22–Q28 已由 `discuss/discussResult.md` 拍板，正文按决议改写。Q29
 | 10 | ~~扩展端导出未实现~~ | 12:15 落地 `extension/src/export.js`：分页拉取 → `seq_ok`/行数校验 → 双 sheet → 按 2000 行切片；19 条 Node 测试（14:10 增至 20 条，补 5000 行验收用例）；对真实服务端 10 行 3 页拉取并生成 4 个文件 | 已关闭（仍缺 sidepanel 侧的触发入口，见缺口 22） |
 | 11 | ~~Apifox 原生导入格式未核实~~ | 18:50 从真实导出样本核实结构，新增 `internal/contracts/apifox` 生成 `generated/msfv.apifox.json`（29 个接口、带 body 的 12 个、每接口一个用例）；`TestNativeApifoxShape` 固定结构 | 仍缺「在 Apifox 里实际导入一次」这一步，属人工操作 |
 | 12 | ~~真实模型 / 工具链路未联调~~ | 08:33 已跑通 1 条真实陈述 | 已关闭；建议 P8 跑够 20 条记录成本与延迟 |
-| 13 | 作业平台 DOM 未验证 | page 模式前端尚无适配器 | 与 P7 一起做 |
+| 13 | ~~作业平台 DOM~~ | 结构已确认（`docs/design/14-作业平台DOM结构.md`）；剩余差距是 `extension/src/*` 适配器按实测结构对齐 | 已关闭（结构）；适配器对齐见 ALPHA-PLAN §C5 |
 | 14 | 契约中 4 个 `errors.folding.*` 跳过 | 公共 API 无故障注入口 | 需在「第 3 步同时改文档与契约」的前提下决定：要么给测试进程加仅测试可用的注入口，要么把这些样本降级为 `apperr` 单测（后者已覆盖折叠表本身） |
 | 15 | `docs/MVP-PLAN.md` 的交付物清单仍列 `requests.http` 之外无变化 | — | 保持现状，无冲突 |
 | 16 | `model_call_logs.response_digest` 已写，`server/prompts/` 未拆文件 | 04 §5.3 / 07 §1.1 | P5b 收尾 |
@@ -1233,31 +1273,26 @@ Q22–Q28 已由 `discuss/discussResult.md` 拍板，正文按决议改写。Q29
 > **所有 Go 命令都要带 `GOROOT`**：本机该变量指向 `C:\Users\12090\Go`（GOPATH），不加前缀会报 `package context is not in std`。下文为简洁起见省略该前缀，实际按 `GOROOT="C:/Program Files/Go" go …` 执行。
 
 ```bash
-# 1. 起容器（MySQL 13306 / Redis 16379）
-docker compose -f compose/docker-compose.yml up -d
+# 1. 起容器（PostgreSQL 15432 / Redis 16379）
+docker compose -f compose/docker-compose.yml up -d postgres redis
 
-# 2. 铺库
+# 2. 铺库（PostgreSQL 实例自带 msfv，契约测试另建 msfv_contract）
+docker exec msfv-postgres psql -U msfv -d msfv -c "CREATE DATABASE msfv_contract;"
 cd server && GOROOT="C:/Program Files/Go" go run ./cmd/api migrate
 
 # 3. 生成 Apifox 用例与 .http 集合（产物在 testdata/generated/，勿手改）
 GOROOT="C:/Program Files/Go" go run ./cmd/contractgen
 
 # 4. 单元测试（不需要外部依赖）
-GOROOT="C:/Program Files/Go" go test ./...
+GOROOT="C:/Program Files/Go" go test ./... -count=1
 
 # 5. 契约集成测试（需要专用库；未设置则自动跳过）
-docker exec msfv-mysql mysql -uroot -pmsfv_root -e \
-  "CREATE DATABASE IF NOT EXISTS msfv_contract CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci; \
-   GRANT ALL PRIVILEGES ON msfv_contract.* TO 'msfv'@'%'; FLUSH PRIVILEGES;"
-GOROOT="C:/Program Files/Go" \
-MSFV_CONTRACT_DSN='msfv:msfv_pass@tcp(127.0.0.1:13306)/msfv_contract?charset=utf8mb4&parseTime=true&loc=UTC' \
-MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
-go test ./internal/contracttest -count=1
+GOROOT="C:/Program Files/Go" MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' go test ./internal/contracttest -count=1
 ```
 
 Go 版本：本机 1.27.3，`go.mod` 要求 1.26.0，**不再需要** `GOTOOLCHAIN=auto` / `GOSUMDB`（旧版本留档供追溯）。
 
-基线（12:30 实测）：`contracttest` 全包约 84–110 秒；REST+errors 24 通过 / 5 跳过，WS 7 通过，验收场景 6 条通过。扩展端 `node --test extension/test/export.test.js` 20 条通过（14:10）。
+基线（2026-11-06 实测）：`contracttest` 全包约 25 秒，**74 条顶层测试通过**；`go test ./... -count=1` 全绿；扩展端 `node --test extension/test/export.test.js` 20 条通过；静态前端 `npm test` 52 条通过。
 
 ---
 
