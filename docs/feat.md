@@ -1432,7 +1432,7 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 | 手工加一 | 删除 `store.IncrementTaskItems` 与 `submitOne` 里的调用——留着会与触发器重复计数 |
 | 回填 | 迁移末尾按同一口径重算一次，上线瞬间两个口径就一致 |
 
-**代码**：`server/migrations/0005_task_total_items_trigger.sql`、`server/internal/store/tasks.go`、
+**代码**：`server/migrations/0006_task_total_items_trigger.sql`、`server/internal/store/tasks.go`、
 `server/internal/service/service.go`（`submitOne`）
 **测试**：`server/internal/contracttest/total_items_test.go`（1 条，贯穿重核查 → 删除回退 → 删除唯一版本，
 每步都断言 `tasks.total_items == CountItems().Total`）；`contracttest` 84 → 85 条顶层通过
@@ -1475,12 +1475,12 @@ sidepanel 改走它，并补上 `onerror`；心跳判离线与「模拟断线」
 
 | 项 | 落点 |
 |---|---|
-| 约束 | 迁移 `0006_credit_ledger_type.sql`：`CHECK (type IN (...))`；迁移先用 `DO` 块按 `delta` / `ref_type` 归一化存量脏值，否则约束加不上 |
+| 约束 | 迁移 `0007_credit_ledger_type.sql`：`CHECK (type IN (...))`；迁移先用 `DO` 块按 `delta` / `ref_type` 归一化存量脏值，否则约束加不上 |
 | 常量 | `store.LedgerRecharge` / `LedgerConsume` / `LedgerGrant` / `LedgerRefund` + `IsLedgerType`；`ChargeAndReady` 不再内联 `'consume'` |
 | 写路径 | `GrantCredits` 先校验，未知类型直接报错（而不是等数据库抛约束冲突） |
 | 读路径 | `GET /credits/ledger?type=` 非法值返回 `400 E_VALIDATION` |
 
-**代码**：`server/migrations/0006_credit_ledger_type.sql`、`server/internal/store/{billing,admin}.go`、
+**代码**：`server/migrations/0007_credit_ledger_type.sql`、`server/internal/store/{billing,admin}.go`、
 `server/internal/transport/httpapi/credits_handlers.go`
 **测试**：`server/internal/contracttest/ledger_type_test.go`（3 条：数据库约束、Go 层拒绝、接口 400 + 合法筛选）；
 `contracttest` 89 → 92 条顶层通过
@@ -1597,6 +1597,41 @@ id 与行都不同）；`contracttest` 92 → 93 条顶层通过；`go test ./..
 
 ---
 
+### 2026-11-07 10:40 · 迁移编号统一重排
+
+上一轮在同一批里用了两个 `0005_*`。字典序执行让它们都跑到了，但编号重复既不利于排期核对，
+也让「第几个迁移」失去意义。
+
+| 旧 | 新 |
+|---|---|
+| `0005_item_api_key.sql` | 不变 |
+| `0005_task_total_items_trigger.sql` | `0006_task_total_items_trigger.sql` |
+| `0006_credit_ledger_type.sql` | `0007_credit_ledger_type.sql` |
+
+**两个库的 `schema_migrations` 记录已同步改名**（`msfv` 与 `msfv_contract`），否则 runner 会把
+改名后的文件当成新迁移再执行一遍。
+
+**顺带把 0005–0007 改成可重跑**：0005 的加列与索引用 `IF NOT EXISTS`，0006 先
+`DROP TRIGGER IF EXISTS`，0007 先 `DROP CONSTRAINT IF EXISTS`。理由不是洁癖——补跑一次就会
+撞上「列已存在 / 触发器已存在 / 约束已存在」而中断整个迁移；契约库 `Reset` 只清数据不清 schema，
+所以「已应用过的迁移被重跑一次」是可能发生的。
+
+**验证**：新建一个空库 `msfv_migcheck`、从零跑 `api migrate` → 7 个文件按序全部应用；
+再删掉 0005–0007 的记录强制重跑 → 三个文件全部重跑成功（说明可重跑）；空库已 `DROP`。
+两个既有库的 `migrate` 现在报 `files: null`。
+
+> 另注：`docs/design/11`（ADR-040）里还写着「`CREATE EXTENSION vector` 放 `0005`」，但仓库里
+> **没有任何迁移执行 `CREATE EXTENSION`**——本机镜像 `pgvector/pgvector:pg17` 自带扩展，
+> 托管环境需要 superuser 预建（见 handoff §6）。RAG 落地（P1）时要占用一个正式编号，
+> 届时再改 ADR 那句话。
+
+**代码**：`server/migrations/{0005_item_api_key,0006_task_total_items_trigger,0007_credit_ledger_type}.sql`、
+`msfv` / `msfv_contract` 的 `schema_migrations` 记录
+**测试**：无新增自动化测试（迁移重排不改变行为）；以「空库从零应用 7 个文件 + 强制重跑 3 个文件」
+与 `contracttest` 100 条全通过作为验证。基线与上一轮一致
+
+---
+
 ## 3. 已知缺口
 
 按影响排序，供下一步排期。2026-10-23 14:20 复核：缺口 10、20 已关闭；新增 22–31（来自一次只读 MVP 完成度审计，均已逐条复核）。
@@ -1641,14 +1676,14 @@ id 与行都不同）；`contracttest` 92 → 93 条顶层通过；`go test ./..
 | 34 | **`submitted` 状态无写入点** | 全仓库只有 `enum.ItemSubmitted` 定义；`item.review` 的 `confirm` 只写 `confirmed` | 进度口径 `(submitted+archived)/total` 永远到不了 1；见 Q15 |
 | 35 | ~~用户端 DTO 缺 `claim_text`~~ | 2026-11-06 复核：`itemView`（`task_handlers.go`）、`service.UserView`、`orchestrator.userView` 均返回 `claim_text`。**orchestrator 那一路此前把 `task_id` 也写成空串**，已一并修复 | 已关闭 |
 | 36 | ~~条目列表无法按用户态筛选~~ | 2026-11-07 修复：`GET /tasks/{id}/items?state=processing\|pending\|done\|archived` 由 `enum.UserStateOf` / `InternalStatusesOf` 在服务端翻译后查库（`ListItems` 接受多状态）；非法值 400；`status=` 保留多值供管理端；用户站改发 `state=` | 已关闭（`contracttest/state_filter_test.go` 4 条） |
-| 37 | ~~`credit_ledger.type` 无枚举约束~~ | 2026-11-07 修复：迁移 `0006_credit_ledger_type.sql` 加 `ck_credit_ledger_type` CHECK；`store.Ledger*` 四个常量 + `IsLedgerType`；`GrantCredits` 与 `GET /credits/ledger?type=` 都先校验，非法值分别报错与 400 | 已关闭（`contracttest/ledger_type_test.go` 3 条） |
+| 37 | ~~`credit_ledger.type` 无枚举约束~~ | 2026-11-07 修复：迁移 `0007_credit_ledger_type.sql` 加 `ck_credit_ledger_type` CHECK；`store.Ledger*` 四个常量 + `IsLedgerType`；`GrantCredits` 与 `GET /credits/ledger?type=` 都先校验，非法值分别报错与 400 | 已关闭（`contracttest/ledger_type_test.go` 3 条） |
 | 38 | `E_PAYMENT_UNAVAILABLE` 不在 06 §4 表内 | `handleRecharge` 实际返回该码 | 补进错误码表；见 Q11 |
 | 39 | 05 §1.6 的四个用户态未覆盖 `editing` | 02 §2.2 有该状态，`handleItemReview` 会写它 | 定归属后补表；见 Q8 |
 | 40 | ~~证据反馈不回流到用户可见的 `illusion`~~ | 2026-11-06 修复：新增 `item.ProjectIllusionWithFeedback`，REST `itemView` / `service.UserView` / `orchestrator.userView` 三个读取路径都用 `evidence_links` 的 feedback 覆盖；`illusion_json` 保持模型原始输出不改。真机验证：标 `related` 后 `illusion.feedback` 立即变 | 已关闭（`contracttest/projection_test.go` 的 `TestIllusionFeedbackFollowsEvidenceLinks` 守护） |
 | 41 | ~~`paused` 没有出口~~ | 2026-11-07 修复：`store.ResumeTask` 在同一事务里把 `paused → running` 并重置 `blocked` 条目，经 WS `task.resume` / REST `POST /tasks/{id}/resume` 触发 | 已关闭（`contracttest/resume_test.go` 3 条 + `resume_ws_test.go` 2 条） |
 | 42 | ~~`consume_records.api_key_id` 恒为 NULL~~ | 2026-11-07 修复：条目新增 `items.api_key_id`（迁移 0005），WS `claim.submit` 与 `upload/xlsx` 把认证用的 key 写到条目上，`ChargeAndReady` 从条目取；用户站 JWT 请求保持 NULL，重试/重新核查沿用原条目的 key | 已关闭（`contracttest/consume_key_test.go` 3 条） |
 | 43 | **`item_results` / `prompt_versions` / `domain_rules` 无读取路径** | 2026-11-07 复核：`xlsx_uploads` **已接入**（`store.RecordXlsxUpload` + 3 条测试）；`system_config` 由 D-1 偏好读写。剩下三张：`item_results` 只 INSERT（`links_json` 存的是整个 illusion，名不副实）、`prompt_versions` 只被管理端列出、`domain_rules` 零引用 | 在 02 §4 标注为「预留」并说明各自未来的读取方；`item_results.links_json` 的列名问题一并标注 |
-| 44 | ~~`total_items` 与实时聚合双口径~~ | 2026-11-07 修复：迁移 `0005_task_total_items_trigger.sql` 让 `tasks.total_items` 由 items 表的触发器派生（口径 = `attempt = 0 AND deleted_at IS NULL`），删除 `IncrementTaskItems` 与 `submitOne` 里的手工加一；重核查、删除回退、删除唯一版本三处都自动同步 | 已关闭（`contracttest/total_items_test.go` 1 条） |
+| 44 | ~~`total_items` 与实时聚合双口径~~ | 2026-11-07 修复：迁移 `0006_task_total_items_trigger.sql` 让 `tasks.total_items` 由 items 表的触发器派生（口径 = `attempt = 0 AND deleted_at IS NULL`），删除 `IncrementTaskItems` 与 `submitOne` 里的手工加一；重核查、删除回退、删除唯一版本三处都自动同步 | 已关闭（`contracttest/total_items_test.go` 1 条） |
 
 ---
 

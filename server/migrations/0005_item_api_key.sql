@@ -8,7 +8,8 @@
 -- 带 key，而它们都从条目行出发。REST 用户站请求（Bearer）没有 key，保持 NULL。
 --
 -- 不建外键（0001 约定只写索引）；key 被物理删除后这列保留历史值，与 consume_records 一致。
+-- IF NOT EXISTS 让文件可重跑：改名或补跑时不会因列已存在而中断。
 ALTER TABLE items
-  ADD COLUMN api_key_id bigint NULL;
+  ADD COLUMN IF NOT EXISTS api_key_id bigint NULL;
 
-CREATE INDEX idx_items_api_key ON items (api_key_id);
+CREATE INDEX IF NOT EXISTS idx_items_api_key ON items (api_key_id);

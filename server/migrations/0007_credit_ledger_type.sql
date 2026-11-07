@@ -16,6 +16,8 @@ BEGIN
 END;
 $$;
 
+-- 先删后建：改名或补跑时约束已存在，直接 ADD 会中断整个迁移。
+ALTER TABLE credit_ledger DROP CONSTRAINT IF EXISTS ck_credit_ledger_type;
 ALTER TABLE credit_ledger
   ADD CONSTRAINT ck_credit_ledger_type
   CHECK (type IN ('recharge', 'consume', 'grant', 'refund'));

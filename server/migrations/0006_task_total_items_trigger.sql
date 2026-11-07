@@ -37,6 +37,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- 先删后建：改名或补跑时同名触发器已存在，直接 CREATE 会中断整个迁移。
+DROP TRIGGER IF EXISTS trg_items_total_items ON items;
 CREATE TRIGGER trg_items_total_items
   AFTER INSERT OR UPDATE OF attempt, deleted_at, task_id OR DELETE ON items
   FOR EACH ROW EXECUTE FUNCTION sync_task_total_items();

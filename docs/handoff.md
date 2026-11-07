@@ -68,7 +68,7 @@ MultiSourceFactVerify/
     ├── .env               三个真实 key（**不要提交**）
     ├── cmd/{api,worker,contractgen,replay}/
     ├── internal/          Go 代码
-    ├── migrations/        0001–0004（PG 方言）；mysql-archive/ 是旧版
+    ├── migrations/        0001–0007（PG 方言，编号连续）；mysql-archive/ 是旧版
     └── testdata/
         ├── contracts/     契约样本 53 个（rest / ws / errors / parse / billing / budget）
         └── generated/     contractgen 产物，勿手改（gitignore）
