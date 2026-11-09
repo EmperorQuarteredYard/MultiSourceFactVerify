@@ -46,7 +46,6 @@ MVP-PLAN §1 与 §6 在 2026-10-23 的决议（D5）中把扩展端纳入 MVP�
 
 ```bash
 cd server
-GOROOT="C:/Program Files/Go" \
 MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
 MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
 go test ./... -count=1
@@ -116,10 +115,9 @@ go test ./... -count=1
 docker compose -f compose/docker-compose.yml up -d postgres redis
 
 # 2. 单元测试（不需要外部依赖）
-cd server && GOROOT="C:/Program Files/Go" go test ./internal/... -count=1
+cd server && go test ./internal/... -count=1
 
 # 3. 契约集成测试
-GOROOT="C:/Program Files/Go" \
 MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
 MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
 go test ./internal/contracttest -count=1 -v

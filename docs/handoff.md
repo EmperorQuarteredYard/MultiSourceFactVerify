@@ -26,8 +26,8 @@
 
 | 项 | 结果 |
 |---|---|
-| `GOROOT="C:/Program Files/Go" go build ./...` / `go vet ./...` | 通过 |
-| `GOROOT="C:/Program Files/Go" go test ./... -count=1` | **全绿** |
+| `go build ./...` / `go vet ./...` | 通过 |
+| `go test ./... -count=1` | **全绿** |
 | `contracttest`（需 PG 容器） | **100 条顶层测试通过**，约 25 秒 |
 | `node --test web/test/*.test.js` | **85 条（81 通过 / 4 跳过）** |
 | `cd extension && node --test test/export.test.js` | 20 条通过 |
@@ -193,7 +193,7 @@ Authorization: Bearer <ZHIPU_API_KEY>
 |---|---|---|
 | page 模式真实站点联调 | **只能真机做** | 结构已知（14 号），反爬/限流表现需真实账号观察 |
 | ~~服务端多值 `state=` 未实现~~ | 2026-11-07 已实现：`?state=` 服务端翻译四态；`status=` 保留多值给管理端 | 已关闭 |
-| `GOROOT` 指向 GOPATH | 环境问题 | 所有 Go 命令必须显式带 `GOROOT="C:/Program Files/Go"` |
+| ~~`GOROOT` 指向 GOPATH~~ | 2026-11-09 已修正：用户级 `GOROOT = C:\Program Files\Go`，`go env GOROOT` 同值，不带前缀 `go build ./...` 退出码 0 | 已关闭。若再次出现 `package context is not in std`，先查 `go env GOROOT` 是否被改回 GOPATH |
 | Docker Desktop 常被关闭 | 环境问题 | 容器起不来时 `contracttest` 全部跳过；先启动 Docker |
 | 作业平台的反爬 / 限流表现 | 只能真机观察，本仓库没有对应记录 | 14 号文档的结构是实测的；站点对自动化请求的响应需在真实账号下观察 |
 | Apifox 批量测试 | **格式待实测** | 生成器已产出，但从未在 Apifox 中实际导入过 |
@@ -205,9 +205,9 @@ Authorization: Bearer <ZHIPU_API_KEY>
 ## 7. 环境
 
 - 开发机：Windows 11 + Git Bash；Go 1.27.3；`go.mod` 要求 1.26.0
-- **`GOROOT` 是错的**（指向 `C:\Users\12090\Go`，那是 GOPATH）。所有 Go 命令写成
-  `GOROOT="C:/Program Files/Go" go …`，否则报 `package context is not in std`。
-  根治：`setx GOROOT "C:\Program Files\Go"` 后重开终端
+- **`GOROOT` 已修正**（2026-11-09 核实：用户级环境变量为 `C:\Program Files\Go`，与 `go env GOROOT` 一致）。
+  Go 命令直接执行即可。若报 `package context is not in std`，说明该变量又被指到了 GOPATH，
+  用 `setx GOROOT "C:\Program Files\Go"` 修正后重开终端
 - 容器：PostgreSQL `127.0.0.1:15432`、Redis `127.0.0.1:16379`
 
 三个 key 独立，不得混用或写成别名（`server/.env`，已在 `.gitignore` 中）：
@@ -244,15 +244,15 @@ Authorization: Bearer <ZHIPU_API_KEY>
    docker compose -f compose/docker-compose.yml logs -f api worker   # 另开一窗看日志
 
    cd server
-   GOROOT="C:/Program Files/Go" go build ./... && GOROOT="C:/Program Files/Go" go vet ./...
-   GOROOT="C:/Program Files/Go" go test ./... -count=1
+   go build ./... && go vet ./...
+   go test ./... -count=1
    MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
    MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
-     GOROOT="C:/Program Files/Go" go test ./internal/contracttest -count=1
+     go test ./internal/contracttest -count=1
    # 三端联测（会自己构建并起一个 cmd/api 子进程，用的是 18081 之类的随机端口）
    MSFV_LIVE_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
    MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
-     GOROOT="C:/Program Files/Go" go test ./internal/livetest -count=1
+     go test ./internal/livetest -count=1
    cd .. && node tools/build-web-assets.js && node --test web/test/*.test.js
    ```
    不绿先查环境（GOROOT、容器、数据库），**不要直接改代码**。
@@ -300,14 +300,13 @@ curl -s http://127.0.0.1:18080/readyz     # {"database":true,"ready":true}
 
 # 1. 构建 + 静态检查
 cd server
-GOROOT="C:/Program Files/Go" go build ./...
-GOROOT="C:/Program Files/Go" go vet ./...
+go build ./...
+go vet ./...
 
 # 2. 单元测试（不需要外部依赖，约 30 秒）
-GOROOT="C:/Program Files/Go" go test ./... -count=1
+go test ./... -count=1
 
 # 3. 契约集成测试（约 25 秒；不设 DSN 会全部跳过）
-GOROOT="C:/Program Files/Go" \
 MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
 MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
 go test ./internal/contracttest -count=1
@@ -321,18 +320,18 @@ cd extension && node --test test/export.test.js   # 20 条
 cd ../server
 MSFV_LIVE_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
 MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
-GOROOT="C:/Program Files/Go" go test ./internal/livetest -count=1     # 4 条
+go test ./internal/livetest -count=1     # 4 条
 ```
 
 **几个容易踩的坑**：
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| `package context is not in std` | `GOROOT` 指向 GOPATH | 命令前加 `GOROOT="C:/Program Files/Go"` |
+| `package context is not in std` | `GOROOT` 被指到了 GOPATH（2026-11-09 前是本机的默认状态，已修正） | 先查 `go env GOROOT`；修正：`setx GOROOT "C:\Program Files\Go"` 后重开终端 |
 | `go test ./...` 显示 ok，但改动后明明该 fail | Go 的测试缓存 | **永远带 `-count=1`** |
 | 契约测试整包 skip | 没设 DSN/Redis，或 Docker 没起 | 见第 0 与第 3 步 |
 | `livetest` / `live.test.js` 整包 skip | 没设 `MSFV_LIVE_DSN` / `MSFV_LIVE_REDIS_URL` | 见第 5 步；`npm test` 里那 4 条 skip 是同一原因 |
-| `livetest` 报 `build cmd/api` 失败且 `context is not in std` | 子进程继承了错误的 `GOROOT` | 命令前带 `GOROOT="C:/Program Files/Go"`（子进程会继承） |
+| `livetest` 报 `build cmd/api` 失败且 `context is not in std` | 子进程继承了错误的 `GOROOT` | 同上一行；`livetest` 会继承父进程环境 |
 | 契约测试拒绝启动 | 库名不含 `contract`/`test`，或 Redis 用 0 号库 | 安全护栏，故意的 |
 | `gen` 包测试失败说产物被改 | 手改过 `testdata/generated/` | 重跑 `go run ./cmd/contractgen` |
 | `npm test` 报 `web assets are stale` | 改了契约或前端共享代码没重新生成 | `node tools/build-web-assets.js` |

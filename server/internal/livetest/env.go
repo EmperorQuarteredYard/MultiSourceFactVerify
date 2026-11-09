@@ -201,8 +201,10 @@ func freePort(t *testing.T) int {
 	return l.Addr().(*net.TCPAddr).Port
 }
 
-// goTool finds the Go binary. GOROOT is misconfigured on the dev machine (it
-// points at GOPATH), so an explicit GOROOT wins if the caller set it.
+// goTool finds the Go binary. An explicit GOROOT wins if the caller set it,
+// which keeps the test working when GOROOT is not on PATH. (The dev machine
+// used to have GOROOT pointing at GOPATH; that was fixed on 2026-11-09, so
+// this is now a fallback rather than a workaround.)
 func goTool() string {
 	if _, err := exec.LookPath("go"); err == nil {
 		return "go"

@@ -344,7 +344,7 @@ xlsx 用例顺带确认了一处文档与契约的偏差并记录在测试注释
 
 上一会话在 09:26 发出请求后未收到响应而中止，工作区无半成品。本次从零复核：
 
-- `GOROOT="C:/Program Files/Go" go build ./...`、`go vet ./...` 通过（Go 1.27.3）
+- `go build ./...`、`go vet ./...` 通过（Go 1.27.3）
 - `go test ./...`（带契约 DSN）全绿：`contracttest` REST+errors 27 通过 / 5 跳过、WS 6 通过；`samples`、`model`、`quota`、`pricing`、`parse`、`apperr`、`budget`、`gen`、`auth`、`service`、`worker` 全部通过
 - `go run ./cmd/contractgen` 重跑，产物字节一致（24142 / 11797 字节），确认未被手改
 - 文档修订：`CLAUDE.md` 去掉「代码尚不存在」、补环境与 GOROOT 说明；`.gitignore` 不再忽略 `CLAUDE.md`（此前从未入库）；`samples/README.md` 修正加载器路径并标注真实评估未实现；`handoff.md` 补「代码地图」与「从零开始的最短路径」两节，供清空上下文后接手
@@ -1658,7 +1658,7 @@ id 与行都不同）；`contracttest` 92 → 93 条顶层通过；`go test ./..
 | 16 | `model_call_logs.response_digest` 已写，`server/prompts/` 未拆文件 | 04 §5.3 / 07 §1.1 | P5b 收尾 |
 | 17 | ~~OpenCode 缺 `x-opencode-session` 时返回 400，但被归为普通错误~~ | 08:38 修复：独立 `E_SESSION_ID_MISSING` + 不可重试 | 已关闭 |
 | 18 | 中文陈述下 OpenCode 返回 `reasoning_content` 且正文较短（示例中 `content="2"`，另有 33 token 推理） | 08:33 实测 | 解析器只读 `content`，目前正常；若换到推理型模型需确认 `content` 是否稳定 |
-| 19 | 环境变量 `GOROOT` 指向 `C:\Users\12090\Go`（实为 GOPATH），Go 已升到 1.27.3 | 直接用 `go build` 报 `package context is not in std` | 每会话显式 `GOROOT="C:/Program Files/Go"` 已够用；根治为 `setx GOROOT "C:\Program Files\Go"` 后重开终端。**不改代码** |
+| 19 | ~~环境变量 `GOROOT` 指向 `C:\Users\12090\Go`（实为 GOPATH），Go 已升到 1.27.3~~ | 2026-11-09 复核：已修正。用户级环境变量 `GOROOT = C:\Program Files\Go`，`go env GOROOT` 同值；`go version` 为 go1.27.3；`server/` 下不带前缀 `go build ./...` 退出码 0 | 已关闭 |
 | 20 | ~~契约样本覆盖不全~~ | 12:20 补 `tasks.list`、`tasks.items`、`upload.xlsx.ok`、`ws.claim.submit.partial_fail`；12 §4 清单已确认仍是最小集，文档同步 | 已关闭 |
 | 21 | ~~样本集真实核查评估未实现~~ | 18:25 新增 `cmd/replay`，输出逐条结果与成本/延迟汇总到 `testdata/samples/replay-report.json` | 已关闭（是观测工具，不设通过阈值） |
 | 22 | 导出缺少 sidepanel 触发入口 | `extension/` 仍无 `manifest.json` / `sidepanel.*`；`export.js` 已可用但无人调用 | 与 page 模式 DOM（缺口 13）一起做；`exportTask()` 的 `save` 参数已可注入，接下载后即可用 |
@@ -1689,7 +1689,9 @@ id 与行都不同）；`contracttest` 92 → 93 条顶层通过；`go test ./..
 
 ## 4. 运行方式（2026-11-06 15:05 更新）
 
-> **所有 Go 命令都要带 `GOROOT`**：本机该变量指向 `C:\Users\12090\Go`（GOPATH），不加前缀会报 `package context is not in std`。下文为简洁起见省略该前缀，实际按 `GOROOT="C:/Program Files/Go" go …` 执行。
+> **Go 命令直接执行**：2026-11-09 已核实本机 `GOROOT = C:\Program Files\Go`（用户级环境变量与 `go env GOROOT` 一致），
+> 不带前缀 `go build ./...` 退出码 0。此前「所有 Go 命令都要带 `GOROOT`」的说法已不成立，见 §3 缺口 19 的更新条目。
+> 若报 `package context is not in std`，说明该变量又被指到了 GOPATH，用 `setx GOROOT "C:\Program Files\Go"` 修正。
 
 ```bash
 # 1. 起容器：数据库 + api + worker 全在容器里（design/04 §10）
@@ -1702,13 +1704,13 @@ curl -s http://127.0.0.1:18080/readyz     # {"database":true,"ready":true}
 docker exec msfv-postgres psql -U msfv -d msfv -c "CREATE DATABASE msfv_contract;"
 
 # 3. 生成 Apifox 用例与 .http 集合（产物在 testdata/generated/，勿手改）
-cd server && GOROOT="C:/Program Files/Go" go run ./cmd/contractgen
+cd server && go run ./cmd/contractgen
 
 # 4. 单元测试（不需要外部依赖）
-GOROOT="C:/Program Files/Go" go test ./... -count=1
+go test ./... -count=1
 
 # 5. 契约集成测试（需要专用库；未设置则自动跳过）
-GOROOT="C:/Program Files/Go" MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' go test ./internal/contracttest -count=1
+MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' go test ./internal/contracttest -count=1
 ```
 
 **测试仍在宿主跑**：`contracttest` 用 `httptest` 在测试进程内起服务，不依赖容器里的 api；

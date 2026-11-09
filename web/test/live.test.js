@@ -19,7 +19,7 @@
  * 运行：
  *   MSFV_LIVE_DSN='postgres://…/msfv_contract?sslmode=disable' \
  *   MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
- *     GOROOT="C:/Program Files/Go" go test ./internal/livetest -count=1
+ *     go test ./internal/livetest -count=1
  */
 
 const test = require('node:test');

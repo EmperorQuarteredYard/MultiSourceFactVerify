@@ -87,7 +87,7 @@
 
 ## 5. 在测试中的用法
 
-`server/internal/samples/samples_test.go`（`GOROOT="C:/Program Files/Go" go test ./internal/samples`）：
+`server/internal/samples/samples_test.go`（`go test ./internal/samples`）：
 
 1. **加载与结构校验**（已实现，12 条测试）：
    - 100 行、88 采纳 / 12 改写、另外三态为 0、100 行带链接；

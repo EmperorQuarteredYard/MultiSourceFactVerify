@@ -406,7 +406,7 @@ H-5 原计划「服务端多值 `state=` 可后补」——现在仍**没做**�
 cd server
 MSFV_LIVE_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
 MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
-  GOROOT="C:/Program Files/Go" go test ./internal/livetest -count=1
+  go test ./internal/livetest -count=1
 ```
 
 **接手前先读**：`docs/handoff.md`（现状与坑）、`docs/design/06-接口与协议.md`（接口与错误码）、
