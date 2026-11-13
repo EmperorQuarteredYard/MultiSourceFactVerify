@@ -17,7 +17,7 @@
 | 服务端进程 | **api / worker 跑在容器里**（`docker compose up -d --build api worker`，design/04 §10），与本机 `go run` 二选一 |
 | 服务端 | **28 条 `/api/v1` + 14 条 `/admin/v1` 路由已实现**（新增 `POST /tasks/{id}/resume`），`go build` / `go vet` / `go test ./... -count=1` 全绿；`contracttest` **100 条顶层测试通过** |
 | 条目版本 | `attempt = 0` 是当前版本，`> 0` 是历史；删除走「标记 `deleted_at` + 恢复最近历史版本」 |
-| 三个前端 | 零构建原生 JS，**可切演示 / 真实后端**：请求层 `web/shared/api/client.js`（H-1–H-4），默认 mock 演示 |
+| 三个前端 | React 19 + TypeScript + Vite（ADR-045），**可切演示 / 真实后端**：请求层 `web/shared/api/client.ts`，默认 mock adapter 演示 |
 | 三端联测 | `server/internal/livetest` 起真实 `cmd/api` + `web/test/live.test.js` 驱动页面同款请求层；4 条场景覆盖 §E 三条验收 |
 | 作业平台 DOM | 已按实际运行的拓展核清，见 `docs/design/14-作业平台DOM结构.md` |
 | RAG | 设计完成（13 号文档），**代码一行未写**；三张 RAG 表都没建 |
@@ -60,7 +60,7 @@ MultiSourceFactVerify/
 │   ├── discussResult.md   用户拍板的正本
 │   └── archive/           历史问答备份
 ├── extension/             Chrome MV3（manifest / background / sidepanel / src / demo / test）
-├── web/                   静态前端（user / admin / shared / test），零构建
+├── web/                   React 19 + TS + Vite 前端（user / admin / shared / test）
 ├── tools/                 build-web-assets.js、dom-stub.js、replay-summary.js
 ├── compose/docker-compose.yml   PostgreSQL 17（15432）+ Redis 7（16379）+ 可选 MinIO
 ├── package.json           仓库根，定义 web 测试与资源生成脚本
@@ -334,7 +334,9 @@ go test ./internal/livetest -count=1     # 4 条
 | `livetest` 报 `build cmd/api` 失败且 `context is not in std` | 子进程继承了错误的 `GOROOT` | 同上一行；`livetest` 会继承父进程环境 |
 | 契约测试拒绝启动 | 库名不含 `contract`/`test`，或 Redis 用 0 号库 | 安全护栏，故意的 |
 | `gen` 包测试失败说产物被改 | 手改过 `testdata/generated/` | 重跑 `go run ./cmd/contractgen` |
-| `npm test` 报 `web assets are stale` | 改了契约或前端共享代码没重新生成 | `node tools/build-web-assets.js` |
+| `npm test` 报生成物过期 | 改了契约或前端共享代码没重新生成 | `node tools/build-web-assets.js` |
+| 前端组件找不到 `$NAME$` 变量 | 用例 JSON 里的标识符没有对应变量 | 补变量表或改用 `<name>` 断言占位（12 §3.2） |
+| gin 路由 404 但路径看着没错 | gin 的路径参数语法是 `:id`，不是 `{id}` | 改路由注册；契约里的 `{id}` 只用于文档 |
 | 服务端连不上 PG | 端口 15432 没映射，或容器未启动 | `docker compose -f compose/docker-compose.yml ps` |
 | 改了 Go 代码但容器行为没变 | 镜像还是旧的；卷挂的是数据不是源码 | `docker compose -f compose/docker-compose.yml up -d --build api worker` |
 | worker 日志打 `quota monitor disabled: stub provider` | `server/.env` 里 `MODEL_PROVIDER` 还是 `stub` | 改成 `live` 后重建容器（与 test 无关，测试自己设 stub） |

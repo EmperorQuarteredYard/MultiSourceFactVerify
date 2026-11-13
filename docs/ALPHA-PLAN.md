@@ -6,7 +6,8 @@
 本文 D 节的接口缺口**全部关闭**；数据库为 PostgreSQL 17 + pgvector；条目版本语义为
 「`attempt = 0` 是当前版本」（02 §2.3）。
 
-三个前端的**静态骨架**已落地——`web/user/`、`web/admin/`、`extension/sidepanel/`，零构建。
+三个前端的**静态骨架**已落地——`web/user/`、`web/admin/`、`extension/sidepanel/`；
+2026-11-13 起改为 React 19 + TypeScript + Vite（ADR-045），下文「零构建」相关描述按新栈阅读。
 **2026-11-06 起三个前端都能接真实后端**（本文 §H）：默认仍是页面内 mock 演示，加 `?api=live`
 或切换 sidepanel 的「数据来源」即打到 `cmd/api`；三端对真实后端的自动化联测见 §H。
 
@@ -355,7 +356,7 @@ extension/
 └── vendor/            生成，复制自 web/shared/
 server/internal/livetest/   三端对真实 cmd/api 的联测（H-6）
 tools/
-├── build-web-assets.js  契约 → contracts.js；web/shared → extension/vendor
+├── build-web-assets.js  契约 → contracts.js / TS 类型；web/shared → extension/vendor
 └── dom-stub.js          测试用最小 DOM
 ```
 

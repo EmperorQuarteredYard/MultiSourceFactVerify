@@ -6,7 +6,7 @@
 To C 产品：用户站、管理端、Chrome 侧边栏三端共用一个后端，其中侧边栏作为chorme拓展，提供主要的用户交互功能。
 
 **当前状态**：服务端 P0–P6 主体 + P8 验收已完成，28 条 `/api/v1` 与 14 条 `/admin/v1` 路由可用；
-三端静态前端零构建，可切演示 / 真实后端。
+三端前端为 React 19 + TypeScript + Vite，可切演示 / 真实后端。
 
 ---
 
@@ -17,7 +17,7 @@ To C 产品：用户站、管理端、Chrome 侧边栏三端共用一个后端�
 | 依赖 | 说明 |
 |---|---|
 | Docker Desktop | 起 PostgreSQL 17 + pgvector、Redis 7，以及 api / worker 两个进程 |
-| Node 18+ | 静态前端与扩展端测试、前端资源生成，无需 `npm install` |
+| Node 20+ | 前端（React 19 + TS + Vite）构建与测试、扩展端测试 |
 
 ### 1.2 配置
 
@@ -76,9 +76,10 @@ MSFV_LIVE_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=d
 MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
 go test ./internal/livetest -count=1
 
-# 静态前端与扩展端（根目录）
-node tools/build-web-assets.js && npm test
-cd extension && node --test test/export.test.js
+# 前端与扩展端（先 npm install）
+npm test                       # vitest：用户站 / 管理站 / sidepanel
+cd web/user && npm run build
+cd extension && npm run build && node --test test/export.test.js
 ```
 
 `go test` **永远带 `-count=1`**：Go 会缓存测试结果，环境问题会被缓存掩盖。
@@ -91,7 +92,7 @@ cd extension && node --test test/export.test.js
 | 契约测试拒绝启动 | 库名不含 `contract`/`test`，或 Redis 用了 0 号库 | 安全护栏，故意的 |
 | 改了 Go 代码行为没变 | 镜像没重建 | `up -d --build api worker` |
 | 宿主 api 起不来（18080 被占） | 容器里的 api 正在跑 | 二选一，`docker compose stop api` |
-| `npm test` 报 web assets are stale | 改了契约没重新生成 | `node tools/build-web-assets.js` |
+| `npm test` 报生成物过期 | 改了契约没重新生成类型 / mock | `node tools/build-web-assets.js` |
 
 ---
 
@@ -113,16 +114,16 @@ cd extension && node --test test/export.test.js
 
 | 层 | 选型 | 为什么 |
 |---|---|---|
-| 后端 | **Go 1.26**，标准库 `net/http` 路由 + `coder/websocket` | 大量 IO 等待适合并发模型；依赖少、单二进制、容器镜像小 |
+| 后端 | **Go 1.26**，**gin** 路由 + `coder/websocket` | 大量 IO 等待适合并发模型；单二进制、容器镜像小；handler 只依赖 `Store` / `Service` 接口，便于打桩（ADR-044） |
 | 数据访问 | `pgx/v5`（无 ORM，占位符在 `store.rebind` 统一改写） | SQL 可见、可解释计划；迁移是版本化 SQL 文件 |
 | 数据库 | **PostgreSQL 17 + pgvector** | 结构化数据、`jsonb` 存条目结构；向量检索复用主库，不引入独立向量库（历史证据库与 RAG 设计见 `docs/design/13`） |
 | 缓存 / 队列 | **Redis 7**（go-redis v9） | 幂等键、限流、事件补发流、延迟队列、`fetch`/`search` 缓存、重试配额预检 |
 | 对象存储 | MinIO（S3 兼容，compose 可选 profile） | xlsx 原件、原始模型响应、抓取快照 |
-| 前端 | **零构建原生 JS**（用户站 / 管理站 / sidepanel） | 没有打包链路，改一行即生效；三端共用 `web/shared/api/client.js` 与 mock 层 |
+| 前端 | **React 19 + TypeScript + Vite**（用户站 / 管理站 / sidepanel） | 契约生成 TS 类型，字段改名在编译期暴露；请求层可插拔演示 / 真实后端（ADR-045） |
 | 扩展 | **Chrome MV3** + content script 适配器 | 按标题文本而非哈希类名定位 DOM，选择器表可版本化下发 |
 | xlsx | SheetJS（客户端）、`excelize`（服务端只用于读样本与测试） | 导出发生在用户机器上 |
 | 认证 | JWT（`golang-jwt/jwt/v5`）+ API Key（只存哈希） | 用户站用短期 access token + refresh；扩展用 `X-Api-Key` |
-| 测试 | `go test` + `httptest` 契约集成测试 + Node `node:test` | 测试在宿主跑，不依赖容器里的 api |
+| 测试 | **TDD**：`internal/testcase` 加载 JSON 用例 + `httptest` 契约集成测试 + vitest | 测试在宿主跑，不依赖容器里的 api；用例是唯一事实来源（ADR-043） |
 
 ---
 
@@ -219,7 +220,7 @@ server/            Go 服务端
   migrations/      0001–0007 PostgreSQL 迁移（mysql-archive/ 为历史归档）
   testdata/contracts/   契约样本（唯一来源）
 extension/         Chrome MV3 侧边栏 + content script 适配器
-web/{user,admin,shared}   零构建静态前端；shared/api/client.js 是唯一请求层
+web/{user,admin,shared}   React 19 + TS + Vite 前端；shared/api/client.ts 是唯一请求层
 compose/           docker-compose.yml
 tools/             前端资源生成、DOM 桩、回放摘要
 docs/design/       01–14 设计文档（唯一有效设计）
