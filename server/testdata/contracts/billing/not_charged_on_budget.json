@@ -2,10 +2,17 @@
   "id": "billing.not_charged_on_budget",
   "doc": "09 §2、04 §8",
   "notes": "预算耗尽且无有效结果的条目不扣费",
-  "fixtures": { "users": [{ "credits": 100 }], "items": [{ "status": "verifying" }] },
+  "run": { "model": "empty", "retries": 0 },
+  "fixtures": { "users": [{ "credits": 100 }], "items": [{ "status": "queued", "rigor": "full", "attempt": 0 }] },
   "expected": {
     "status": "failed",
-    "body": { "item_status": "failed", "budget_exhausted": true, "balance_after": 100, "consume_records": 0 },
+    "body": {
+      "item_status": "failed",
+      "budget_exhausted": true,
+      "error_code": "E_BUDGET_EXHAUSTED",
+      "balance_after": 100,
+      "consume_records": 0
+    },
     "assertions": ["余额不变", "不产生 consume_records"]
   }
 }

@@ -30,7 +30,7 @@
 | 模型通道（OpenCode / DeepSeek 适配） | 已实现 | 真实 key 双通道各跑通一次（08:33）；OpenCode 需 `x-opencode-session`（缺失 400，08:38 起按独立错误码处理） | `internal/model/{model,openai,anthropic,stub}.go` | `internal/model/openai_test.go`（3 条；Anthropic 通道无单测，仅真实联调） |
 | search / fetch 工具层 | 已实现 | 真实 key 实测 search 3 条、fetch `example.com` 1315 字符 | `internal/tools/tools.go` | —（真实 key 手工联调；无自动化测试，见缺口 12） |
 | 预算硬上限 3/12/8000/32768 | 已实现 | `budget/*` 契约全绿；真实条目 search 2 / fetch 1 / 13194 token | `internal/domain/budget/budget.go` | `internal/domain/budget/contracts_test.go`（`TestBudgetContracts`、`TestDefaultLimitsMatchContract`） |
-| 计费与双层重试 | 部分 | `rest.items.retry.*` 契约全绿；价格表统一到 `domain/pricing`；真实条目扣 5 分（真实链路仅 1 条）。**`billing.*` 的 4 个样本没有任何测试读取**（14:20 核实，见缺口 23） | `internal/domain/pricing/pricing.go`、`internal/store/billing.go`、`internal/service/service.go`（`RetryItemWithQuota`） | `internal/domain/pricing/pricing_test.go`；`internal/contracttest/rest_test.go`（`rest.items.retry.*`）；billing 行为由 `internal/contracttest/orchestrator_test.go` 手写场景覆盖，**非契约驱动** |
+| 计费与双层重试 | 已实现 | `rest.items.retry.*` 契约全绿；价格表统一到 `domain/pricing`；`billing.*` 4 个样本自 2026-11-13 起由 `testcase.LoadDir` 加载并驱动真实编排（余额、`consume_records`、`model_call_logs`、ledger 类型与增量、任务状态全部断言） | `internal/domain/pricing/pricing.go`、`internal/store/billing.go`、`internal/service/service.go`（`RetryItemWithQuota`） | `internal/contracttest/billing_test.go`（4 条）；`internal/domain/pricing/pricing_test.go`；`internal/contracttest/rest_test.go`（`rest.items.retry.*`） |
 | 自动重试（延迟队列） | 已实现 | `worker` 退避 2s/8s/30s、0.5s/2s；`TestAutoRetryLoopReachesFailed` 实测重试 3 次后转 failed | `internal/queue/queue.go`、`internal/worker/worker.go`、`internal/orchestrator/orchestrator.go`（`maxAutoRetry`） | `internal/worker/worker_test.go`；`internal/contracttest/{orchestrator,queue}_test.go` |
 | 导出数据 `export-data` | 已实现 | `rest.tasks.export_data` 契约全绿（3 行、`seq_ok`、无 `argument`） | `internal/transport/httpapi/task_handlers.go`（`handleExportData` / `exportRow`）、`internal/store/tasks.go`（`ExportRows`） | `internal/contracttest/rest_test.go`（`rest.tasks.export_data`） |
 | xlsx 上传 `upload/xlsx` | 已实现 | panic 已修复（2026-10-23 07:30）；`upload.xlsx.*` 契约全绿 | `internal/transport/httpapi/credits_handlers.go`（`handleUploadXlsx`）、`internal/service/service.go`（`UploadXlsx`） | `internal/contracttest/rest_test.go`（`rest.upload.xlsx.*` 3 条） |
@@ -1713,6 +1713,33 @@ handler 签名统一为 `func(c *gin.Context)`；`writeJSON` / `writeErr` / `dec
 `package.json`、`tsconfig.json`、`vitest.config.ts`
 **测试**：`web/test/{client,mock,world,pages}.test.ts(x)`（46 条）；`web/test/live.test.ts`（4 条，由
 `server/internal/livetest` 启动真实 `cmd/api` 驱动）；`extension/test/export.test.js` 20 条；三端 `npm run build` 均成功
+
+---
+
+### 2026-11-13 15:25 · billing 契约样本接入 `internal/testcase`（补全）
+
+上一轮我说「`billing/*` 的 4 个样本仍未接入」——**这条是错的**。它们自 `bee2be2` 起就由
+`contracttest/billing_test.go` 驱动，缺口 23 已于 2026-11-06 关闭。真正的问题是那个 runner 不合规：
+
+| 问题 | 现状 |
+|---|---|
+| 加载器 | 用 `contracts.LoadAll` + `Decode`，绕过 `internal/testcase`（ADR-043 要求唯一入口） |
+| 驱动选择 | `switch bf.ID { case "billing.retry_free": ... }`——runner 里写死 fixture id，新增样本必须改代码 |
+| `fixtures.items[].rigor` / `attempt` | 被丢弃（`_ = bf.Fixtures.Items`），种子硬编码 `full` / `0` |
+| `expected.body.ledger_type` / `ledger_delta` | fixture 里有，从未断言；`insufficient` 的 `balance_after` / `consume_records` 也没断言 |
+
+**改动**：四个样本补 `run` 块（`model: stub|empty`、`retries`），并把此前缺的断言值写进 `expected.body`；
+runner 改为按 `run` 驱动、按种子实际取值建条目，不再有 `switch`。12 §3.1 新增 §3.1.1 记录 `run` 约定。
+
+**验证「断言真的会咬人」**（否则只是空跑）：把 `charged_on_ready` 的 `ledger_type` 改成 `refund` →
+报 `no "refund" ledger row`；把 `rigor` 改成 `lite` → 报 `balance = 100, want 95` 且条目停在 `retry_wait`；
+把 `insufficient` 的 `balance_after` 改成 0 → 报 `balance = 4, want 0`。三次都按预期失败，随后还原。
+
+**代码**：`server/testdata/contracts/billing/{charged_on_ready,insufficient,not_charged_on_budget,retry_free}.json`、
+`server/internal/contracttest/billing_test.go`（`loadBillingFixtures` / `runBillingFixture`）、
+`server/internal/contracttest/orchestrator_test.go`（`seedItemWith` 参数化 `seedOneItem`）
+**测试**：`internal/contracttest/billing_test.go` 4 条（`TestBillingContracts/*`）+ `TestBillingFixturesAllLoadable`；
+`contracttest` 全包 100 条通过；文档侧 `docs/design/12` §3.1.1
 
 ---
 

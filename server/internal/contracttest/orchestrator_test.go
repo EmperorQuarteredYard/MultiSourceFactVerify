@@ -54,6 +54,13 @@ func newOrch(env *Env, client model.Client, limits budget.Limits) *orchestrator.
 // seedOneItem creates a user, task, and queued item, returning the item.
 func seedOneItem(t *testing.T, env *Env, credits int) *store.Item {
 	t.Helper()
+	return seedItemWith(t, env, credits, enum.RigorFull, 0, enum.ItemQueued)
+}
+
+// seedItemWith is the parameterised form: the billing fixtures pin rigor and
+// attempt, so the seed must follow the fixture rather than hardcode "full/0".
+func seedItemWith(t *testing.T, env *Env, credits int, rigor string, attempt int, status string) *store.Item {
+	t.Helper()
 	ctx := context.Background()
 	u := &store.User{
 		PublicID: "u_orch", Email: "orch@example.com", PasswordHash: "x",
@@ -65,15 +72,15 @@ func seedOneItem(t *testing.T, env *Env, credits int) *store.Item {
 	}
 	task := &store.Task{
 		PublicID: "t_orch", UserID: u.ID, Source: enum.SourcePage, ExternalTaskID: "208272",
-		Status: enum.TaskRunning, Rigor: enum.RigorFull, PromptVersion: "pv_test",
+		Status: enum.TaskRunning, Rigor: rigor, PromptVersion: "pv_test",
 	}
 	if err := env.DB.CreateTask(ctx, task); err != nil {
 		t.Fatalf("seed task: %v", err)
 	}
 	it := &store.Item{
-		PublicID: "it_orch_1", UserID: u.ID, TaskID: task.ID, FactID: "N0021", Attempt: 0, RowSeq: 1,
-		ClaimText: "公司于 1999 年成立于深圳", Workflow: "pending", Status: enum.ItemQueued,
-		PromptVersion: "pv_test", Rigor: enum.RigorFull, Version: 1,
+		PublicID: "it_orch_1", UserID: u.ID, TaskID: task.ID, FactID: "N0021", Attempt: attempt, RowSeq: 1,
+		ClaimText: "公司于 1999 年成立于深圳", Workflow: "pending", Status: status,
+		PromptVersion: "pv_test", Rigor: rigor, Version: 1,
 	}
 	if err := env.DB.CreateItem(ctx, it); err != nil {
 		t.Fatalf("seed item: %v", err)

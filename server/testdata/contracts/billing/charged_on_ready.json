@@ -2,7 +2,8 @@
   "id": "billing.charged_on_ready",
   "doc": "09 §2、09 §4",
   "notes": "成功产出结果时扣费，扣费与状态变更为同一事务",
-  "fixtures": { "users": [{ "credits": 100 }], "items": [{ "status": "queued", "rigor": "full" }] },
+  "run": { "model": "stub", "retries": 0 },
+  "fixtures": { "users": [{ "credits": 100 }], "items": [{ "status": "queued", "rigor": "full", "attempt": 0 }] },
   "expected": {
     "status": "ready",
     "body": {
