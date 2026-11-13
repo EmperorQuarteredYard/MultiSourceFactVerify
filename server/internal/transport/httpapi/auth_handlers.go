@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 	"strings"
 	"sync"
 	"time"
@@ -44,23 +46,23 @@ type registerResp struct {
 	ExpiresIn     int      `json:"expires_in"`
 }
 
-func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleRegister(c *gin.Context) {
 	var req registerReq
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	if !validEmail(email) {
-		writeErr(w, r, apperr.Validation("邮箱格式不正确"))
+		writeErr(c, apperr.Validation("邮箱格式不正确"))
 		return
 	}
 	if len(req.Password) < 8 || len(req.Password) > 128 {
-		writeErr(w, r, apperr.Validation("密码长度需为 8–128 个字符"))
+		writeErr(c, apperr.Validation("密码长度需为 8–128 个字符"))
 		return
 	}
 
-	ctx := r.Context()
+	ctx := c.Request.Context()
 	authority := enum.AuthorityBasic
 	via := enum.ViaPublic
 
@@ -68,11 +70,11 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	case !s.Settings.PublicSignup:
 		// Cold start: an invite code is mandatory.
 		if strings.TrimSpace(req.InviteCode) == "" {
-			writeErr(w, r, apperr.InviteInvalid())
+			writeErr(c, apperr.InviteInvalid())
 			return
 		}
 		if err := s.consumeInvite(ctx, req.InviteCode, 0); err != nil {
-			writeErr(w, r, err)
+			writeErr(c, err)
 			return
 		}
 		authority, via = enum.AuthorityCobuilder, enum.ViaInvite
@@ -82,14 +84,14 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		// apply only to public registration (05 §1.2).
 		if code := strings.TrimSpace(req.InviteCode); code != "" {
 			if err := s.consumeInvite(ctx, code, 0); err != nil {
-				writeErr(w, r, err)
+				writeErr(c, err)
 				return
 			}
 			authority = enum.AuthorityCobuilder
 			via = enum.ViaInvite
 		} else {
-			if err := s.runRiskChecks(ctx, email, clientIP(r)); err != nil {
-				writeErr(w, r, err)
+			if err := s.runRiskChecks(ctx, email, clientIP(c)); err != nil {
+				writeErr(c, err)
 				return
 			}
 		}
@@ -97,7 +99,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 
 	hash, err := auth.HashPassword(req.Password)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	u := &store.User{
@@ -109,12 +111,12 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		CreditBalance: 0,
 		RegisteredVia: via,
 	}
-	if err := s.DB.CreateUser(ctx, u); err != nil {
+	if err := s.Store.CreateUser(ctx, u); err != nil {
 		if isDuplicate(err) {
-			writeErr(w, r, apperr.Conflict("该邮箱已注册"))
+			writeErr(c, apperr.Conflict("该邮箱已注册"))
 			return
 		}
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	if req.InviteCode != "" && via == enum.ViaInvite {
@@ -122,10 +124,10 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	tok, err := s.Auth.Core.Issue(ctx, u)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	writeJSON(w, http.StatusCreated, registerResp{
+	writeJSON(c, http.StatusCreated, registerResp{
 		UserID: u.PublicID, Email: u.Email, Authority: u.Authority, RegisteredVia: u.RegisteredVia,
 		Rigors:      enum.RigorsFor(u.Authority, s.liteAllowed(u.Authority)),
 		AccessToken: tok.AccessToken, RefreshToken: tok.RefreshToken, ExpiresIn: tok.ExpiresIn,
@@ -146,57 +148,57 @@ type loginResp struct {
 	ExpiresIn    int      `json:"expires_in"`
 }
 
-func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleLogin(c *gin.Context) {
 	var req loginReq
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
-	u, err := s.DB.UserByEmail(r.Context(), email)
+	u, err := s.Store.UserByEmail(c.Request.Context(), email)
 	if err != nil || !auth.CheckPassword(u.PasswordHash, req.Password) {
 		// Never reveal which field was wrong (06 §2.1).
-		writeErr(w, r, apperr.Unauthorized())
+		writeErr(c, apperr.Unauthorized())
 		return
 	}
 	if u.Status != enum.UserActive {
-		writeErr(w, r, apperr.Unauthorized())
+		writeErr(c, apperr.Unauthorized())
 		return
 	}
-	tok, err := s.Auth.Core.Issue(r.Context(), u)
+	tok, err := s.Auth.Core.Issue(c.Request.Context(), u)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, loginResp{
+	writeJSON(c, http.StatusOK, loginResp{
 		UserID: u.PublicID, Authority: u.Authority,
 		Rigors:      enum.RigorsFor(u.Authority, s.liteAllowed(u.Authority)),
 		AccessToken: tok.AccessToken, RefreshToken: tok.RefreshToken, ExpiresIn: tok.ExpiresIn,
 	})
 }
 
-func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleRefresh(c *gin.Context) {
 	var req struct {
 		RefreshToken string `json:"refresh_token"`
 	}
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
-	u, tok, err := s.Auth.Core.Rotate(r.Context(), req.RefreshToken)
+	u, tok, err := s.Auth.Core.Rotate(c.Request.Context(), req.RefreshToken)
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, loginResp{
+	writeJSON(c, http.StatusOK, loginResp{
 		UserID: u.PublicID, Authority: u.Authority,
 		Rigors:      enum.RigorsFor(u.Authority, s.liteAllowed(u.Authority)),
 		AccessToken: tok.AccessToken, RefreshToken: tok.RefreshToken, ExpiresIn: tok.ExpiresIn,
 	})
 }
 
-func (s *Server) handleSignupPolicy(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
+func (s *Server) handleSignupPolicy(c *gin.Context) {
+	writeJSON(c, http.StatusOK, map[string]any{
 		"public_signup_enabled": s.Settings.PublicSignup,
 		"require_invite_code":   !s.Settings.PublicSignup,
 	})
@@ -205,9 +207,9 @@ func (s *Server) handleSignupPolicy(w http.ResponseWriter, r *http.Request) {
 // handleMe is the account snapshot every client starts from. `role` decides
 // whether the admin console lets the user in (ADR-039); without it the console
 // has to guess, and a real admin would land on the 403 page.
-func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
-	u := mustUser(r)
-	writeJSON(w, http.StatusOK, map[string]any{
+func (s *Server) handleMe(c *gin.Context) {
+	u := mustUser(c)
+	writeJSON(c, http.StatusOK, map[string]any{
 		"user_id":        u.PublicID,
 		"email":          u.Email,
 		"authority":      u.Authority,
@@ -215,34 +217,34 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		"credits":        u.CreditBalance,
 		"registered_via": u.RegisteredVia,
 		"rigors":         enum.RigorsFor(u.Authority, s.liteAllowed(u.Authority)),
-		"preferences":    s.preferences(r.Context(), u),
+		"preferences":    s.preferences(c.Request.Context(), u),
 	})
 }
 
-func (s *Server) handleInviteUpgrade(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleInviteUpgrade(c *gin.Context) {
 	var req struct {
 		InviteCode string `json:"invite_code"`
 	}
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
-	u := mustUser(r)
+	u := mustUser(c)
 	if u.Authority == enum.AuthorityCobuilder {
-		writeErr(w, r, apperr.Conflict("账号已是高等级，无需升级"))
+		writeErr(c, apperr.Conflict("账号已是高等级，无需升级"))
 		return
 	}
-	ctx := r.Context()
+	ctx := c.Request.Context()
 	if err := s.consumeInvite(ctx, req.InviteCode, u.ID); err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	if err := s.DB.UpgradeAuthority(ctx, u.ID, enum.AuthorityCobuilder, utcNow()); err != nil {
-		writeErr(w, r, apperr.Internal(err))
+	if err := s.Store.UpgradeAuthority(ctx, u.ID, enum.AuthorityCobuilder, utcNow()); err != nil {
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	s.DB.Audit(ctx, "user", u.PublicID, "invite_upgrade", u.PublicID, "{}")
-	writeJSON(w, http.StatusOK, map[string]any{
+	s.Store.Audit(ctx, "user", u.PublicID, "invite_upgrade", u.PublicID, "{}")
+	writeJSON(c, http.StatusOK, map[string]any{
 		"authority": enum.AuthorityCobuilder,
 		"rigors":    enum.RigorsFor(enum.AuthorityCobuilder, true),
 	})
@@ -254,7 +256,7 @@ func (s *Server) consumeInvite(ctx context.Context, code string, userID int64) e
 	if code == "" {
 		return apperr.InviteInvalid()
 	}
-	ok, codeID, err := s.DB.ConsumeInviteCode(ctx, code, utcNow())
+	ok, codeID, err := s.Store.ConsumeInviteCode(ctx, code, utcNow())
 	if err != nil {
 		return apperr.Internal(err)
 	}
@@ -262,7 +264,7 @@ func (s *Server) consumeInvite(ctx context.Context, code string, userID int64) e
 		return apperr.InviteInvalid()
 	}
 	if userID > 0 {
-		_ = s.DB.RecordInviteUsage(ctx, codeID, userID)
+		_ = s.Store.RecordInviteUsage(ctx, codeID, userID)
 	}
 	// Remember the code id so register can record the usage after the user row
 	// exists.
@@ -272,7 +274,7 @@ func (s *Server) consumeInvite(ctx context.Context, code string, userID int64) e
 
 func (s *Server) linkInviteUsage(ctx context.Context, code string, userID int64) error {
 	if v, ok := pendingInviteCodeID.LoadAndDelete(code); ok {
-		return s.DB.RecordInviteUsage(ctx, v.(int64), userID)
+		return s.Store.RecordInviteUsage(ctx, v.(int64), userID)
 	}
 	return nil
 }
@@ -296,18 +298,18 @@ func (s *Server) runRiskChecks(ctx context.Context, email string, ip string) err
 	}
 	for _, d := range s.Signup.BlockedDomain {
 		if strings.EqualFold(d, domain) {
-			_ = s.DB.RecordRiskEvent(ctx, domain, hashIP(ip), "reject", "blocked email domain")
+			_ = s.Store.RecordRiskEvent(ctx, domain, hashIP(ip), "reject", "blocked email domain")
 			return apperr.RegistrationRejected()
 		}
 	}
 	if s.Signup.IPLimit > 0 {
-		n, err := s.DB.CountRiskEventsByIP(ctx, hashIP(ip), utcNow().Add(-s.Signup.RiskWindow))
+		n, err := s.Store.CountRiskEventsByIP(ctx, hashIP(ip), utcNow().Add(-s.Signup.RiskWindow))
 		if err == nil && n >= s.Signup.IPLimit {
-			_ = s.DB.RecordRiskEvent(ctx, domain, hashIP(ip), "reject", "ip registration limit")
+			_ = s.Store.RecordRiskEvent(ctx, domain, hashIP(ip), "reject", "ip registration limit")
 			return apperr.RegistrationRejected()
 		}
 	}
-	_ = s.DB.RecordRiskEvent(ctx, domain, hashIP(ip), "pass", "")
+	_ = s.Store.RecordRiskEvent(ctx, domain, hashIP(ip), "pass", "")
 	return nil
 }
 
@@ -324,38 +326,38 @@ type keyCreateReq struct {
 	Note string `json:"note"`
 }
 
-func (s *Server) handleKeysCreate(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleKeysCreate(c *gin.Context) {
 	var req keyCreateReq
-	if err := decodeJSON(r, &req); err != nil && err.Error() != "EOF" {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil && err.Error() != "EOF" {
+		writeErr(c, err)
 		return
 	}
-	u := mustUser(r)
+	u := mustUser(c)
 	full, prefix, hash, publicID, err := auth.NewAPIKey()
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	k := &store.APIKey{
 		UserID: u.ID, PublicID: publicID, KeyPrefix: prefix, KeyHash: hash,
 		Note: req.Note, Status: "active",
 	}
-	if err := s.DB.CreateAPIKey(r.Context(), k); err != nil {
-		writeErr(w, r, apperr.Internal(err))
+	if err := s.Store.CreateAPIKey(c.Request.Context(), k); err != nil {
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	// The full key is returned exactly once (06 §2.2).
-	writeJSON(w, http.StatusCreated, map[string]any{
+	writeJSON(c, http.StatusCreated, map[string]any{
 		"id": k.PublicID, "key": full, "key_prefix": prefix, "note": k.Note,
 		"status": "active", "created_at": utcNow().Format(time.RFC3339),
 	})
 }
 
-func (s *Server) handleKeysList(w http.ResponseWriter, r *http.Request) {
-	u := mustUser(r)
-	keys, err := s.DB.ListAPIKeys(r.Context(), u.ID)
+func (s *Server) handleKeysList(c *gin.Context) {
+	u := mustUser(c)
+	keys, err := s.Store.ListAPIKeys(c.Request.Context(), u.ID)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	out := make([]map[string]any, 0, len(keys))
@@ -369,50 +371,50 @@ func (s *Server) handleKeysList(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, item)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"keys": out})
+	writeJSON(c, http.StatusOK, map[string]any{"keys": out})
 }
 
 // handleKeysPatch disables a key. Disabling is the frequent, reversible
 // operation, so it gets its own verb rather than sharing DELETE with the
 // irreversible removal (Q12 / A6).
-func (s *Server) handleKeysPatch(w http.ResponseWriter, r *http.Request) {
-	u := mustUser(r)
-	id := r.PathValue("id")
+func (s *Server) handleKeysPatch(c *gin.Context) {
+	u := mustUser(c)
+	id := c.Param("id")
 	var req struct {
 		Status string `json:"status"`
 	}
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
 	if req.Status != "disabled" {
-		writeErr(w, r, apperr.Validation("status 只接受 disabled"))
+		writeErr(c, apperr.Validation("status 只接受 disabled"))
 		return
 	}
-	if err := s.DB.DisableAPIKey(r.Context(), u.ID, id); err != nil {
-		writeErr(w, r, apperr.NotFound())
+	if err := s.Store.DisableAPIKey(c.Request.Context(), u.ID, id); err != nil {
+		writeErr(c, apperr.NotFound())
 		return
 	}
-	s.DB.Audit(r.Context(), "user", u.PublicID, "key_disable", id, "{}")
-	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "disabled"})
+	s.Store.Audit(c.Request.Context(), "user", u.PublicID, "key_disable", id, "{}")
+	writeJSON(c, http.StatusOK, map[string]any{"id": id, "status": "disabled"})
 }
 
 // handleKeysDelete removes a key permanently (Q12 / A6). The audit row keeps the
 // prefix only: the hash is what authenticates, so it never leaves the table.
-func (s *Server) handleKeysDelete(w http.ResponseWriter, r *http.Request) {
-	u := mustUser(r)
-	id := r.PathValue("id")
-	key, err := s.DB.APIKeyByUserAndPublicID(r.Context(), u.ID, id)
+func (s *Server) handleKeysDelete(c *gin.Context) {
+	u := mustUser(c)
+	id := c.Param("id")
+	key, err := s.Store.APIKeyByUserAndPublicID(c.Request.Context(), u.ID, id)
 	if err != nil {
-		writeErr(w, r, apperr.NotFound())
+		writeErr(c, apperr.NotFound())
 		return
 	}
-	if err := s.DB.DeleteAPIKey(r.Context(), u.ID, id); err != nil {
-		writeErr(w, r, apperr.NotFound())
+	if err := s.Store.DeleteAPIKey(c.Request.Context(), u.ID, id); err != nil {
+		writeErr(c, apperr.NotFound())
 		return
 	}
-	s.DB.Audit(r.Context(), "user", u.PublicID, "key_delete", key.KeyPrefix, "{}")
-	writeJSON(w, http.StatusOK, map[string]any{"id": id, "deleted": true})
+	s.Store.Audit(c.Request.Context(), "user", u.PublicID, "key_delete", key.KeyPrefix, "{}")
+	writeJSON(c, http.StatusOK, map[string]any{"id": id, "deleted": true})
 }
 
 func validEmail(s string) bool {
@@ -428,14 +430,14 @@ func isDuplicate(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "duplicate")
 }
 
-func clientIP(r *http.Request) string {
-	if v := r.Header.Get("X-Forwarded-For"); v != "" {
+func clientIP(c *gin.Context) string {
+	if v := c.GetHeader("X-Forwarded-For"); v != "" {
 		if i := strings.IndexByte(v, ','); i > 0 {
 			return strings.TrimSpace(v[:i])
 		}
 		return strings.TrimSpace(v)
 	}
-	host := r.RemoteAddr
+	host := c.Request.RemoteAddr
 	if i := strings.LastIndexByte(host, ':'); i > 0 {
 		return host[:i]
 	}

@@ -14,23 +14,27 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/pricing"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/ratelimit"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/rewrite"
-	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/store"
 )
 
 // Server wires dependencies for HTTP handlers.
+//
+// DB and Service are interfaces (ADR-044): *store.DB and *service.Service satisfy
+// them, and a test or a decorator can substitute either without touching
+// handlers.
 type Server struct {
-	DB            *store.DB
+	Store         Store
+	Service       Service
 	Auth          *AuthService
 	Logger        *slog.Logger
 	Settings      Settings
 	Signup        *SignupService
 	Idempotency   *IdempotencyStore
-	Tasks         Tasks
-	Uploader      Uploader
 	PromptVersion string
 	Version       string
 	ReadyCheck    func(ctx context.Context) bool
@@ -44,11 +48,6 @@ type Server struct {
 	// allow-any.
 	CORS    CORSConfig
 	Handler http.Handler
-}
-
-// Uploader validates and creates an xlsx batch.
-type Uploader interface {
-	Upload(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, meta *UploadMeta, rows []UploadRow) (*UploadResult, error)
 }
 
 // UploadMeta is the file-level part of a batch upload (06 §2.3). The file body
@@ -134,56 +133,62 @@ func newTraceID() string {
 	return "tr_" + hex.EncodeToString(b)
 }
 
-// WithTrace ensures every request has a trace id, echoing an inbound one.
-func (s *Server) withTrace(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		id := r.Header.Get("X-Trace-Id")
-		if id == "" {
-			id = newTraceID()
-		}
-		w.Header().Set("X-Trace-Id", id)
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxTraceID, id)))
-	})
+// withTrace ensures every request has a trace id, echoing an inbound one.
+func (s *Server) withTrace(c *gin.Context) {
+	id := c.GetHeader("X-Trace-Id")
+	if id == "" {
+		id = newTraceID()
+	}
+	c.Header("X-Trace-Id", id)
+	c.Request = c.Request.WithContext(context.WithValue(c.Request.Context(), ctxTraceID, id))
+	c.Next()
 }
 
-// WithRecovery converts panics into E_INTERNAL responses.
-func (s *Server) withRecovery(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		defer func() {
-			if rec := recover(); rec != nil {
-				s.Logger.Error("panic", "trace_id", traceFrom(r.Context()), "panic", rec, "path", r.URL.Path)
-				writeErr(w, r, apperr.Internal(nil))
-			}
-		}()
-		next.ServeHTTP(w, r)
-	})
+// withRecovery converts panics into E_INTERNAL responses. gin.Recovery() is not
+// used because it answers with gin's own body, not the 04 §5.1 envelope.
+func (s *Server) withRecovery(c *gin.Context) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			s.Logger.Error("panic", "trace_id", traceFrom(c.Request.Context()), "panic", rec, "path", c.Request.URL.Path)
+			writeErr(c, apperr.Internal(nil))
+			c.Abort()
+		}
+	}()
+	c.Next()
 }
 
 // writeErr renders a business error using the folding table. Admin routes opt in
 // to the detail field explicitly.
-func writeErr(w http.ResponseWriter, r *http.Request, err error) {
-	pub, status := apperr.ToPublic(err, traceFrom(r.Context()))
-	writeJSON(w, status, pub)
+func writeErr(c *gin.Context, err error) {
+	pub, status := apperr.ToPublic(err, traceFrom(c.Request.Context()))
+	writeJSON(c, status, pub)
 }
 
-func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
+func writeJSON(c *gin.Context, status int, body any) {
+	c.Header("Content-Type", "application/json; charset=utf-8")
+	c.Status(status)
 	if body == nil {
 		return
 	}
-	_ = json.NewEncoder(w).Encode(body)
+	_ = json.NewEncoder(c.Writer).Encode(body)
 }
 
-// decodeJSON reads a JSON body with a size cap.
-func decodeJSON(r *http.Request, dst any) error {
-	defer r.Body.Close()
-	dec := json.NewDecoder(io.LimitReader(r.Body, 4<<20))
+// decodeJSON reads a JSON body with a size cap. The 4 MB limit and the
+// unknown-field rejection are part of the request contract, so they are kept
+// even though gin has its own binder.
+func decodeJSON(c *gin.Context, dst any) error {
+	defer c.Request.Body.Close()
+	dec := json.NewDecoder(io.LimitReader(c.Request.Body, 4<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		return apperr.Validation("请求体格式不正确")
 	}
 	return nil
+}
+
+// notFound answers unknown paths with the same envelope as everything else.
+func notFound(c *gin.Context) {
+	writeErr(c, apperr.NotFound())
 }
 
 // itoa is a tiny helper for string building.
@@ -224,22 +229,22 @@ func dayBounds(date string) (time.Time, time.Time, bool) {
 }
 
 // queryInt reads an integer query parameter with a default and bounds.
-func queryInt(r *http.Request, name string, def, min, max int) int {
-	v := strings.TrimSpace(r.URL.Query().Get(name))
+func queryInt(c *gin.Context, name string, def, min, max int) int {
+	v := strings.TrimSpace(c.Query(name))
 	if v == "" {
 		return def
 	}
 	n := 0
 	neg := false
-	for i, c := range v {
-		if i == 0 && c == '-' {
+	for i, ch := range v {
+		if i == 0 && ch == '-' {
 			neg = true
 			continue
 		}
-		if c < '0' || c > '9' {
+		if ch < '0' || ch > '9' {
 			return def
 		}
-		n = n*10 + int(c-'0')
+		n = n*10 + int(ch-'0')
 	}
 	if neg {
 		n = -n

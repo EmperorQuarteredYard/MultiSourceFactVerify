@@ -108,33 +108,6 @@ func runMigrate() {
 	logger.Info("migrations applied", "files", applied)
 }
 
-// uploaderAdapter bridges the service's row type to the transport's row type.
-type uploaderAdapter struct{ svc *service.Service }
-
-func (a uploaderAdapter) Upload(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, meta *httpapi.UploadMeta, rows []httpapi.UploadRow) (*httpapi.UploadResult, error) {
-	in := make([]service.UploadRow, 0, len(rows))
-	for _, r := range rows {
-		in = append(in, service.UploadRow{RowSeq: r.RowSeq, FactID: r.FactID, Claim: r.Claim, Workflow: r.Workflow})
-	}
-		var sm *store.UploadMeta
-	headers := ""
-	if meta != nil {
-		sm = &store.UploadMeta{FileName: meta.FileName, SheetName: meta.SheetName}
-		headers = meta.HeadersJSON
-	}
-	res, err := a.svc.UploadXlsx(ctx, userID, apiKeyID, queryID, rigor, mapping, sm, headers, in)
-	if err != nil {
-		return nil, err
-	}
-	out := &httpapi.UploadResult{
-		TaskID: res.TaskID, InternalTaskID: res.InternalTaskID,
-		AcceptedRows: res.AcceptedRows, SkippedRows: res.SkippedRows,
-	}
-	for _, r := range res.RejectedRows {
-		out.RejectedRows = append(out.RejectedRows, httpapi.RejectRow{RowSeq: r.RowSeq, Reason: r.Reason, Field: r.Field})
-	}
-	return out, nil
-}
 
 func runAPI() {
 	cfg, err := config.Load()
@@ -173,12 +146,11 @@ func runAPI() {
 	svc.PromptVersion = cfg.PromptVersion
 
 	server := &httpapi.Server{
-		DB:            db,
+		Store:         db,
+		Service:       svc,
 		Auth:          &httpapi.AuthService{Core: authSvc},
 		Logger:        logger,
 		Idempotency:   httpapi.NewIdempotencyStore(rdb, cfg.IdempotencyTTL),
-		Tasks:         svc,
-		Uploader:      uploaderAdapter{svc},
 		PromptVersion: cfg.PromptVersion,
 		Version:       cfg.ServerVersion,
 		ReadyCheck:    func(ctx context.Context) bool { return rdb.Ping(ctx).Err() == nil },
@@ -212,6 +184,9 @@ func runAPI() {
 		Idem: idem.New(rdb, cfg.IdempotencyTTL),
 	}
 
+	// WS stays on net/http: coder/websocket flushes the 101 before hijacking and
+	// gin's ResponseWriter refuses to hijack after a write (ADR-044). Everything
+	// else is routed by gin.
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/ws", gateway)
 	mux.Handle("/ws", gateway)

@@ -7,6 +7,8 @@ package httpapi
 
 import (
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 	"strings"
 	"time"
 
@@ -16,20 +18,20 @@ import (
 )
 
 // adminActor returns the operator's public id for audit rows.
-func adminActor(r *http.Request) string { return mustUser(r).PublicID }
+func adminActor(c *gin.Context) string { return mustUser(c).PublicID }
 
-func (s *Server) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
-	limit := queryInt(r, "limit", 50, 1, 200)
-	cursor := int64(queryInt(r, "cursor", 0, 0, 1<<30))
-	users, err := s.DB.AdminListUsers(r.Context(), store.ListUsersFilter{
-		Query:     strings.TrimSpace(r.URL.Query().Get("q")),
-		Status:    r.URL.Query().Get("status"),
-		Authority: r.URL.Query().Get("authority"),
+func (s *Server) handleAdminListUsers(c *gin.Context) {
+	limit := queryInt(c, "limit", 50, 1, 200)
+	cursor := int64(queryInt(c, "cursor", 0, 0, 1<<30))
+	users, err := s.Store.AdminListUsers(c.Request.Context(), store.ListUsersFilter{
+		Query:     strings.TrimSpace(c.Query("q")),
+		Status:    c.Query("status"),
+		Authority: c.Query("authority"),
 		Cursor:    cursor,
 		Limit:     limit,
 	})
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	// The cursor is the row's internal id, which the DTO does not expose; the
@@ -38,63 +40,63 @@ func (s *Server) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
 	if len(users) == limit {
 		next = users[len(users)-1].ID
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"users": users, "next_cursor": next})
+	writeJSON(c, http.StatusOK, map[string]any{"users": users, "next_cursor": next})
 }
 
-func (s *Server) handleAdminListItems(w http.ResponseWriter, r *http.Request) {
-	limit := queryInt(r, "limit", 50, 1, 200)
+func (s *Server) handleAdminListItems(c *gin.Context) {
+	limit := queryInt(c, "limit", 50, 1, 200)
 	var since *time.Time
-	if v := r.URL.Query().Get("since"); v != "" {
+	if v := c.Query("since"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			writeErr(w, r, apperr.Validation("since 需为 RFC3339"))
+			writeErr(c, apperr.Validation("since 需为 RFC3339"))
 			return
 		}
 		since = &t
 	}
-	items, err := s.DB.AdminListItems(r.Context(), store.ListItemsFilter{
-		Query:  strings.TrimSpace(r.URL.Query().Get("q")),
-		Status: r.URL.Query().Get("status"),
-		TaskID: r.URL.Query().Get("task_id"),
-		UserID: r.URL.Query().Get("user_id"),
+	items, err := s.Store.AdminListItems(c.Request.Context(), store.ListItemsFilter{
+		Query:  strings.TrimSpace(c.Query("q")),
+		Status: c.Query("status"),
+		TaskID: c.Query("task_id"),
+		UserID: c.Query("user_id"),
 		Since:  since,
-		Cursor: int64(queryInt(r, "cursor", 0, 0, 1<<30)),
+		Cursor: int64(queryInt(c, "cursor", 0, 0, 1<<30)),
 		Limit:  limit,
 	})
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	var next any
 	if len(items) == limit {
 		next = items[len(items)-1].ID
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": next})
+	writeJSON(c, http.StatusOK, map[string]any{"items": items, "next_cursor": next})
 }
 
-func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
-	limit := queryInt(r, "limit", 100, 1, 500)
+func (s *Server) handleAdminAudit(c *gin.Context) {
+	limit := queryInt(c, "limit", 100, 1, 500)
 	var since *time.Time
-	if v := r.URL.Query().Get("since"); v != "" {
+	if v := c.Query("since"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			writeErr(w, r, apperr.Validation("since 需为 RFC3339"))
+			writeErr(c, apperr.Validation("since 需为 RFC3339"))
 			return
 		}
 		since = &t
 	}
-	entries, err := s.DB.AdminListAudit(r.Context(), store.ListAuditFilter{
-		ActorID: strings.TrimSpace(r.URL.Query().Get("actor")),
-		Action:  r.URL.Query().Get("action"),
+	entries, err := s.Store.AdminListAudit(c.Request.Context(), store.ListAuditFilter{
+		ActorID: strings.TrimSpace(c.Query("actor")),
+		Action:  c.Query("action"),
 		Since:   since,
-		Cursor:  int64(queryInt(r, "cursor", 0, 0, 1<<30)),
+		Cursor:  int64(queryInt(c, "cursor", 0, 0, 1<<30)),
 		Limit:   limit,
 	})
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	actions, err := s.DB.DistinctAuditActions(r.Context())
+	actions, err := s.Store.DistinctAuditActions(c.Request.Context())
 	if err != nil {
 		actions = []string{}
 	}
@@ -102,46 +104,46 @@ func (s *Server) handleAdminAudit(w http.ResponseWriter, r *http.Request) {
 	if len(entries) == limit {
 		next = entries[len(entries)-1].ID
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "actions": actions, "next_cursor": next})
+	writeJSON(c, http.StatusOK, map[string]any{"entries": entries, "actions": actions, "next_cursor": next})
 }
 
-func (s *Server) handleAdminBilling(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAdminBilling(c *gin.Context) {
 	now := utcNow()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	snap, err := s.DB.AdminBilling(r.Context(), today, now.AddDate(0, 0, -30))
+	snap, err := s.Store.AdminBilling(c.Request.Context(), today, now.AddDate(0, 0, -30))
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, snap)
+	writeJSON(c, http.StatusOK, snap)
 }
 
-func (s *Server) handleAdminProviders(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAdminProviders(c *gin.Context) {
 	var since *time.Time
-	if v := r.URL.Query().Get("since"); v != "" {
+	if v := c.Query("since"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			writeErr(w, r, apperr.Validation("since 需为 RFC3339"))
+			writeErr(c, apperr.Validation("since 需为 RFC3339"))
 			return
 		}
 		since = &t
 	}
-	groups, err := s.DB.AdminProviders(r.Context(), since)
+	groups, err := s.Store.AdminProviders(c.Request.Context(), since)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"groups": groups})
+	writeJSON(c, http.StatusOK, map[string]any{"groups": groups})
 }
 
-func (s *Server) handleAdminQuota(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAdminQuota(c *gin.Context) {
 	poll := time.Duration(s.Settings.QuotaPollSeconds) * time.Second
 	if poll <= 0 {
 		poll = 10 * time.Minute
 	}
-	snaps, err := s.DB.AdminQuota(r.Context(), 2*poll, utcNow())
+	snaps, err := s.Store.AdminQuota(c.Request.Context(), 2*poll, utcNow())
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	// The banner reads "the tightest window", so the server picks it rather than
@@ -154,10 +156,10 @@ func (s *Server) handleAdminQuota(w http.ResponseWriter, r *http.Request) {
 			tightest = sn.WindowKind
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"snapshots": snaps, "tightest": tightest})
+	writeJSON(c, http.StatusOK, map[string]any{"snapshots": snaps, "tightest": tightest})
 }
 
-func (s *Server) handleAdminPrompts(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAdminPrompts(c *gin.Context) {
 	blocks := prompt.DefaultBlocks()
 	// Only block metadata is returned, never the text: the console is a preview
 	// of the assembly order, and 06 §5 keeps prompt content off any client.
@@ -185,9 +187,9 @@ func (s *Server) handleAdminPrompts(w http.ResponseWriter, r *http.Request) {
 			Key: e.key, Title: e.title, Chars: len([]rune(e.body)), Version: s.PromptVersion,
 		})
 	}
-	versions, err := s.DB.AdminPromptVersions(r.Context(), 50)
+	versions, err := s.Store.AdminPromptVersions(c.Request.Context(), 50)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	// Title order per rigor, matching prompt.Build (07 §1.2).
@@ -196,63 +198,63 @@ func (s *Server) handleAdminPrompts(w http.ResponseWriter, r *http.Request) {
 		"norm": "角色 → 工作流程 → 检索预算 → 权威性判定 → 输出模板（norm）→ 强制约束（含禁用域名）",
 		"lite": "角色 → 工作流程 → 检索预算 → 权威性判定 → 输出模板（lite）→ 强制约束（含禁用域名）",
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(c, http.StatusOK, map[string]any{
 		"blocks": out, "assemblies": assemblies, "versions": versions,
 		"blocks_source": "embedded", "prompt_version": s.PromptVersion,
 	})
 }
 
-func (s *Server) handleAdminGrantCredits(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAdminGrantCredits(c *gin.Context) {
 	var req struct {
 		UserID string `json:"user_id"`
 		Delta  int    `json:"delta"`
 		Reason string `json:"reason"`
 	}
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
 	if req.UserID == "" {
-		writeErr(w, r, apperr.Validation("user_id 必填"))
+		writeErr(c, apperr.Validation("user_id 必填"))
 		return
 	}
 	if req.Delta <= 0 || req.Delta > 100000 {
-		writeErr(w, r, apperr.Validation("赠送数量需在 1–100000 之间"))
+		writeErr(c, apperr.Validation("赠送数量需在 1–100000 之间"))
 		return
 	}
-	balance, err := s.DB.GrantCreditsAndAudit(r.Context(), adminActor(r), req.UserID, req.Delta, req.Reason)
+	balance, err := s.Store.GrantCreditsAndAudit(c.Request.Context(), adminActor(c), req.UserID, req.Delta, req.Reason)
 	if err != nil {
-		writeErr(w, r, apperr.NotFound())
+		writeErr(c, apperr.NotFound())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(c, http.StatusOK, map[string]any{
 		"user_id": req.UserID, "delta": req.Delta, "credit_balance": balance,
 	})
 }
 
-func (s *Server) handleAdminSetRole(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAdminSetRole(c *gin.Context) {
 	var req struct {
 		Role string `json:"role"`
 	}
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
 	if req.Role != RoleAdmin && req.Role != RoleUser {
-		writeErr(w, r, apperr.Validation("role 只能是 admin 或 user"))
+		writeErr(c, apperr.Validation("role 只能是 admin 或 user"))
 		return
 	}
-	id := r.PathValue("id")
+	id := c.Param("id")
 	// An admin must not lock themselves out: the last admin is the only account
 	// that can undo a role change.
-	if req.Role == RoleUser && id == adminActor(r) {
-		writeErr(w, r, apperr.Conflict("不能撤销自己的管理员权限"))
+	if req.Role == RoleUser && id == adminActor(c) {
+		writeErr(c, apperr.Conflict("不能撤销自己的管理员权限"))
 		return
 	}
-	role, err := s.DB.SetUserRoleAndAudit(r.Context(), adminActor(r), id, req.Role)
+	role, err := s.Store.SetUserRoleAndAudit(c.Request.Context(), adminActor(c), id, req.Role)
 	if err != nil {
-		writeErr(w, r, apperr.NotFound())
+		writeErr(c, apperr.NotFound())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"user_id": id, "role": role})
+	writeJSON(c, http.StatusOK, map[string]any{"user_id": id, "role": role})
 }

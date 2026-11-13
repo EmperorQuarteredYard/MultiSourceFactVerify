@@ -8,6 +8,8 @@ package httpapi
 
 import (
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 	"time"
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
@@ -16,15 +18,15 @@ import (
 
 // adminItem is the admin view of one item: the user-visible projection plus the
 // internals the user DTO removes.
-func (s *Server) handleAdminGetItem(w http.ResponseWriter, r *http.Request) {
-	it, err := s.DB.ItemByPublicID(r.Context(), r.PathValue("id"))
+func (s *Server) handleAdminGetItem(c *gin.Context) {
+	it, err := s.Store.ItemByPublicID(c.Request.Context(), c.Param("id"))
 	if err != nil {
-		writeErr(w, r, apperr.NotFound())
+		writeErr(c, apperr.NotFound())
 		return
 	}
-	v, err := s.itemView(r, it)
+	v, err := s.itemView(c, it)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	// Internals the user side strips (B4/B5). Present only here.
@@ -48,13 +50,13 @@ func (s *Server) handleAdminGetItem(w http.ResponseWriter, r *http.Request) {
 
 	// Tool spend for this item: the call list plus the priced split. Without
 	// this the console can say "12 fetches" but not "12 fetches cost 6 fen".
-	toolCalls, err := s.DB.RecentToolCalls(r.Context(), it.PublicID, "", 200)
+	toolCalls, err := s.Store.RecentToolCalls(c.Request.Context(), it.PublicID, "", 200)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	v["tool_calls"] = toolCalls
-	v["tool_cost"] = s.toolCostFor(r, it.ID)
+	v["tool_cost"] = s.toolCostFor(c, it.ID)
 
 	v["detail"] = map[string]any{
 		"user_id":      it.UserID,
@@ -62,13 +64,13 @@ func (s *Server) handleAdminGetItem(w http.ResponseWriter, r *http.Request) {
 		"manual_edit":  it.ManualOverrideJSON != "",
 		"illusion_raw": it.IllusionJSON,
 	}
-	writeJSON(w, http.StatusOK, v)
+	writeJSON(c, http.StatusOK, v)
 }
 
 // toolCostFor returns the latest cost row for an item, split into tool and
 // model spend, plus the per-item total. Returns nil when no row exists yet.
-func (s *Server) toolCostFor(r *http.Request, itemID int64) any {
-	row, err := s.DB.ItemCost(r.Context(), itemID)
+func (s *Server) toolCostFor(c *gin.Context, itemID int64) any {
+	row, err := s.Store.ItemCost(c.Request.Context(), itemID)
 	if err != nil {
 		return nil
 	}
@@ -78,19 +80,19 @@ func (s *Server) toolCostFor(r *http.Request, itemID int64) any {
 // handleAdminToolCalls lists tool invocations (search/fetch), filterable by item
 // and kind. This is what makes the tool half of the cost auditable: "which
 // URLs did we pay to fetch, how many came from cache, what did they return".
-func (s *Server) handleAdminToolCalls(w http.ResponseWriter, r *http.Request) {
-	limit := queryInt(r, "limit", 100, 1, 500)
-	kind := r.URL.Query().Get("kind")
+func (s *Server) handleAdminToolCalls(c *gin.Context) {
+	limit := queryInt(c, "limit", 100, 1, 500)
+	kind := c.Query("kind")
 	if kind != "" && kind != "search" && kind != "fetch" {
-		writeErr(w, r, apperr.Validation("kind 只能是 search 或 fetch"))
+		writeErr(c, apperr.Validation("kind 只能是 search 或 fetch"))
 		return
 	}
-	calls, err := s.DB.RecentToolCalls(r.Context(), r.URL.Query().Get("item_id"), kind, limit)
+	calls, err := s.Store.RecentToolCalls(c.Request.Context(), c.Query("item_id"), kind, limit)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"calls": calls, "next_cursor": nil})
+	writeJSON(c, http.StatusOK, map[string]any{"calls": calls, "next_cursor": nil})
 }
 
 // handleAdminToolUsage aggregates tool usage and spend for the dashboard.
@@ -98,35 +100,35 @@ func (s *Server) handleAdminToolCalls(w http.ResponseWriter, r *http.Request) {
 // The window defaults to 24h; `since` accepts an RFC3339 timestamp for longer
 // looks. Cost columns only exist from migration 0004 onward, so the response
 // states the window it measured instead of implying a lifetime total.
-func (s *Server) handleAdminToolUsage(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAdminToolUsage(c *gin.Context) {
 	since := time.Now().UTC().Add(-24 * time.Hour)
-	if v := r.URL.Query().Get("since"); v != "" {
+	if v := c.Query("since"); v != "" {
 		ts, err := time.Parse(time.RFC3339, v)
 		if err != nil {
-			writeErr(w, r, apperr.Validation("since 需为 RFC3339 时间"))
+			writeErr(c, apperr.Validation("since 需为 RFC3339 时间"))
 			return
 		}
 		since = ts
 	}
 
-	usage, err := s.DB.ToolTotals(r.Context(), &since)
+	usage, err := s.Store.ToolTotals(c.Request.Context(), &since)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	toolMu, modelMu, err := s.DB.ToolCostSplit(r.Context(), &since)
+	toolMu, modelMu, err := s.Store.ToolCostSplit(c.Request.Context(), &since)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	domains, err := s.DB.TopToolDomains(r.Context(), &since, 20)
+	domains, err := s.Store.TopToolDomains(c.Request.Context(), &since, 20)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	perDay, err := s.DB.CacheShiftByDay(r.Context(), since)
+	perDay, err := s.Store.CacheShiftByDay(c.Request.Context(), since)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 
@@ -140,7 +142,7 @@ func (s *Server) handleAdminToolUsage(w http.ResponseWriter, r *http.Request) {
 		rates = pricing.DefaultToolRates()
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(c, http.StatusOK, map[string]any{
 		"since":  since.Format(time.RFC3339),
 		"window": "custom",
 		"totals": map[string]any{
@@ -166,13 +168,13 @@ func (s *Server) handleAdminToolUsage(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleAdminGetUser summarises one user for billing and support work.
-func (s *Server) handleAdminGetUser(w http.ResponseWriter, r *http.Request) {
-	u, err := s.DB.UserByPublicID(r.Context(), r.PathValue("id"))
+func (s *Server) handleAdminGetUser(c *gin.Context) {
+	u, err := s.Store.UserByPublicID(c.Request.Context(), c.Param("id"))
 	if err != nil {
-		writeErr(w, r, apperr.NotFound())
+		writeErr(c, apperr.NotFound())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(c, http.StatusOK, map[string]any{
 		"user_id":        u.PublicID,
 		"email":          u.Email,
 		"authority":      u.Authority,
@@ -189,40 +191,19 @@ func (s *Server) handleAdminGetUser(w http.ResponseWriter, r *http.Request) {
 
 // handleAdminStats gives the dashboard a single call for the numbers it shows
 // most often. Every field is read straight from the tables so the console can
-// reconcile billing without guessing (05 §2.9).
-func (s *Server) handleAdminStats(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	var users, tasks, items, failed, budgetExhausted, ready int
-	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM users`).Scan(&users)
-	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM tasks`).Scan(&tasks)
-	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM items`).Scan(&items)
-	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM items WHERE status = 'failed'`).Scan(&failed)
-	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM items WHERE budget_exhausted`).Scan(&budgetExhausted)
-	_ = s.DB.QueryRowContext(ctx, `SELECT COUNT(1) FROM items WHERE status = 'ready'`).Scan(&ready)
-
-	// Per-provider call and failure counts: the basis for "which model are we
-	// actually using, and is it healthy".
-	providerRows, err := s.DB.QueryContext(ctx,
-		`SELECT provider, COUNT(1), count(*) FILTER (WHERE error_code <> '') FROM model_call_logs GROUP BY provider`)
-	providers := []map[string]any{}
-	if err == nil {
-		defer providerRows.Close()
-		for providerRows.Next() {
-			var provider string
-			var calls, failures int
-			if providerRows.Scan(&provider, &calls, &failures) == nil {
-				providers = append(providers, map[string]any{
-					"provider": provider, "calls": calls, "failures": failures,
-				})
-			}
-		}
+// reconcile billing without guessing (05 §2.9). The SQL lives in the store
+// layer so the transport depends on Store, not on a *sql.DB (ADR-044).
+func (s *Server) handleAdminStats(c *gin.Context) {
+	stats, err := s.Store.AdminStats(c.Request.Context())
+	if err != nil {
+		writeErr(c, apperr.Internal(err))
+		return
 	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(c, http.StatusOK, map[string]any{
 		"counts": map[string]int{
-			"users": users, "tasks": tasks, "items": items,
-			"failed": failed, "ready": ready, "budget_exhausted": budgetExhausted,
+			"users": stats.Users, "tasks": stats.Tasks, "items": stats.Items,
+			"failed": stats.Failed, "ready": stats.Ready, "budget_exhausted": stats.BudgetExhausted,
 		},
-		"providers": providers,
+		"providers": stats.Providers,
 	})
 }

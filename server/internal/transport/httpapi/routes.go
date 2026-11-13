@@ -3,96 +3,105 @@ package httpapi
 
 import (
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 )
 
-// Routes builds the mux. Paths are under /api/v1; health checks are unversioned.
-func (s *Server) Routes() http.Handler {
-	mux := http.NewServeMux()
+// Routes builds the gin engine. Paths are under /api/v1; health checks are
+// unversioned. The table is unchanged from the net/http version — gin is a
+// routing implementation, not an interface change (ADR-044).
+func (s *Server) Routes() *gin.Engine {
+	gin.SetMode(gin.ReleaseMode)
+	r := gin.New()
+	// gin's own logger is off: the request log must carry the same trace id and
+	// fields as the rest of the service (04 §5.3).
+	r.Use(s.withRecovery, s.withTrace, s.withCORS)
 
-	mux.HandleFunc("GET /healthz", s.handleHealthz)
-	mux.HandleFunc("GET /readyz", s.handleReadyz)
+	r.GET("/healthz", s.handleHealthz)
+	r.GET("/readyz", s.handleReadyz)
 
 	// Auth (public).
-	mux.HandleFunc("POST /api/v1/auth/register", s.handleRegister)
-	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
-	mux.HandleFunc("POST /api/v1/auth/refresh", s.handleRefresh)
-	mux.HandleFunc("GET /api/v1/auth/signup-policy", s.handleSignupPolicy)
+	auth := r.Group("/api/v1/auth")
+	{
+		auth.POST("/register", s.handleRegister)
+		auth.POST("/login", s.handleLogin)
+		auth.POST("/refresh", s.handleRefresh)
+		auth.GET("/signup-policy", s.handleSignupPolicy)
+	}
 
-	// Account.
-	mux.HandleFunc("GET /api/v1/me", s.requireUser(s.handleMe))
-	mux.HandleFunc("POST /api/v1/me/invite-upgrade", s.requireUser(s.handleInviteUpgrade))
-	mux.HandleFunc("PATCH /api/v1/me/preferences", s.requireUser(s.handlePatchPreferences))
+	// Everything below requires a signed-in account (JWT or API key, B1).
+	v1 := r.Group("/api/v1", Middleware(s.requireUser))
+	{
+		v1.GET("/me", s.handleMe)
+		v1.POST("/me/invite-upgrade", s.handleInviteUpgrade)
+		v1.PATCH("/me/preferences", s.handlePatchPreferences)
 
-	// Keys.
-	mux.HandleFunc("GET /api/v1/keys", s.requireUser(s.handleKeysList))
-	mux.HandleFunc("POST /api/v1/keys", s.requireUser(s.handleKeysCreate))
-	mux.HandleFunc("PATCH /api/v1/keys/{id}", s.requireUser(s.handleKeysPatch))
-	mux.HandleFunc("DELETE /api/v1/keys/{id}", s.requireUser(s.handleKeysDelete))
+		v1.GET("/keys", s.handleKeysList)
+		v1.POST("/keys", s.handleKeysCreate)
+		v1.PATCH("/keys/:id", s.handleKeysPatch)
+		v1.DELETE("/keys/:id", s.handleKeysDelete)
 
-	// Credits.
-	mux.HandleFunc("GET /api/v1/credits/balance", s.requireUser(s.handleBalance))
-	mux.HandleFunc("GET /api/v1/credits/ledger", s.requireUser(s.handleLedger))
-	mux.HandleFunc("POST /api/v1/credits/recharge", s.requireUser(s.idempotent(s.handleRecharge)))
+		v1.GET("/credits/balance", s.handleBalance)
+		v1.GET("/credits/ledger", s.handleLedger)
+		v1.POST("/credits/recharge", s.idempotent(s.handleRecharge))
 
-	// Tasks.
-	mux.HandleFunc("POST /api/v1/tasks", s.requireUser(s.idempotent(s.handleCreateTask)))
-	mux.HandleFunc("GET /api/v1/tasks", s.requireUser(s.handleListTasks))
-	mux.HandleFunc("GET /api/v1/tasks/{id}", s.requireUser(s.handleGetTask))
-	mux.HandleFunc("GET /api/v1/tasks/{id}/items", s.requireUser(s.handleTaskItems))
-	mux.HandleFunc("GET /api/v1/tasks/{id}/stats", s.requireUser(s.handleTaskStats))
-	mux.HandleFunc("POST /api/v1/tasks/{id}/resume", s.requireUser(s.idempotent(s.handleResumeTask)))
-	mux.HandleFunc("GET /api/v1/tasks/{id}/export-data", s.requireUser(s.handleExportData))
-	mux.HandleFunc("POST /api/v1/upload/xlsx", s.requireUser(s.idempotent(s.handleUploadXlsx)))
+		v1.POST("/tasks", s.idempotent(s.handleCreateTask))
+		v1.GET("/tasks", s.handleListTasks)
+		v1.GET("/tasks/:id", s.handleGetTask)
+		v1.GET("/tasks/:id/items", s.handleTaskItems)
+		v1.GET("/tasks/:id/stats", s.handleTaskStats)
+		v1.POST("/tasks/:id/resume", s.idempotent(s.handleResumeTask))
+		v1.GET("/tasks/:id/export-data", s.handleExportData)
+		v1.POST("/upload/xlsx", s.idempotent(s.handleUploadXlsx))
 
-	// Items.
-	mux.HandleFunc("GET /api/v1/items/{id}", s.requireUser(s.handleGetItem))
-	mux.HandleFunc("PATCH /api/v1/items/{id}", s.requireUser(s.handlePatchItem))
-	mux.HandleFunc("DELETE /api/v1/items/{id}", s.requireUser(s.handleDeleteItem))
-	mux.HandleFunc("POST /api/v1/items/{id}/retry", s.requireUser(s.idempotent(s.handleRetryItem)))
-	mux.HandleFunc("POST /api/v1/items/{id}/recheck", s.requireUser(s.idempotent(s.handleRecheckItem)))
+		v1.GET("/items/:id", s.handleGetItem)
+		v1.PATCH("/items/:id", s.handlePatchItem)
+		v1.DELETE("/items/:id", s.handleDeleteItem)
+		v1.POST("/items/:id/retry", s.idempotent(s.handleRetryItem))
+		v1.POST("/items/:id/recheck", s.idempotent(s.handleRecheckItem))
 
-	// Feedback.
-	mux.HandleFunc("POST /api/v1/feedback", s.requireUser(s.idempotent(s.handleFeedback)))
+		v1.POST("/feedback", s.idempotent(s.handleFeedback))
+	}
 
 	// Admin console (ADR-039). Same process, same JWT, role=admin required.
 	// Admin responses intentionally expose argument/provider/prompt_version/detail.
-	mux.HandleFunc("GET /admin/v1/stats", s.requireAdmin(s.handleAdminStats))
-	mux.HandleFunc("GET /admin/v1/items/{id}", s.requireAdmin(s.handleAdminGetItem))
-	mux.HandleFunc("GET /admin/v1/users/{id}", s.requireAdmin(s.handleAdminGetUser))
-	mux.HandleFunc("GET /admin/v1/tool-calls", s.requireAdmin(s.handleAdminToolCalls))
-	mux.HandleFunc("GET /admin/v1/tool-usage", s.requireAdmin(s.handleAdminToolUsage))
-	mux.HandleFunc("GET /admin/v1/users", s.requireAdmin(s.handleAdminListUsers))
-	mux.HandleFunc("GET /admin/v1/items", s.requireAdmin(s.handleAdminListItems))
-	mux.HandleFunc("GET /admin/v1/audit", s.requireAdmin(s.handleAdminAudit))
-	mux.HandleFunc("GET /admin/v1/billing", s.requireAdmin(s.handleAdminBilling))
-	mux.HandleFunc("GET /admin/v1/providers", s.requireAdmin(s.handleAdminProviders))
-	mux.HandleFunc("GET /admin/v1/quota", s.requireAdmin(s.handleAdminQuota))
-	mux.HandleFunc("GET /admin/v1/prompts", s.requireAdmin(s.handleAdminPrompts))
-	mux.HandleFunc("POST /admin/v1/credits/grant", s.requireAdmin(s.handleAdminGrantCredits))
-	mux.HandleFunc("PATCH /admin/v1/users/{id}/role", s.requireAdmin(s.handleAdminSetRole))
+	admin := r.Group("/admin/v1", Middleware(s.requireAdmin))
+	{
+		admin.GET("/stats", s.handleAdminStats)
+		admin.GET("/items/:id", s.handleAdminGetItem)
+		admin.GET("/users/:id", s.handleAdminGetUser)
+		admin.GET("/tool-calls", s.handleAdminToolCalls)
+		admin.GET("/tool-usage", s.handleAdminToolUsage)
+		admin.GET("/users", s.handleAdminListUsers)
+		admin.GET("/items", s.handleAdminListItems)
+		admin.GET("/audit", s.handleAdminAudit)
+		admin.GET("/billing", s.handleAdminBilling)
+		admin.GET("/providers", s.handleAdminProviders)
+		admin.GET("/quota", s.handleAdminQuota)
+		admin.GET("/prompts", s.handleAdminPrompts)
+		admin.POST("/credits/grant", s.handleAdminGrantCredits)
+		admin.PATCH("/users/:id/role", s.handleAdminSetRole)
+	}
 
-	var h http.Handler = mux
-	h = s.withCORS(h)
-	h = s.withTrace(h)
-	h = s.withRecovery(h)
-	return h
+	r.NoRoute(notFound)
+	return r
 }
 
 // idempotent wraps a write handler with the Idempotency-Key contract.
-func (s *Server) idempotent(next http.HandlerFunc) http.HandlerFunc {
+func (s *Server) idempotent(next gin.HandlerFunc) gin.HandlerFunc {
 	if s.Idempotency == nil {
 		return next
 	}
 	return s.Idempotency.Middleware(next)
 }
 
-func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "version": s.Version})
+func (s *Server) handleHealthz(c *gin.Context) {
+	writeJSON(c, http.StatusOK, map[string]any{"status": "ok", "version": s.Version})
 }
 
-func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	dbErr := s.DB.PingContext(ctx)
+func (s *Server) handleReadyz(c *gin.Context) {
+	ctx := c.Request.Context()
+	dbErr := s.Store.PingContext(ctx)
 	ready := dbErr == nil
 	if s.ReadyCheck != nil && !s.ReadyCheck(ctx) {
 		ready = false
@@ -105,5 +114,5 @@ func (s *Server) handleReadyz(w http.ResponseWriter, r *http.Request) {
 	if dbErr != nil {
 		body["database_error"] = "unavailable"
 	}
-	writeJSON(w, status, body)
+	writeJSON(c, status, body)
 }

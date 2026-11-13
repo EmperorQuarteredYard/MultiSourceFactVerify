@@ -28,11 +28,11 @@ type AdminUserRow struct {
 
 // ListUsersFilter is the admin user search (D-5).
 type ListUsersFilter struct {
-	Query    string // matches email or public_id, case-insensitive
-	Status   string
+	Query     string // matches email or public_id, case-insensitive
+	Status    string
 	Authority string
-	Cursor   int64
-	Limit    int
+	Cursor    int64
+	Limit     int
 }
 
 // AdminListUsers pages users newest first.
@@ -93,13 +93,13 @@ type AdminItemRow struct {
 
 // ListItemsFilter is the admin item search (D-6).
 type ListItemsFilter struct {
-	Query    string // fact_id or item_id, case-insensitive
-	Status   string
-	TaskID   string // external_task_id
-	UserID   string // public user id
-	Since    *time.Time
-	Cursor   int64
-	Limit    int
+	Query  string // fact_id or item_id, case-insensitive
+	Status string
+	TaskID string // external_task_id
+	UserID string // public user id
+	Since  *time.Time
+	Cursor int64
+	Limit  int
 }
 
 // AdminListItems pages current-version items newest first. History versions and
@@ -250,10 +250,10 @@ type BalanceBucket struct {
 // BillingTotals sums ledger activity for one window. `consumed` counts the
 // absolute value of `consume` deltas so the number is readable as spend.
 type BillingTotals struct {
-	Consumed      int `json:"consumed"`
-	Granted       int `json:"granted"`
-	Refunded      int `json:"refunded"`
-	Items         int `json:"items"`
+	Consumed       int `json:"consumed"`
+	Granted        int `json:"granted"`
+	Refunded       int `json:"refunded"`
+	Items          int `json:"items"`
 	FailedUnbilled int `json:"failed_unbilled"`
 }
 
@@ -494,4 +494,54 @@ func jsonQuote(s string) string {
 		return `""`
 	}
 	return string(b)
+}
+
+// AdminStats is the dashboard's single-call summary (05 §2.9). It used to be
+// built from ad-hoc SQL in the HTTP layer; it lives here so the transport does
+// not need a *sql.DB handle (ADR-044).
+type AdminStats struct {
+	Users           int            `json:"users"`
+	Tasks           int            `json:"tasks"`
+	Items           int            `json:"items"`
+	Failed          int            `json:"failed"`
+	Ready           int            `json:"ready"`
+	BudgetExhausted int            `json:"budget_exhausted"`
+	Providers       []ProviderStat `json:"providers"`
+}
+
+// ProviderStat is one provider's call and failure counts.
+type ProviderStat struct {
+	Provider string `json:"provider"`
+	Calls    int    `json:"calls"`
+	Failures int    `json:"failures"`
+}
+
+// AdminStats reads the dashboard counters in one round trip per table group.
+func (d *DB) AdminStats(ctx context.Context) (*AdminStats, error) {
+	out := &AdminStats{Providers: []ProviderStat{}}
+	const counts = `SELECT
+		(SELECT COUNT(1) FROM users),
+		(SELECT COUNT(1) FROM tasks),
+		(SELECT COUNT(1) FROM items),
+		(SELECT COUNT(1) FROM items WHERE status = 'failed'),
+		(SELECT COUNT(1) FROM items WHERE status = 'ready'),
+		(SELECT COUNT(1) FROM items WHERE budget_exhausted)`
+	if err := d.db.QueryRowContext(ctx, counts).Scan(
+		&out.Users, &out.Tasks, &out.Items, &out.Failed, &out.Ready, &out.BudgetExhausted,
+	); err != nil {
+		return nil, err
+	}
+	rows, err := d.db.QueryContext(ctx,
+		`SELECT provider, COUNT(1), count(*) FILTER (WHERE error_code <> '') FROM model_call_logs GROUP BY provider`)
+	if err != nil {
+		return out, nil // the dashboard still renders without provider rows
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p ProviderStat
+		if rows.Scan(&p.Provider, &p.Calls, &p.Failures) == nil {
+			out.Providers = append(out.Providers, p)
+		}
+	}
+	return out, rows.Err()
 }

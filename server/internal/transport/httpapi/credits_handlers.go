@@ -4,22 +4,25 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 	"strings"
 	"time"
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/enum"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/service"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/store"
 )
 
-func (s *Server) handleBalance(w http.ResponseWriter, r *http.Request) {
-	u := mustUser(r)
-	balance, err := s.DB.Balance(r.Context(), u.ID)
+func (s *Server) handleBalance(c *gin.Context) {
+	u := mustUser(c)
+	balance, err := s.Store.Balance(c.Request.Context(), u.ID)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	prefs := s.loadPreferences(r.Context(), u)
+	prefs := s.loadPreferences(c.Request.Context(), u)
 	warn := s.Settings.CreditLowWarn
 	if prefs.LowCreditWarn != nil {
 		warn = *prefs.LowCreditWarn
@@ -31,7 +34,7 @@ func (s *Server) handleBalance(w http.ResponseWriter, r *http.Request) {
 	if prefs.LowCreditNotify != nil && !*prefs.LowCreditNotify {
 		level = "none"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(c, http.StatusOK, map[string]any{
 		"balance":                   balance,
 		"low_level":                 level,
 		"estimated_remaining_items": balance / price,
@@ -60,10 +63,10 @@ func lowLevel(balance, warn, unitPrice int) string {
 	return "none"
 }
 
-func (s *Server) handleLedger(w http.ResponseWriter, r *http.Request) {
-	u := mustUser(r)
-	limit := queryInt(r, "limit", 50, 1, 200)
-	cursor := int64(queryInt(r, "cursor", 0, 0, 1<<30))
+func (s *Server) handleLedger(c *gin.Context) {
+	u := mustUser(c)
+	limit := queryInt(c, "limit", 50, 1, 200)
+	cursor := int64(queryInt(c, "cursor", 0, 0, 1<<30))
 	// from / to are the documented filters in 06 §2.2 (D-4). `from` is
 	// inclusive and `to` exclusive, matching the day bounds used elsewhere.
 	var win store.LedgerWindow
@@ -71,38 +74,38 @@ func (s *Server) handleLedger(w http.ResponseWriter, r *http.Request) {
 		name string
 		dst  **time.Time
 	}{{"from", &win.From}, {"to", &win.To}} {
-		v := r.URL.Query().Get(bound.name)
+		v := c.Query(bound.name)
 		if v == "" {
 			continue
 		}
 		t, ok := parseLedgerTime(v)
 		if !ok {
-			writeErr(w, r, apperr.Validation(bound.name+" 需为 RFC3339 或 YYYY-MM-DD"))
+			writeErr(c, apperr.Validation(bound.name+" 需为 RFC3339 或 YYYY-MM-DD"))
 			return
 		}
 		*bound.dst = &t
 	}
 	if win.From != nil && win.To != nil && !win.From.Before(*win.To) {
-		writeErr(w, r, apperr.Validation("from 必须早于 to"))
+		writeErr(c, apperr.Validation("from 必须早于 to"))
 		return
 	}
 	// `type` is one of the four ledger types; an unknown value must not fall
 	// through as "no filter" and quietly return everything.
-	kind := r.URL.Query().Get("type")
+	kind := c.Query("type")
 	if kind != "" && !store.IsLedgerType(kind) {
-		writeErr(w, r, apperr.Validation("type 取值必须是 "+strings.Join(store.LedgerTypes, " / ")))
+		writeErr(c, apperr.Validation("type 取值必须是 "+strings.Join(store.LedgerTypes, " / ")))
 		return
 	}
-	entries, err := s.DB.Ledger(r.Context(), u.ID, kind, win, cursor, limit)
+	entries, err := s.Store.Ledger(c.Request.Context(), u.ID, kind, win, cursor, limit)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	var next any
 	if len(entries) > 0 {
 		next = entries[len(entries)-1].ID
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entries": entries, "next_cursor": next})
+	writeJSON(c, http.StatusOK, map[string]any{"entries": entries, "next_cursor": next})
 }
 
 // parseLedgerTime accepts a full RFC3339 timestamp or a plain date, which is the
@@ -119,11 +122,11 @@ func parseLedgerTime(v string) (time.Time, bool) {
 
 // handleRecharge is a placeholder: payments are out of MVP scope. It records the
 // intent so clients get a deterministic response.
-func (s *Server) handleRecharge(w http.ResponseWriter, r *http.Request) {
-	writeErr(w, r, apperr.PaymentUnavailable())
+func (s *Server) handleRecharge(c *gin.Context) {
+	writeErr(c, apperr.PaymentUnavailable())
 }
 
-func (s *Server) handleUploadXlsx(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleUploadXlsx(c *gin.Context) {
 	var req struct {
 		QueryID       string            `json:"query_id"`
 		ColumnMapping map[string]string `json:"column_mapping"`
@@ -131,35 +134,41 @@ func (s *Server) handleUploadXlsx(w http.ResponseWriter, r *http.Request) {
 		Rigor         string            `json:"rigor"`
 		// FileName / SheetName / Headers describe the file the rows came from and
 		// are stored in xlsx_uploads (gap 43). None of them affect validation.
-		FileName    string   `json:"file_name"`
-		SheetName   string   `json:"sheet_name"`
-		HeadersJSON string   `json:"headers_json"`
+		FileName    string `json:"file_name"`
+		SheetName   string `json:"sheet_name"`
+		HeadersJSON string `json:"headers_json"`
 	}
 	// Accept either JSON or multipart; MVP clients send JSON.
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
-	u := mustUser(r)
+	u := mustUser(c)
 	rigor := req.Rigor
 	if rigor == "" {
 		rigor = s.Settings.DefaultRigor
 	}
 	if !enum.IsRigor(rigor) {
-		writeErr(w, r, apperr.Validation("rigor 取值不合法"))
+		writeErr(c, apperr.Validation("rigor 取值不合法"))
 		return
 	}
 	if err := s.checkRigor(u.Authority, rigor); err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	meta := &UploadMeta{FileName: req.FileName, SheetName: req.SheetName, HeadersJSON: req.HeadersJSON}
-	res, err := s.Uploader.Upload(r.Context(), u.ID, callerKeyID(r), req.QueryID, rigor, req.ColumnMapping, meta, req.Rows)
+	meta := &store.UploadMeta{FileName: req.FileName, SheetName: req.SheetName}
+	rows := make([]service.UploadRow, 0, len(req.Rows))
+	for _, row := range req.Rows {
+		rows = append(rows, service.UploadRow{
+			RowSeq: row.RowSeq, FactID: row.FactID, Claim: row.Claim, Workflow: row.Workflow,
+		})
+	}
+	res, err := s.Service.UploadXlsx(c.Request.Context(), u.ID, callerKeyID(c), req.QueryID, rigor, req.ColumnMapping, meta, req.HeadersJSON, rows)
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, res)
+	writeJSON(c, http.StatusAccepted, res)
 }
 
 // marshalIndent is used by the contract generator.

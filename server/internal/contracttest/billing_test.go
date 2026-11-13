@@ -76,7 +76,7 @@ func TestBillingContracts(t *testing.T) {
 				// Charge once, then retry; the ledger must not move again.
 				env.processItem(t, it.ID)
 				for i := 0; i < 3; i++ {
-					if err := env.Server.Tasks.RetryItem(context.Background(), it.UserID, it.PublicID); err != nil {
+					if err := env.Server.Service.RetryItem(context.Background(), it.UserID, it.PublicID); err != nil {
 						break
 					}
 					env.processItem(t, it.ID)

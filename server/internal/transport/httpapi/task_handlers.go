@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 	"strings"
 	"time"
 
@@ -31,18 +33,18 @@ type createTaskReq struct {
 	Rigor          string `json:"rigor"`
 }
 
-func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleCreateTask(c *gin.Context) {
 	var req createTaskReq
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
 	if req.Source != enum.SourcePage && req.Source != enum.SourceXlsx {
-		writeErr(w, r, apperr.Validation("source 必须为 page 或 xlsx"))
+		writeErr(c, apperr.Validation("source 必须为 page 或 xlsx"))
 		return
 	}
 	if strings.TrimSpace(req.ExternalTaskID) == "" {
-		writeErr(w, r, apperr.Validation("external_task_id 必填"))
+		writeErr(c, apperr.Validation("external_task_id 必填"))
 		return
 	}
 	rigor := req.Rigor
@@ -50,12 +52,12 @@ func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 		rigor = s.Settings.DefaultRigor
 	}
 	if !enum.IsRigor(rigor) {
-		writeErr(w, r, apperr.Validation("rigor 取值不合法"))
+		writeErr(c, apperr.Validation("rigor 取值不合法"))
 		return
 	}
-	u := mustUser(r)
+	u := mustUser(c)
 	if err := s.checkRigor(u.Authority, rigor); err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
 	task := &store.Task{
@@ -67,12 +69,12 @@ func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 		Rigor:          rigor,
 		PromptVersion:  s.PromptVersion,
 	}
-	got, created, err := s.DB.GetOrCreateTask(r.Context(), task)
+	got, created, err := s.Store.GetOrCreateTask(c.Request.Context(), task)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(c, http.StatusOK, map[string]any{
 		"task_id":          got.PublicID,
 		"external_task_id": got.ExternalTaskID,
 		"source":           got.Source,
@@ -82,13 +84,13 @@ func (s *Server) handleCreateTask(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (s *Server) handleListTasks(w http.ResponseWriter, r *http.Request) {
-	u := mustUser(r)
-	limit := queryInt(r, "limit", 50, 1, 200)
-	cursor := int64(queryInt(r, "cursor", 0, 0, 1<<30))
-	tasks, err := s.DB.ListTasks(r.Context(), u.ID, cursor, limit)
+func (s *Server) handleListTasks(c *gin.Context) {
+	u := mustUser(c)
+	limit := queryInt(c, "limit", 50, 1, 200)
+	cursor := int64(queryInt(c, "cursor", 0, 0, 1<<30))
+	tasks, err := s.Store.ListTasks(c.Request.Context(), u.ID, cursor, limit)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	out := make([]map[string]any, 0, len(tasks))
@@ -101,18 +103,18 @@ func (s *Server) handleListTasks(w http.ResponseWriter, r *http.Request) {
 	if len(tasks) < limit {
 		next = nil
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tasks": out, "next_cursor": next})
+	writeJSON(c, http.StatusOK, map[string]any{"tasks": out, "next_cursor": next})
 }
 
-func (s *Server) handleGetTask(w http.ResponseWriter, r *http.Request) {
-	t, err := s.ownedTask(r, r.PathValue("id"))
+func (s *Server) handleGetTask(c *gin.Context) {
+	t, err := s.ownedTask(c, c.Param("id"))
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	counts, err := s.DB.CountItems(r.Context(), t.ID)
+	counts, err := s.Store.CountItems(c.Request.Context(), t.ID)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	progress := 0.0
@@ -126,45 +128,45 @@ func (s *Server) handleGetTask(w http.ResponseWriter, r *http.Request) {
 		"ready": counts.Ready, "blocked": counts.Blocked, "failed": counts.Failed,
 		"submitted": counts.Submitted, "archived": counts.Archived,
 	}
-	writeJSON(w, http.StatusOK, v)
+	writeJSON(c, http.StatusOK, v)
 }
 
 // handleResumeTask is the REST half of `task.resume` (gap 41): a task parked in
 // `paused` by a quota shortfall goes back to running and its blocked items are
 // requeued. It exists alongside the WS message because top-up happens on the
 // user site, which has no WS connection.
-func (s *Server) handleResumeTask(w http.ResponseWriter, r *http.Request) {
-	u := mustUser(r)
-	requeued, err := s.Tasks.ResumeTask(r.Context(), u.ID, r.PathValue("id"))
+func (s *Server) handleResumeTask(c *gin.Context) {
+	u := mustUser(c)
+	requeued, err := s.Service.ResumeTask(c.Request.Context(), u.ID, c.Param("id"))
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	t, err := s.ownedTask(r, r.PathValue("id"))
+	t, err := s.ownedTask(c, c.Param("id"))
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(c, http.StatusOK, map[string]any{
 		"task_id": t.PublicID, "status": t.Status, "requeued": requeued,
 	})
 }
 
-func (s *Server) handleTaskStats(w http.ResponseWriter, r *http.Request) {
-	t, err := s.ownedTask(r, r.PathValue("id"))
+func (s *Server) handleTaskStats(c *gin.Context) {
+	t, err := s.ownedTask(c, c.Param("id"))
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	date := r.URL.Query().Get("date")
+	date := c.Query("date")
 	start, end, ok := dayBounds(date)
 	if !ok {
-		writeErr(w, r, apperr.Validation("date 格式不正确或超出最近 30 天"))
+		writeErr(c, apperr.Validation("date 格式不正确或超出最近 30 天"))
 		return
 	}
-	submitted, completed, err := s.DB.CountItemsToday(r.Context(), t.ID, start, end)
+	submitted, completed, err := s.Store.CountItemsToday(c.Request.Context(), t.ID, start, end)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	if date == "" {
@@ -174,21 +176,21 @@ func (s *Server) handleTaskStats(w http.ResponseWriter, r *http.Request) {
 	// the item DTO and export-data (02 §1.5). `/tasks/{id}` keeps `task_id` for
 	// the internal id because its response also has to round-trip as a path
 	// parameter (Q13), so this is the one place the two differ.
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(c, http.StatusOK, map[string]any{
 		"task_id": t.ExternalTaskID, "date": date,
 		"submitted_today": submitted, "completed_today": completed, "total_items": t.TotalItems,
 	})
 }
 
-func (s *Server) handleTaskItems(w http.ResponseWriter, r *http.Request) {
-	t, err := s.ownedTask(r, r.PathValue("id"))
+func (s *Server) handleTaskItems(c *gin.Context) {
+	t, err := s.ownedTask(c, c.Param("id"))
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	limit := queryInt(r, "limit", 50, 1, 200)
+	limit := queryInt(c, "limit", 50, 1, 200)
 	var since *time.Time
-	if v := r.URL.Query().Get("updated_since"); v != "" {
+	if v := c.Query("updated_since"); v != "" {
 		if ts, err := time.Parse(time.RFC3339, v); err == nil {
 			since = &ts
 		}
@@ -200,13 +202,13 @@ func (s *Server) handleTaskItems(w http.ResponseWriter, r *http.Request) {
 	//
 	// `status=` stays for the admin console, which looks at internal states.
 	var statuses []string
-	if st := r.URL.Query().Get("state"); st != "" {
+	if st := c.Query("state"); st != "" {
 		if !enum.IsUserItemState(st) {
-			writeErr(w, r, apperr.Validation("state 取值必须是 "+strings.Join(enum.UserItemStates(), " / ")))
+			writeErr(c, apperr.Validation("state 取值必须是 "+strings.Join(enum.UserItemStates(), " / ")))
 			return
 		}
 		statuses = enum.InternalStatusesOf(st)
-	} else if raw := r.URL.Query().Get("status"); raw != "" {
+	} else if raw := c.Query("status"); raw != "" {
 		for _, st := range strings.Split(raw, ",") {
 			if st = strings.TrimSpace(st); st != "" {
 				statuses = append(statuses, st)
@@ -218,25 +220,25 @@ func (s *Server) handleTaskItems(w http.ResponseWriter, r *http.Request) {
 	// not part of this task is rejected rather than silently restarting.
 	var cursorRow int
 	var cursorID int64
-	if cur := r.URL.Query().Get("cursor"); cur != "" {
-		anchor, err := s.DB.ItemByPublicID(r.Context(), cur)
+	if cur := c.Query("cursor"); cur != "" {
+		anchor, err := s.Store.ItemByPublicID(c.Request.Context(), cur)
 		if err != nil || anchor.UserID != t.UserID || anchor.TaskID != t.ID {
-			writeErr(w, r, apperr.Validation("cursor 无效"))
+			writeErr(c, apperr.Validation("cursor 无效"))
 			return
 		}
 		cursorRow, cursorID = anchor.RowSeq, anchor.ID
 	}
-	items, err := s.DB.ListItems(r.Context(), t.UserID, t.ID, statuses, since, cursorRow, cursorID, limit)
+	items, err := s.Store.ListItems(c.Request.Context(), t.UserID, t.ID, statuses, since, cursorRow, cursorID, limit)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 	views := make([]any, 0, len(items))
 	var next any
 	for i := range items {
-		v, err := s.itemView(r, &items[i])
+		v, err := s.itemView(c, &items[i])
 		if err != nil {
-			writeErr(w, r, apperr.Internal(err))
+			writeErr(c, apperr.Internal(err))
 			return
 		}
 		views = append(views, v)
@@ -247,21 +249,21 @@ func (s *Server) handleTaskItems(w http.ResponseWriter, r *http.Request) {
 	if len(items) < limit {
 		next = nil
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": views, "next_cursor": next})
+	writeJSON(c, http.StatusOK, map[string]any{"items": views, "next_cursor": next})
 }
 
-func (s *Server) handleGetItem(w http.ResponseWriter, r *http.Request) {
-	it, err := s.ownedItem(r, r.PathValue("id"))
+func (s *Server) handleGetItem(c *gin.Context) {
+	it, err := s.ownedItem(c, c.Param("id"))
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	v, err := s.itemView(r, it)
+	v, err := s.itemView(c, it)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, v)
+	writeJSON(c, http.StatusOK, v)
 }
 
 type patchItemReq struct {
@@ -271,65 +273,65 @@ type patchItemReq struct {
 	EvidenceLinks  *[]string `json:"evidence_links"`
 }
 
-func (s *Server) handlePatchItem(w http.ResponseWriter, r *http.Request) {
-	it, err := s.ownedItem(r, r.PathValue("id"))
+func (s *Server) handlePatchItem(c *gin.Context) {
+	it, err := s.ownedItem(c, c.Param("id"))
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
 	var req patchItemReq
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
 	if req.AdoptionStatus != nil && !enum.IsAdoption(*req.AdoptionStatus) {
-		writeErr(w, r, apperr.Validation("adoption_status 取值不合法"))
+		writeErr(c, apperr.Validation("adoption_status 取值不合法"))
 		return
 	}
 	if req.AdoptionStatus != nil && *req.AdoptionStatus == enum.Rewrite &&
 		(req.RewrittenClaim == nil || strings.TrimSpace(*req.RewrittenClaim) == "") {
-		writeErr(w, r, apperr.Validation("改写结论必须填写改写后的陈述"))
+		writeErr(c, apperr.Validation("改写结论必须填写改写后的陈述"))
 		return
 	}
 	// Q2: only polish when the user actually changed the explanation. Rewriting
 	// is free (platform absorbs it) and falls back to the user's text on any
 	// model failure, so it can never block the save.
 	if req.Explanation != nil && strings.TrimSpace(*req.Explanation) != "" {
-		polished := s.Rewriter.Polish(r.Context(), it.PublicID, *req.Explanation)
+		polished := s.Rewriter.Polish(c.Request.Context(), it.PublicID, *req.Explanation)
 		req.Explanation = &polished
 	}
 	override, _ := json.Marshal(req)
-	if err := s.DB.SaveManualOverride(r.Context(), it.ID, string(override)); err != nil {
-		writeErr(w, r, apperr.Internal(err))
+	if err := s.Store.SaveManualOverride(c.Request.Context(), it.ID, string(override)); err != nil {
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	s.DB.Audit(r.Context(), "user", mustUser(r).PublicID, "item_edit", it.PublicID, string(override))
+	s.Store.Audit(c.Request.Context(), "user", mustUser(c).PublicID, "item_edit", it.PublicID, string(override))
 	// Re-read so the response reflects the edit rather than the pre-edit row
 	// (D8: a saved edit must be visible on every read path).
-	fresh, err := s.DB.ItemByID(r.Context(), it.ID)
+	fresh, err := s.Store.ItemByID(c.Request.Context(), it.ID)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	v, err := s.itemView(r, fresh)
+	v, err := s.itemView(c, fresh)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	writeJSON(w, http.StatusOK, v)
+	writeJSON(c, http.StatusOK, v)
 }
 
-func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
-	it, err := s.ownedItem(r, r.PathValue("id"))
+func (s *Server) handleDeleteItem(c *gin.Context) {
+	it, err := s.ownedItem(c, c.Param("id"))
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
 	// Deleting the current version restores the newest history version, so the
 	// response reports whichever item is current afterwards (02 §2.3).
-	restored, err := s.Tasks.DeleteItem(r.Context(), it.UserID, it.PublicID)
+	restored, err := s.Service.DeleteItem(c.Request.Context(), it.UserID, it.PublicID)
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
 	body := map[string]any{"item_id": it.PublicID, "deleted": true}
@@ -339,34 +341,34 @@ func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
 	} else {
 		body["status"] = "deleted"
 	}
-	writeJSON(w, http.StatusOK, body)
+	writeJSON(c, http.StatusOK, body)
 }
 
-func (s *Server) handleRetryItem(w http.ResponseWriter, r *http.Request) {
-	it, err := s.ownedItem(r, r.PathValue("id"))
+func (s *Server) handleRetryItem(c *gin.Context) {
+	it, err := s.ownedItem(c, c.Param("id"))
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	if err := s.Tasks.RetryItem(r.Context(), it.UserID, it.PublicID); err != nil {
-		writeErr(w, r, err)
+	if err := s.Service.RetryItem(c.Request.Context(), it.UserID, it.PublicID); err != nil {
+		writeErr(c, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"item_id": it.PublicID, "status": enum.ItemQueued})
+	writeJSON(c, http.StatusOK, map[string]any{"item_id": it.PublicID, "status": enum.ItemQueued})
 }
 
-func (s *Server) handleRecheckItem(w http.ResponseWriter, r *http.Request) {
-	it, err := s.ownedItem(r, r.PathValue("id"))
+func (s *Server) handleRecheckItem(c *gin.Context) {
+	it, err := s.ownedItem(c, c.Param("id"))
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	newItem, err := s.Tasks.RecheckItem(r.Context(), it.UserID, callerKeyID(r), it.PublicID)
+	newItem, err := s.Service.RecheckItem(c.Request.Context(), it.UserID, callerKeyID(c), it.PublicID)
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]any{
+	writeJSON(c, http.StatusAccepted, map[string]any{
 		"item_id": newItem.PublicID, "fact_id": newItem.FactID,
 		"attempt": newItem.Attempt, "status": newItem.Status,
 	})
@@ -381,20 +383,20 @@ type feedbackReq struct {
 	} `json:"items"`
 }
 
-func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleFeedback(c *gin.Context) {
 	var req feedbackReq
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
-	u := mustUser(r)
+	u := mustUser(c)
 	results := make([]map[string]any, 0, len(req.Items))
 	for _, f := range req.Items {
 		if !enum.IsFeedback(f.Feedback) {
 			results = append(results, map[string]any{"item_id": f.ItemID, "content_id": f.ContentID, "ok": false, "code": apperr.CodeValidation})
 			continue
 		}
-		it, err := s.DB.ItemByPublicID(r.Context(), f.ItemID)
+		it, err := s.Store.ItemByPublicID(c.Request.Context(), f.ItemID)
 		if err != nil || it.UserID != u.ID {
 			results = append(results, map[string]any{"item_id": f.ItemID, "content_id": f.ContentID, "ok": false, "code": apperr.CodeNotFound})
 			continue
@@ -403,34 +405,34 @@ func (s *Server) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		if reason == "" {
 			reason = "manual"
 		}
-		ok, err := s.DB.UpdateFeedback(r.Context(), it.ID, f.ContentID, f.Feedback, reason, u.PublicID)
+		ok, err := s.Store.UpdateFeedback(c.Request.Context(), it.ID, f.ContentID, f.Feedback, reason, u.PublicID)
 		if err != nil || !ok {
 			results = append(results, map[string]any{"item_id": f.ItemID, "content_id": f.ContentID, "ok": false, "code": apperr.CodeNotFound})
 			continue
 		}
 		// Reordering is a pure reassembly: no model call, no charge (04 §7, 09 §3.3).
-		_ = s.Tasks.RepublishItem(r.Context(), it)
+		_ = s.Service.RepublishItem(c.Request.Context(), it)
 		results = append(results, map[string]any{"item_id": f.ItemID, "content_id": f.ContentID, "ok": true})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"results": results})
+	writeJSON(c, http.StatusOK, map[string]any{"results": results})
 }
 
-func (s *Server) handleExportData(w http.ResponseWriter, r *http.Request) {
-	t, err := s.ownedTask(r, r.PathValue("id"))
+func (s *Server) handleExportData(c *gin.Context) {
+	t, err := s.ownedTask(c, c.Param("id"))
 	if err != nil {
-		writeErr(w, r, err)
+		writeErr(c, err)
 		return
 	}
-	limit := queryInt(r, "limit", s.Settings.ExportPageSize, 1, s.Settings.ExportPageSize)
-	cursor := queryInt(r, "cursor", 0, 0, 1<<30)
-	rows, err := s.DB.ExportRows(r.Context(), t.UserID, t.ID, cursor, limit)
+	limit := queryInt(c, "limit", s.Settings.ExportPageSize, 1, s.Settings.ExportPageSize)
+	cursor := queryInt(c, "cursor", 0, 0, 1<<30)
+	rows, err := s.Store.ExportRows(c.Request.Context(), t.UserID, t.ID, cursor, limit)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	total, err := s.DB.CountItemsByTask(r.Context(), t.ID)
+	total, err := s.Store.CountItemsByTask(c.Request.Context(), t.ID)
 	if err != nil {
-		writeErr(w, r, apperr.Internal(err))
+		writeErr(c, apperr.Internal(err))
 		return
 	}
 
@@ -444,9 +446,9 @@ func (s *Server) handleExportData(w http.ResponseWriter, r *http.Request) {
 			seqOK = false
 		}
 		prev = it.RowSeq
-		v, err := s.exportRow(r, it)
+		v, err := s.exportRow(c, it)
 		if err != nil {
-			writeErr(w, r, apperr.Internal(err))
+			writeErr(c, apperr.Internal(err))
 			return
 		}
 		out = append(out, v)
@@ -456,7 +458,7 @@ func (s *Server) handleExportData(w http.ResponseWriter, r *http.Request) {
 	if len(rows) < limit {
 		nextCursor = nil
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(c, http.StatusOK, map[string]any{
 		"task_id":     t.ExternalTaskID,
 		"total":       total,
 		"seq_ok":      seqOK,
@@ -467,12 +469,12 @@ func (s *Server) handleExportData(w http.ResponseWriter, r *http.Request) {
 
 // exportRow builds one export row. argument, provider, and prompt_version are
 // structurally absent (B4, 06 §2.3).
-func (s *Server) exportRow(r *http.Request, it *store.Item) (map[string]any, error) {
+func (s *Server) exportRow(c *gin.Context, it *store.Item) (map[string]any, error) {
 	var ill item.Illusion
 	if it.IllusionJSON != "" {
 		_ = json.Unmarshal([]byte(it.IllusionJSON), &ill)
 	}
-	rows, err := s.DB.ListEvidence(r.Context(), it.ID)
+	rows, err := s.Store.ListEvidence(c.Request.Context(), it.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -517,15 +519,15 @@ func (s *Server) checkRigor(authority, rigor string) error {
 //
 // Both resolve to the same task, and the ownership check happens after
 // resolution so neither form leaks another user's task.
-func (s *Server) ownedTask(r *http.Request, publicID string) (*store.Task, error) {
-	u := mustUser(r)
-	t, err := s.DB.TaskByPublicID(r.Context(), publicID)
+func (s *Server) ownedTask(c *gin.Context, publicID string) (*store.Task, error) {
+	u := mustUser(c)
+	t, err := s.Store.TaskByPublicID(c.Request.Context(), publicID)
 	if err != nil {
 		// Not an internal id: try the external one, scoped to this user so the
 		// lookup cannot cross accounts (task ids are shared across users).
-		t, err = s.DB.TaskByExternal(r.Context(), u.ID, enum.SourcePage, publicID)
+		t, err = s.Store.TaskByExternal(c.Request.Context(), u.ID, enum.SourcePage, publicID)
 		if err != nil {
-			t, err = s.DB.TaskByExternal(r.Context(), u.ID, enum.SourceXlsx, publicID)
+			t, err = s.Store.TaskByExternal(c.Request.Context(), u.ID, enum.SourceXlsx, publicID)
 			if err != nil {
 				return nil, apperr.NotFound()
 			}
@@ -538,9 +540,9 @@ func (s *Server) ownedTask(r *http.Request, publicID string) (*store.Task, error
 	return t, nil
 }
 
-func (s *Server) ownedItem(r *http.Request, publicID string) (*store.Item, error) {
-	u := mustUser(r)
-	it, err := s.DB.ItemByPublicID(r.Context(), publicID)
+func (s *Server) ownedItem(c *gin.Context, publicID string) (*store.Item, error) {
+	u := mustUser(c)
+	it, err := s.Store.ItemByPublicID(c.Request.Context(), publicID)
 	if err != nil {
 		return nil, apperr.NotFound()
 	}
@@ -551,12 +553,12 @@ func (s *Server) ownedItem(r *http.Request, publicID string) (*store.Item, error
 }
 
 // itemView projects an item into the user-visible DTO (02 §1.3).
-func (s *Server) itemView(r *http.Request, it *store.Item) (map[string]any, error) {
+func (s *Server) itemView(c *gin.Context, it *store.Item) (map[string]any, error) {
 	var ill item.Illusion
 	if it.IllusionJSON != "" {
 		_ = json.Unmarshal([]byte(it.IllusionJSON), &ill)
 	}
-	rows, err := s.DB.ListEvidence(r.Context(), it.ID)
+	rows, err := s.Store.ListEvidence(c.Request.Context(), it.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -586,7 +588,7 @@ func (s *Server) itemView(r *http.Request, it *store.Item) (map[string]any, erro
 	}
 
 	var taskPublicID string
-	if t, err := s.DB.TaskByID(r.Context(), it.TaskID); err == nil {
+	if t, err := s.Store.TaskByID(c.Request.Context(), it.TaskID); err == nil {
 		taskPublicID = t.ExternalTaskID
 	}
 
@@ -621,10 +623,10 @@ func (s *Server) itemView(r *http.Request, it *store.Item) (map[string]any, erro
 			v, ok := feedbackOf[cid]
 			return v, ok
 		}),
-		"explanation":     explanation,
-		"evidence_links":  links,
-		"version":         it.Version,
-		"updated_at":      it.UpdatedAt.UTC().Format(time.RFC3339),
+		"explanation":    explanation,
+		"evidence_links": links,
+		"version":        it.Version,
+		"updated_at":     it.UpdatedAt.UTC().Format(time.RFC3339),
 	}, nil
 }
 

@@ -4,16 +4,29 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 )
 
 // okHandler is the wrapped handler; the tests only care about headers and
 // whether it ran at all.
-func okHandler(ran *bool) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func okHandler(ran *bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
 		*ran = true
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	})
+		c.Status(http.StatusOK)
+		_, _ = c.Writer.Write([]byte(`{"ok":true}`))
+	}
+}
+
+// serveGin runs req through the given middleware chain and a catch-all route.
+func serveGin(rec *httptest.ResponseRecorder, req *http.Request, mw ...gin.HandlerFunc) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	for _, m := range mw {
+		r.Use(m)
+	}
+	r.Any("/*path", func(c *gin.Context) { c.Status(http.StatusOK) })
+	r.ServeHTTP(rec, req)
 }
 
 func TestCORSAllowsAnyOriginByDefault(t *testing.T) {
@@ -32,7 +45,7 @@ func TestCORSAllowsAnyOriginByDefault(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
 		req.Header.Set("Origin", origin)
-		srv.withCORS(okHandler(&ran)).ServeHTTP(rec, req)
+		serveGin(rec, req, srv.withCORS, okHandler(&ran))
 
 		if got := rec.Header().Get("Access-Control-Allow-Origin"); got != origin {
 			t.Fatalf("origin %q: allow-origin = %q", origin, got)
@@ -51,7 +64,7 @@ func TestCORSPreflight(t *testing.T) {
 	req.Header.Set("Origin", "http://127.0.0.1:8080")
 	req.Header.Set("Access-Control-Request-Method", "PATCH")
 	req.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
-	srv.withCORS(okHandler(&ran)).ServeHTTP(rec, req)
+	serveGin(rec, req, srv.withCORS, okHandler(&ran))
 
 	if ran {
 		t.Fatal("preflight must not reach the handler")
@@ -80,7 +93,7 @@ func TestCORSAllowListRejectsOtherOrigins(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
 	req.Header.Set("Origin", "http://127.0.0.1:8080")
-	srv.withCORS(okHandler(&allowed)).ServeHTTP(rec, req)
+	serveGin(rec, req, srv.withCORS, okHandler(&allowed))
 	if rec.Header().Get("Access-Control-Allow-Origin") == "" {
 		t.Fatal("listed origin should get a CORS header")
 	}
@@ -89,7 +102,7 @@ func TestCORSAllowListRejectsOtherOrigins(t *testing.T) {
 	rec2 := httptest.NewRecorder()
 	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
 	req2.Header.Set("Origin", "https://evil.example")
-	srv.withCORS(okHandler(&rejected)).ServeHTTP(rec2, req2)
+	serveGin(rec2, req2, srv.withCORS, okHandler(&rejected))
 	if rec2.Header().Get("Access-Control-Allow-Origin") != "" {
 		t.Fatal("unlisted origin must not get a CORS header")
 	}
@@ -101,7 +114,7 @@ func TestCORSAllowListRejectsOtherOrigins(t *testing.T) {
 	rec3 := httptest.NewRecorder()
 	req3 := httptest.NewRequest(http.MethodOptions, "/api/v1/me", nil)
 	req3.Header.Set("Origin", "https://evil.example")
-	srv.withCORS(okHandler(&rejected)).ServeHTTP(rec3, req3)
+	serveGin(rec3, req3, srv.withCORS, okHandler(&rejected))
 	if rec3.Code != http.StatusForbidden {
 		t.Fatalf("disallowed preflight status = %d, want 403", rec3.Code)
 	}
@@ -113,13 +126,12 @@ func TestCORSNoOriginPassesThrough(t *testing.T) {
 	ran := false
 	srv := &Server{CORS: ParseCORSOrigins("http://127.0.0.1:8080")}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
-	srv.withCORS(okHandler(&ran)).ServeHTTP(rec, req)
-
-	if !ran || rec.Code != http.StatusOK {
-		t.Fatalf("handler did not pass through: ran=%v status=%d", ran, rec.Code)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	serveGin(rec, req, srv.withCORS, okHandler(&ran))
+	if !ran {
+		t.Fatal("handler did not run without an Origin header")
 	}
 	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
-		t.Fatal("no Origin means no CORS headers")
+		t.Fatal("no CORS header should be set for same-origin requests")
 	}
 }

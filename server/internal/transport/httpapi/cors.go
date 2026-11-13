@@ -1,9 +1,10 @@
 // Package httpapi — CORS middleware for the static front-ends (ALPHA-PLAN H-2).
 //
-// The three front-ends are plain static pages and an MV3 side panel, so their
-// origins are `file://` (sent as `Origin: null`), a local static server, or
-// `chrome-extension://<id>`. None of them share an origin with the API, so
-// every request is cross-origin and every write is preceded by a preflight.
+// The three front-ends are Vite builds served from their own origin and an MV3
+// side panel, so their origins are `file://` (sent as `Origin: null`), a dev
+// server on another port, or `chrome-extension://<id>`. None of them share an
+// origin with the API, so every request is cross-origin and every write is
+// preceded by a preflight.
 //
 // This is deliberately permissive by default: the API authenticates with a
 // bearer token or an API key, never with cookies, so `Access-Control-Allow-Origin`
@@ -14,12 +15,14 @@ package httpapi
 import (
 	"net/http"
 	"strings"
+
+	"github.com/gin-gonic/gin"
 )
 
 // CORSConfig is the resolved allow-list. `AllowAll` wins when the list is empty
 // or contains "*".
 type CORSConfig struct {
-	Allowed []string
+	Allowed  []string
 	AllowAll bool
 }
 
@@ -68,44 +71,44 @@ func (c CORSConfig) originAllowed(origin string) bool {
 //
 // It is a no-op for same-origin requests (those carry no Origin header), so the
 // contract tests and curl keep working unchanged.
-func (s *Server) withCORS(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origin := r.Header.Get("Origin")
-		if origin == "" {
-			next.ServeHTTP(w, r)
+func (s *Server) withCORS(c *gin.Context) {
+	origin := c.GetHeader("Origin")
+	if origin == "" {
+		c.Next()
+		return
+	}
+	if !s.CORS.originAllowed(origin) {
+		// A disallowed origin gets no CORS headers; the browser then blocks the
+		// read. Preflights fail fast so the client sees one clear error.
+		if c.Request.Method == http.MethodOptions {
+			c.Status(http.StatusForbidden)
+			c.Abort()
 			return
 		}
-		if !s.CORS.originAllowed(origin) {
-			// A disallowed origin gets no CORS headers; the browser then blocks
-			// the read. Preflights fail fast so the client sees one clear error.
-			if r.Method == http.MethodOptions {
-				w.WriteHeader(http.StatusForbidden)
-				return
-			}
-			next.ServeHTTP(w, r)
-			return
-		}
+		c.Next()
+		return
+	}
 
-		h := w.Header()
-		// Echo the origin rather than "*": `file://` pages send `Origin: null`
-		// and an extension sends `chrome-extension://<id>`, both of which a
-		// literal `*` handles for reads but which stay readable under an echo
-		// even if a client later opts into credentials.
-		h.Set("Access-Control-Allow-Origin", origin)
-		h.Add("Vary", "Origin")
-		h.Set("Access-Control-Expose-Headers", "X-Trace-Id, Idempotent-Replay, Retry-After")
-		h.Set("Access-Control-Max-Age", "600")
+	h := c.Writer.Header()
+	// Echo the origin rather than "*": `file://` pages send `Origin: null`
+	// and an extension sends `chrome-extension://<id>`, both of which a
+	// literal `*` handles for reads but which stay readable under an echo
+	// even if a client later opts into credentials.
+	h.Set("Access-Control-Allow-Origin", origin)
+	h.Add("Vary", "Origin")
+	h.Set("Access-Control-Expose-Headers", "X-Trace-Id, Idempotent-Replay, Retry-After")
+	h.Set("Access-Control-Max-Age", "600")
 
-		if r.Method == http.MethodOptions {
-			h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
-			reqHeaders := r.Header.Get("Access-Control-Request-Headers")
-			if reqHeaders == "" {
-				reqHeaders = "Authorization, Content-Type, X-Api-Key, Idempotency-Key, X-Trace-Id"
-			}
-			h.Set("Access-Control-Allow-Headers", reqHeaders)
-			w.WriteHeader(http.StatusNoContent)
-			return
+	if c.Request.Method == http.MethodOptions {
+		h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+		reqHeaders := c.GetHeader("Access-Control-Request-Headers")
+		if reqHeaders == "" {
+			reqHeaders = "Authorization, Content-Type, X-Api-Key, Idempotency-Key, X-Trace-Id"
 		}
-		next.ServeHTTP(w, r)
-	})
+		h.Set("Access-Control-Allow-Headers", reqHeaders)
+		c.Status(http.StatusNoContent)
+		c.Abort()
+		return
+	}
+	c.Next()
 }

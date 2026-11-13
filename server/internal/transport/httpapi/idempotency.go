@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
-	"net/http"
+	"github.com/gin-gonic/gin"
 	"time"
 
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
@@ -32,55 +32,64 @@ type cachedResponse struct {
 
 // Middleware implements the Idempotency-Key contract. Required for the endpoints
 // listed in 06 §1; other write routes skip the middleware entirely.
-func (s *IdempotencyStore) Middleware(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		key := r.Header.Get("Idempotency-Key")
+func (s *IdempotencyStore) Middleware(next gin.HandlerFunc) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		key := c.GetHeader("Idempotency-Key")
 		if key == "" {
-			writeErr(w, r, apperr.Validation("缺少 Idempotency-Key 请求头"))
+			writeErr(c, apperr.Validation("缺少 Idempotency-Key 请求头"))
+			c.Abort()
 			return
 		}
-		user := mustUser(r)
+		user := mustUser(c)
 		if user == nil {
-			writeErr(w, r, apperr.Unauthorized())
+			writeErr(c, apperr.Unauthorized())
+			c.Abort()
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+		body, err := io.ReadAll(io.LimitReader(c.Request.Body, 4<<20))
 		if err != nil {
-			writeErr(w, r, apperr.Validation("读取请求体失败"))
+			writeErr(c, apperr.Validation("读取请求体失败"))
+			c.Abort()
 			return
 		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
+		c.Request.Body = io.NopCloser(bytes.NewReader(body))
 
 		sum := sha256.Sum256(body)
 		repoKey := "idem:" + itoa64(user.ID) + ":" + key
 		bodyHash := hex.EncodeToString(sum[:])
 
-		if cached, err := s.rdb.Get(r.Context(), repoKey).Bytes(); err == nil {
-			var c cachedResponse
-			if json.Unmarshal(cached, &c) == nil {
+		if raw, err := s.rdb.Get(c.Request.Context(), repoKey).Bytes(); err == nil {
+			var cached cachedResponse
+			if json.Unmarshal(raw, &cached) == nil {
 				// Same key, different body → conflict (06 §1).
-				if stored, err := s.rdb.Get(r.Context(), repoKey+":hash").Result(); err == nil && stored != bodyHash {
-					writeErr(w, r, apperr.Conflict("该 Idempotency-Key 已用于另一个请求"))
+				if stored, err := s.rdb.Get(c.Request.Context(), repoKey+":hash").Result(); err == nil && stored != bodyHash {
+					writeErr(c, apperr.Conflict("该 Idempotency-Key 已用于另一个请求"))
+					c.Abort()
 					return
 				}
-				w.Header().Set("Idempotent-Replay", "true")
-				w.Header().Set("Content-Type", "application/json; charset=utf-8")
-				w.WriteHeader(c.Status)
-				_, _ = w.Write(c.Body)
+				c.Header("Idempotent-Replay", "true")
+				c.Header("Content-Type", "application/json; charset=utf-8")
+				c.Status(cached.Status)
+				_, _ = c.Writer.Write(cached.Body)
+				c.Abort()
 				return
 			}
 		}
 		// Store the body hash alongside the response to detect key reuse.
-		_ = s.rdb.Set(r.Context(), repoKey+":hash", bodyHash, s.ttl).Err()
+		_ = s.rdb.Set(c.Request.Context(), repoKey+":hash", bodyHash, s.ttl).Err()
 
-		rec := &recorder{ResponseWriter: w, status: 200, key: repoKey, store: s}
-		next(rec, r)
-		rec.persist(r.Context())
+		rec := &ginRecorder{ResponseWriter: c.Writer, status: 200, key: repoKey, store: s}
+		c.Writer = rec
+		next(c)
+		rec.persist(c.Request.Context())
 	}
 }
 
-type recorder struct {
-	http.ResponseWriter
+// ginRecorder captures the response so a successful write can be replayed.
+// It embeds gin.ResponseWriter so the context's writer still satisfies the
+// interface the framework expects.
+type ginRecorder struct {
+	gin.ResponseWriter
 	status  int
 	buf     bytes.Buffer
 	key     string
@@ -88,7 +97,7 @@ type recorder struct {
 	written bool
 }
 
-func (rec *recorder) WriteHeader(code int) {
+func (rec *ginRecorder) WriteHeader(code int) {
 	if rec.written {
 		return
 	}
@@ -97,7 +106,7 @@ func (rec *recorder) WriteHeader(code int) {
 	rec.ResponseWriter.WriteHeader(code)
 }
 
-func (rec *recorder) Write(b []byte) (int, error) {
+func (rec *ginRecorder) Write(b []byte) (int, error) {
 	rec.buf.Write(b)
 	if !rec.written {
 		rec.written = true
@@ -107,7 +116,7 @@ func (rec *recorder) Write(b []byte) (int, error) {
 }
 
 // persist caches successful (2xx) responses only; errors are not replayed.
-func (rec *recorder) persist(ctx context.Context) {
+func (rec *ginRecorder) persist(ctx context.Context) {
 	if rec.status < 200 || rec.status >= 300 || rec.store == nil {
 		return
 	}

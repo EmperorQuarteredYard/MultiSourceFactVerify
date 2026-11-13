@@ -12,6 +12,8 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/apperr"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/domain/enum"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/store"
@@ -35,7 +37,7 @@ func prefsKey(u *store.User) string { return "user_prefs:" + u.PublicID }
 // means "no overrides", never an error the caller has to handle.
 func (s *Server) loadPreferences(ctx context.Context, u *store.User) Preferences {
 	var p Preferences
-	raw, err := s.DB.GetConfig(ctx, prefsKey(u))
+	raw, err := s.Store.GetConfig(ctx, prefsKey(u))
 	if err != nil || raw == "" {
 		return p
 	}
@@ -67,34 +69,34 @@ func (s *Server) preferences(ctx context.Context, u *store.User) map[string]any 
 
 // handlePatchPreferences applies a partial update and returns the effective
 // values, so the client never has to merge defaults itself.
-func (s *Server) handlePatchPreferences(w http.ResponseWriter, r *http.Request) {
-	u := mustUser(r)
+func (s *Server) handlePatchPreferences(c *gin.Context) {
+	u := mustUser(c)
 	var req struct {
 		LowCreditWarn   *int    `json:"low_credit_warn"`
 		LowCreditNotify *bool   `json:"low_credit_notify"`
 		DefaultRigor    *string `json:"default_rigor"`
 	}
-	if err := decodeJSON(r, &req); err != nil {
-		writeErr(w, r, err)
+	if err := decodeJSON(c, &req); err != nil {
+		writeErr(c, err)
 		return
 	}
 	if req.LowCreditWarn != nil && (*req.LowCreditWarn < 0 || *req.LowCreditWarn > 100000) {
-		writeErr(w, r, apperr.Validation("提醒阈值需在 0–100000 之间"))
+		writeErr(c, apperr.Validation("提醒阈值需在 0–100000 之间"))
 		return
 	}
 	if req.DefaultRigor != nil {
 		if !enum.IsRigor(*req.DefaultRigor) {
-			writeErr(w, r, apperr.Validation("档位取值不合法"))
+			writeErr(c, apperr.Validation("档位取值不合法"))
 			return
 		}
 		// The override cannot grant a rigor the account may not use (B7).
 		if err := s.checkRigor(u.Authority, *req.DefaultRigor); err != nil {
-			writeErr(w, r, err)
+			writeErr(c, err)
 			return
 		}
 	}
 
-	ctx := r.Context()
+	ctx := c.Request.Context()
 	p := s.loadPreferences(ctx, u)
 	if req.LowCreditWarn != nil {
 		p.LowCreditWarn = req.LowCreditWarn
@@ -106,14 +108,14 @@ func (s *Server) handlePatchPreferences(w http.ResponseWriter, r *http.Request) 
 		p.DefaultRigor = req.DefaultRigor
 	}
 	if req.LowCreditWarn == nil && req.LowCreditNotify == nil && req.DefaultRigor == nil {
-		writeErr(w, r, apperr.Validation("至少需要提供一个偏好项"))
+		writeErr(c, apperr.Validation("至少需要提供一个偏好项"))
 		return
 	}
 	doc, _ := json.Marshal(p)
-	if err := s.DB.SetConfig(ctx, prefsKey(u), string(doc)); err != nil {
-		writeErr(w, r, apperr.Internal(err))
+	if err := s.Store.SetConfig(ctx, prefsKey(u), string(doc)); err != nil {
+		writeErr(c, apperr.Internal(err))
 		return
 	}
-	s.DB.Audit(ctx, "user", u.PublicID, "preferences_update", u.PublicID, string(doc))
-	writeJSON(w, http.StatusOK, s.preferences(ctx, u))
+	s.Store.Audit(ctx, "user", u.PublicID, "preferences_update", u.PublicID, string(doc))
+	writeJSON(c, http.StatusOK, s.preferences(ctx, u))
 }
