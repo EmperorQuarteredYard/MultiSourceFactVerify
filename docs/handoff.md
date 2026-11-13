@@ -17,7 +17,7 @@
 | 服务端进程 | **api / worker 跑在容器里**（`docker compose up -d --build api worker`，design/04 §10），与本机 `go run` 二选一 |
 | 服务端 | **28 条 `/api/v1` + 14 条 `/admin/v1` 路由已实现**（新增 `POST /tasks/{id}/resume`），`go build` / `go vet` / `go test ./... -count=1` 全绿；`contracttest` **100 条顶层测试通过** |
 | 条目版本 | `attempt = 0` 是当前版本，`> 0` 是历史；删除走「标记 `deleted_at` + 恢复最近历史版本」 |
-| 三个前端 | React 19 + TypeScript + Vite（ADR-045），**可切演示 / 真实后端**：请求层 `web/shared/api/client.ts`，默认 mock adapter 演示 |
+| 三个前端 | React 19 + TypeScript + Vite（ADR-045），**可切演示 / 真实后端**：请求层 `web/shared/api/client.ts`，默认 mock adapter 演示；`npm test` 为 vitest |
 | 三端联测 | `server/internal/livetest` 起真实 `cmd/api` + `web/test/live.test.js` 驱动页面同款请求层；4 条场景覆盖 §E 三条验收 |
 | 作业平台 DOM | 已按实际运行的拓展核清，见 `docs/design/14-作业平台DOM结构.md` |
 | RAG | 设计完成（13 号文档），**代码一行未写**；三张 RAG 表都没建 |
@@ -61,7 +61,7 @@ MultiSourceFactVerify/
 │   └── archive/           历史问答备份
 ├── extension/             Chrome MV3（manifest / background / sidepanel / src / demo / test）
 ├── web/                   React 19 + TS + Vite 前端（user / admin / shared / test）
-├── tools/                 build-web-assets.js、dom-stub.js、replay-summary.js
+├── tools/                 build-web-types.js（契约 → TS 类型）、build-web-assets.js、replay-summary.js
 ├── compose/docker-compose.yml   PostgreSQL 17（15432）+ Redis 7（16379）+ 可选 MinIO
 ├── package.json           仓库根，定义 web 测试与资源生成脚本
 └── server/

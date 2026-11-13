@@ -9,7 +9,7 @@
 //
 //   - builds and starts `cmd/api` on a free port against the contract database,
 //   - seeds a user + key with SQL (the same tables the handlers read),
-//   - runs `web/test/live.test.js` under `node --test`, passing the base URL,
+//   - runs `web/test/live.test.ts` under vitest, passing the base URL,
 //
 // and the JS side reuses `web/shared/api/client.js` — the same request layer the
 // pages use — rather than a separate hand-written client.
@@ -153,14 +153,15 @@ func (e *Env) SeedInviteCode(t *testing.T, code string) {
 	}
 }
 
-// RunNodeTest executes one file with `node --test`, forwarding output.
+// RunNodeTest executes one vitest file, forwarding output. The front-ends are
+// TypeScript now (ADR-045), so the JS test runner is no longer enough.
 func (e *Env) RunNodeTest(t *testing.T, relPath string) {
 	t.Helper()
 	repoRoot, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatalf("resolve repo root: %v", err)
 	}
-	cmd := exec.Command("node", "--test", relPath)
+	cmd := exec.Command("npx", "vitest", "run", relPath)
 	cmd.Dir = repoRoot
 	cmd.Env = append(os.Environ(),
 		"MSFV_LIVE_BASE_URL="+e.BaseURL,

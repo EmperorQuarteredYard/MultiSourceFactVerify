@@ -39,3 +39,11 @@ discuss/
 
 # 回放报告是观测产物（同上），按次留档但不入库
 /server/testdata/samples/replay-claims-*.json
+
+# 前端构建产物（Vite）
+/web/user/dist/
+/web/admin/dist/
+/extension/dist/
+
+# 契约生成的 TS 类型与契约原文（由 tools/build-web-types.js 产出）
+/web/shared/types/

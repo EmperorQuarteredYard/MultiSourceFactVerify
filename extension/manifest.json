@@ -12,28 +12,45 @@
     "webNavigation",
     "downloads"
   ],
-  "host_permissions": ["<all_urls>", "http://localhost/*", "http://127.0.0.1/*"],
+  "host_permissions": [
+    "<all_urls>",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
   "background": {
     "service_worker": "background.js"
   },
   "side_panel": {
-    "default_path": "sidepanel.html"
+    "default_path": "dist/index.html"
   },
   "action": {
     "default_title": "打开核验侧边栏"
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["src/selectors.js", "src/claim-adapter.js", "src/evidence-probe.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "src/selectors.js",
+        "src/claim-adapter.js",
+        "src/evidence-probe.js"
+      ],
       "run_at": "document_idle",
       "all_frames": false
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["demo/*", "vendor/*", "lib/*"],
-      "matches": ["<all_urls>"]
+      "resources": [
+        "demo/*",
+        "lib/*",
+        "dist/*",
+        "src/*"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
     }
   ]
 }

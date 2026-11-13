@@ -356,23 +356,25 @@ extension/
 └── vendor/            生成，复制自 web/shared/
 server/internal/livetest/   三端对真实 cmd/api 的联测（H-6）
 tools/
-├── build-web-assets.js  契约 → contracts.js / TS 类型；web/shared → extension/vendor
-└── dom-stub.js          测试用最小 DOM
+├── build-web-types.js   契约 → TS 类型与契约原文（生成物不入库）
+└── build-web-assets.js  同步 extension/vendor（content script 副本）
 ```
 
 **硬约束**：
 
 - `web/` 与 `extension/` 内**不得出现提示词正文**（06 §5）。管理端提示词页只列区块与版本。
 - mock 只能派生自 `server/testdata/contracts/`，新增数据要标 `DEMO:` 注释；
-  `node tools/build-web-assets.js --check` 在测试里守护。
+  `node tools/build-web-types.js --check` 在测试里守护生成物是否过期。
 - 证据颜色只走 CSS 变量，且每行必须同时有图标与文字（03 §4.5）。
 
 **首次运行**（生成物不入库，`.gitignore` 已排除）：
 
 ```bash
-node tools/build-web-assets.js   # 契约 → web/shared/mock/contracts.js；web/shared → extension/vendor、web/shared/vendor
-npm test                          # 85 条（含 4 条需真实后端、未配置时 skip）
-cd extension && npm test          # 20 条（导出测试）
+npm install                       # 首次：React / Vite / vitest / SheetJS
+npm run gen                       # 契约 → web/shared/types/（TS 类型与契约原文）
+npm test                          # vitest：46 条（4 条真实后端用例未配置时 skip）
+npm run build                     # 用户站 / 管理站 / sidepanel 三个产物
+cd extension && npm test          # 20 条（导出测试，仍是 node --test）
 ```
 
 ---

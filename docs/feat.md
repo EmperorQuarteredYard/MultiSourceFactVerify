@@ -1688,6 +1688,34 @@ handler 签名统一为 `func(c *gin.Context)`；`writeJSON` / `writeErr` / `dec
 
 ---
 
+### 2026-11-13 14:55 · 三端前端改为 React 19 + TypeScript + Vite（ADR-045）
+
+零构建的三个前端（用户站 / 管理站 / sidepanel）全部换成 React 19 + TS + Vite。请求层、契约类型与演示数据
+集中到 `web/shared/`，三端只写页面。
+
+- **共享层**：`api/client.ts`（模式、base URL、token、refresh 单飞、幂等键）、`api/live.ts` / `mock/transport.ts`
+  （可插拔 adapter）、`mock/world.ts` + `mock/router.ts` + `mock/socket.ts`（演示世界与脚本化 WS）、
+  `ui/kit.tsx`（用户态 / 采纳 / 任务徽标、卡片、对话框、toast）
+- **契约类型生成**：`tools/build-web-types.js` 从 `server/testdata/contracts/` 生成 `types/api.ts`（按 `expected.body`
+  推导 DTO）与 `types/contracts.ts`（契约原文），生成物不入库
+- **用户站**：登录 / 注册 / Key / 积分流水 / 任务与条目 / 上传 / 设置 / 手册 / 契约覆盖，路由为 hash 路由
+- **管理站**：登录门 + 403 页、仪表盘、工具与成本、条目查询与详情（含 `argument` / `provider` / `prompt_version` /
+  `detail`、工具成本拆分）、用户与赠送 / 改角色、审计、提示词只读、接口清单
+- **sidepanel**：工作台 / 样例页 / 配置 / 日志四页；`src/panel.ts` 承载连接生命周期（退避重连、心跳、事件去重、
+  `probe.report`）与四级写入顺序（写 → 校验 → 点 → 上报）；`src/bridge.ts` 是页面桥的 TS 版本
+- **扩展打包**：`extension/vite.config.ts` 产出 `extension/dist/`，`manifest.json` 的 `side_panel.default_path`
+  指向 `dist/index.html`；content script（`src/selectors.js` 等）保持原生注入
+- **测试**：`vitest`（46 条：请求层 19、演示路由 13、演示世界 6、渲染规则 8）；三端联测 `livetest` 改为 `npx vitest run`
+  驱动同一个请求层，4 条真实链路通过
+
+**代码**：`web/shared/{api,mock,ui,types}/`、`web/user/src/`、`web/admin/src/`、`extension/sidepanel/{index.html,src/}`、
+`extension/vite.config.ts`、`extension/manifest.json`、`tools/{build-web-types,build-web-assets}.js`、
+`package.json`、`tsconfig.json`、`vitest.config.ts`
+**测试**：`web/test/{client,mock,world,pages}.test.ts(x)`（46 条）；`web/test/live.test.ts`（4 条，由
+`server/internal/livetest` 启动真实 `cmd/api` 驱动）；`extension/test/export.test.js` 20 条；三端 `npm run build` 均成功
+
+---
+
 ---
 
 ## 3. 已知缺口

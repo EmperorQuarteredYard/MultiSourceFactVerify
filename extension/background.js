@@ -18,7 +18,7 @@
 importScripts('/src/selectors.js');
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.sidePanel.setOptions({ path: 'sidepanel.html', enabled: true }).catch(() => {});
+  chrome.sidePanel.setOptions({ path: 'dist/index.html', enabled: true }).catch(() => {});
 });
 
 chrome.action.onClicked.addListener((tab) => {
