@@ -19,12 +19,13 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VENDOR_DIR = path.join(ROOT, 'extension', 'vendor');
 
-/** Files the extension loads as plain scripts (not part of the Vite bundle). */
-const MIRROR = [
-  'src/selectors.js',
-  'src/evidence-probe.js',
-  'src/claim-adapter.js',
-];
+/**
+ * The extension loads its content scripts from `extension/src/` in place
+ * (manifest + demo/platform.html both use `../src/...`), so there is nothing to
+ * mirror into the package any more. Kept as an empty list so the check below
+ * still reports drift if someone re-adds a mirror without a source.
+ */
+const MIRROR = [];
 
 function main() {
   const check = process.argv.includes('--check');
@@ -41,7 +42,11 @@ function main() {
       for (const [file] of drifted) console.error('  - ' + path.relative(ROOT, file));
       process.exit(1);
     }
-    console.log(`extension vendor up to date (${targets.length} files)`);
+    console.log(targets.length ? `extension vendor up to date (${targets.length} files)` : 'extension vendor: nothing to mirror');
+    return;
+  }
+  if (!targets.length) {
+    console.log('extension vendor: nothing to mirror');
     return;
   }
   for (const [file, content] of targets) {

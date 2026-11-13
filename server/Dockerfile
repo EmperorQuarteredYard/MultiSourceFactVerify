@@ -10,6 +10,13 @@ FROM golang:1.26-alpine AS build
 
 WORKDIR /src
 
+# The module proxy is an ARG so a build does not depend on the host's DNS.
+# On this dev machine proxy.golang.org resolves to 127.0.0.1 (a hosts-file
+# override), which makes the default proxy unusable inside the container.
+# Override with: docker compose build --build-arg GOPROXY=https://proxy.golang.org,direct
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=${GOPROXY}
+
 # Module download is its own layer so code edits do not re-fetch dependencies.
 COPY go.mod go.sum ./
 RUN go mod download

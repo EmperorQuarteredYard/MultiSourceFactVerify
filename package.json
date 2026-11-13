@@ -15,7 +15,8 @@
     "dev:user": "vite --config web/user/vite.config.ts",
     "dev:admin": "vite --config web/admin/vite.config.ts",
     "dev:sidepanel": "vite --config extension/vite.config.ts",
-    "check:assets": "node tools/build-web-assets.js --check"
+    "check:assets": "node tools/build-web-assets.js --check",
+    "pack:extension": "node tools/pack-extension.js"
   },
   "dependencies": {
     "react": "^19.2.0",

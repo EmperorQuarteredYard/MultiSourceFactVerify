@@ -35,7 +35,6 @@ discuss/
 # 静态前端的生成物（由 tools/build-web-assets.js 产出，不手改）
 /web/shared/mock/contracts.js
 /web/shared/vendor/
-/extension/vendor/
 
 # 回放报告是观测产物（同上），按次留档但不入库
 /server/testdata/samples/replay-claims-*.json
@@ -47,3 +46,6 @@ discuss/
 
 # 契约生成的 TS 类型与契约原文（由 tools/build-web-types.js 产出）
 /web/shared/types/
+
+# 扩展打包产物（tools/pack-extension.js）
+/dist-packages/
