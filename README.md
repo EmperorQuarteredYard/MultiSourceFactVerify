@@ -66,15 +66,13 @@ cd server
 go build ./... && go vet ./...
 go test ./... -count=1
 
-# 契约集成测试（需要专用库与 Redis 非 0 号库；未设置时自动跳过）
+# 集成测试：不设变量时自动起一套临时 PG + Redis 容器，跑完即删
+go test ./internal/contracttest ./internal/livetest -count=1
+
+# 想复用已启动的 compose 栈就显式给变量（此时不起容器）
 MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
 MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
 go test ./internal/contracttest -count=1
-
-# 三端联测（自行构建并启动一个 cmd/api 子进程）
-MSFV_LIVE_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
-MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
-go test ./internal/livetest -count=1
 
 # 前端与扩展端（先 npm install）
 npm test                       # vitest：用户站 / 管理站 / sidepanel
@@ -83,6 +81,17 @@ cd extension && npm run build && node --test test/export.test.js
 ```
 
 `go test` **永远带 `-count=1`**：Go 会缓存测试结果，环境问题会被缓存掩盖。
+
+**集成测试的容器策略**（`server/internal/teststack`）：`contracttest` 与 `livetest` 各起一套独立栈
+（项目名 `msfv-test-contracttest` / `msfv-test-livetest`），因为两边都会 TRUNCATE / FLUSHDB。
+此前共用一个 `msfv_contract` 时，默认并行的 `go test ./...` 会互相踩库而失败；现在默认并行即可全绿。
+
+| 情形 | 行为 |
+|---|---|
+| 显式设了 `MSFV_CONTRACT_DSN` / `MSFV_LIVE_DSN` | 不起容器，用你给的库 |
+| `MSFV_TEST_STACK=off` | 强制跳过集成测试 |
+| Docker 未启动 | 两包按原行为跳过，不会把单测拖红 |
+| 上一次被强杀留下容器 | 下次启动前先 `down -v` 清掉 |
 
 ### 1.6 常见坑
 

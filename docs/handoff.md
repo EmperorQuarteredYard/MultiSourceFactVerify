@@ -245,19 +245,14 @@ Authorization: Bearer <ZHIPU_API_KEY>
 
    cd server
    go build ./... && go vet ./...
+   # 一条命令跑完全部：两个集成包各自起一套临时 PG + Redis，跑完即删
    go test ./... -count=1
-   MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
-   MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
-     go test ./internal/contracttest -count=1
-   # 三端联测（会自己构建并起一个 cmd/api 子进程，用的是 18081 之类的随机端口）
-   MSFV_LIVE_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
-   MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
-     go test ./internal/livetest -count=1
-   cd .. && node tools/build-web-assets.js && node --test web/test/*.test.js
+   cd .. && npm test && (cd extension && node --test test/export.test.js)
    ```
    不绿先查环境（GOROOT、容器、数据库），**不要直接改代码**。
    Go 命令仍然需要本机工具链：**测试**在宿主上跑（`contracttest` 用 `httptest`，不依赖容器里的 api），
-   **只有 api / worker 两个进程**放进容器。
+   **只有 api / worker 两个进程**放进容器。集成测试的 PG/Redis 由 `internal/teststack` 临时起，
+   不再要求先手工 `docker compose up`。
 3. **主线是 page 模式在真实作业平台上联调**：`extension/src/claim-adapter.js` 的选择器与
    `docs/design/14` 对齐，写入/提交判据按 14 号文档的 5 条；反爬与限流只能在真实账号下观察。
    三端的接口对接已由 §H 的联测守住，**再加接口不需要手工回归三端**。
@@ -303,24 +298,21 @@ cd server
 go build ./...
 go vet ./...
 
-# 2. 单元测试（不需要外部依赖，约 30 秒）
+# 2. 全部 Go 测试：单测 + 两个集成包（各自临时起 PG/Redis，约 39 秒）
 go test ./... -count=1
 
-# 3. 契约集成测试（约 25 秒；不设 DSN 会全部跳过）
-MSFV_CONTRACT_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
-MSFV_CONTRACT_REDIS_URL='redis://127.0.0.1:16379/15' \
+明细分层（想单跑某一层时用）：
+# 单测（约 3 秒）
+go test $(go list ./... | grep -v -e contracttest -e livetest) -count=1
+# 契约集成（103 条，自动起容器）
 go test ./internal/contracttest -count=1
+# 三端联测（4 条，自动起容器 + 起 cmd/api）
+go test ./internal/livetest -count=1
 
-# 4. 前端与扩展端
-cd .. && node tools/build-web-assets.js
-node --test web/test/*.test.js          # 85 条（含 4 条 live，未配置时 skip）
+# 3. 前端与扩展端
+cd ..
+npm test                                          # vitest 46 条（4 条 live 未配置时 skip）
 cd extension && node --test test/export.test.js   # 20 条
-
-# 5. 三端对真实后端的联测（自行构建并启动 cmd/api，约 3 秒）
-cd ../server
-MSFV_LIVE_DSN='postgres://msfv:msfv_pass@127.0.0.1:15432/msfv_contract?sslmode=disable' \
-MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
-go test ./internal/livetest -count=1     # 4 条
 ```
 
 **几个容易踩的坑**：

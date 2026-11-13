@@ -1743,6 +1743,58 @@ runner 改为按 `run` 驱动、按种子实际取值建条目，不再有 `swit
 
 ---
 
+### 2026-11-13 20:57 · 集成测试自带临时容器（每包一套）
+
+两个集成包（`contracttest` / `livetest`）改成**自己起 PostgreSQL + Redis**，不再要求先手工
+`docker compose up` 或导出环境变量。
+
+**修掉的两个真问题**：
+
+1. **89 条静默 skip**：Docker 关着时 `contracttest` 跳过 88 条、`livetest` 跳过 1 条，
+   而 `go test ./...` 仍打印 `ok`、退出码 0——「本机全绿」有一半是假的。
+2. **共用库导致默认并行失败**：两包共用 `msfv_contract`，各自 TRUNCATE / FLUSHDB。
+   设齐变量后直接跑 `go test ./...`（默认并行）在 `livetest` 上稳定失败（连续两次复现，
+   报 `E_UNAUTHORIZED` 与 `E_INVITE_INVALID`），加 `-p 1` 才全绿。
+
+**做法**：新增 `internal/teststack`
+
+- `Start(name, opts)` 把 compose 文件写进临时目录，用 `docker compose -p msfv-test-<name> up -d --wait`；
+  端口用 `ports: ["5432"]` 让 Docker 随机分配，再 `compose port` 读回
+- 项目名来自包名，所以两包拿到互不相干的容器、卷与网络
+- 起前先 `down -v` 清掉上次被强杀留下的项目
+- `Close()` 执行 `down --volumes`
+
+`contracttest/main_test.go` 与 `livetest/main_test.go` 在 `TestMain` 里按优先级处理：
+
+| 情形 | 行为 |
+|---|---|
+| 显式 `MSFV_CONTRACT_DSN` / `MSFV_LIVE_DSN` | 不起容器，用给定的库 |
+| 没设且 Docker 可用 | 起栈并 `os.Setenv`，`Start(t)` 无需改动 |
+| 没设且 Docker 未启动 | 按原行为 skip（单测不受影响） |
+| `MSFV_TEST_STACK=off` | 强制跳过 |
+| Docker 开着但栈起不来 | 退出码 1（不吞成 skip） |
+
+**实测**（先 `unset` 全部 `MSFV_*`）：
+
+| 命令 | 结果 |
+|---|---|
+| `go test ./internal/contracttest -count=1` | **103 条全过、0 skip**，约 36 s（含 3.2 s 起栈） |
+| `go test ./internal/livetest -count=1` | 4 条真跑，约 12 s（含 3.8 s 起栈） |
+| `go test ./... -count=1`（默认并行） | **20 个包全 ok、0 FAIL、0 skip**，约 39 s |
+| 显式设 DSN 时 | 不打印 teststack 日志，不起容器 |
+| 跑完 | 残留容器 / 卷 / 网络均为 0 |
+
+**遗留**：`web/test/live.test.ts` 仍有 4 条在直接 `npm test` 时 skip——它只在 `livetest`
+注入 `MSFV_LIVE_BASE_URL` 后运行，属于设计如此，不是缺口。
+
+**代码**：`server/internal/teststack/teststack.go`（`Start` / `Close` / `parseHostPort` / `render`）、
+`server/internal/contracttest/main_test.go`、`server/internal/livetest/main_test.go`
+**测试**：`server/internal/teststack/teststack_test.go`（4 条：`TestParseHostPort` 9 个子用例、
+`TestSanitize`、`TestSanitizeKeepsPackagesApart`、`TestOptionsDefaults`、`TestAddr`）；
+集成侧以「不设变量跑两个包 + 默认并行跑全仓」为验证，见上表
+
+---
+
 ---
 
 ## 3. 已知缺口
