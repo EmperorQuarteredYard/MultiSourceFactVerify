@@ -1630,6 +1630,64 @@ id 与行都不同）；`contracttest` 92 → 93 条顶层通过；`go test ./..
 **测试**：无新增自动化测试（迁移重排不改变行为）；以「空库从零应用 7 个文件 + 强制重跑 3 个文件」
 与 `contracttest` 100 条全通过作为验证。基线与上一轮一致
 
+### 2026-11-13 13:20 · TDD 测试加载器 `internal/testcase`（ADR-043）
+
+后端改为 TDD：行为改动先写用例 JSON，再写实现。用例从此只经由一个新包加载，取代
+「每个测试自己 `os.ReadFile` + `json.Unmarshal`」的写法。
+
+- `Load(path, *struct)` 解码进调用方给的**结构体指针**（schema 由调用方定义，包内不出现业务字段名）
+- `LoadDir(dir, fn)` 按文件名排序遍历 `*.json`，`fn` 返回解码目标或 nil 跳过
+- `Case.Bind(vars)` / `Bind(v, vars)` 递归替换 `$NAME$` 运行期标识符；未知标识符报错并带 `文件:JSON 路径`，
+  不做「原样保留」（拼错会变成请求打到字面量路径）
+- 只处理 `$...$`，**不碰** `<...>`——后者是响应侧格式断言，属 `contracts/match`（12 §3.2）
+
+**占位符一分为二**（33 个契约样本的 `request` / `fixtures` 全部改成 `$NAME$`，`expected` 保持 `<name>`）：
+
+| 语法 | 位置 | 语义 | 解析者 |
+|---|---|---|---|
+| `$BASE_URL$` / `$API_KEY$` / `$TASK_ID$` … | `request`、`fixtures` | 运行期替换 | `testcase.Bind` |
+| `<uuid>` / `<iso8601>` / `<number>` … | `expected` | 只校验格式 | `contracts/match` |
+
+`contractgen` 同步把两种占位符都转成 HTTP Client 变量（`{{API_KEY}}` / `{{uuid}}`），此前
+只认 `<...>`，生成物里的路径带着未替换的 `$ITEM_ID$`。
+
+**代码**：`server/internal/testcase/testcase.go`、`server/internal/contracttest/env_test.go`（`Seed.Vars` / `Resolve`）、
+`server/internal/contracts/gen/gen.go`（`substituteString`）、`server/testdata/contracts/**`（33 个样本）
+**测试**：`server/internal/testcase/testcase_test.go`（13 条：解码、非指针拒绝、递归替换、`<...>` 不被动、
+未知标识符带路径、map/slice、`LoadDir` 排序与跳过）；`server/internal/contracttest/loader_test.go`
+（3 条：全部用例可经 `testcase` 加载、样本内无硬编码 host、用例里的每个 `$NAME$` 都有种子值）
+
+---
+
+### 2026-11-13 14:00 · HTTP 层换 gin，`Store` / `Service` 收为接口（ADR-044）
+
+路由表从标准库 `ServeMux` 换成 gin，42 条路由的路径、方法、状态码、响应体**一律不变**（06 号文档是契约）。
+handler 签名统一为 `func(c *gin.Context)`；`writeJSON` / `writeErr` / `decodeJSON` 保留为薄封装，
+4 MB 上限与 `DisallowUnknownFields` 未放宽。
+
+- **接口边界**：`httpapi.Store`（按调用点裁剪的存储方法集）与 `httpapi.Service`（重试、重新核查、删除、
+  重发、恢复、上传），由 `*store.DB` / `*service.Service` 实现；`Server.DB` / `Server.Tasks` 改名 `Store` / `Service`
+- **鉴权未收为接口**：`auth.Service` 仍是具体类型（认证方式变更会同时改配置与迁移，接口收益低）
+- 原 `handleAdminStats` 里的 6 处裸 SQL 下沉为 `store.AdminStats`，transport 不再需要 `*sql.DB`
+- **WS 网关不进 gin**：`coder/websocket` 在 hijack 前会先写 101，gin v1.11 的 `ResponseWriter.Hijack`
+  在已写入后直接报 `gin: response already written`。改为外层 `http.ServeMux` 把 `/ws`、`/api/v1/ws`
+  交给网关，其余交给 gin——`cmd/api` 与 `contracttest` 都按此装配
+- 未知路径统一回 `E_NOT_FOUND` 信封（gin 默认的纯文本 404 会让只解析信封的客户端失败）
+
+顺带修掉迁移中引入的两处回归：`handleExportData` 误用 `itemView`（导出体里带了 `illusion` / `status`、
+少了 `adoption_status_display`），以及 `handleGetItem` / `PATCH` / `DELETE` / `retry` / `recheck` 五个 handler
+误用 `ownedTask` 查条目（全部 404）。`upload.xlsx` 的 `rejected_rows` 恢复为 `null` 而非 `[]`（06 §2.3）。
+
+**代码**：`server/internal/transport/httpapi/{ports,routes,server,authmw,cors,idempotency}.go`、
+`server/internal/transport/httpapi/*_handlers.go`、`server/internal/transport/httpapi/admin_console.go`、
+`server/internal/store/admin.go`（`AdminStats`）、`server/internal/service/service.go`（`rejected` 初始值）、
+`server/cmd/api/main.go`、`server/internal/contracttest/env_test.go`、`server/go.mod`（gin v1.11.0）
+**测试**：`server/internal/transport/httpapi/routes_test.go`（4 条：42 条路由全部注册、未知路径回信封、
+`X-Trace-Id` 透传、匿名请求被组中间件拦下）；`server/internal/transport/httpapi/cors_test.go`（5 条，改为 gin 中间件形式）；
+`contracttest` 100 条全通过；`go test ./... -count=1` 19 个包全绿；三端联测 `livetest` 通过
+
+---
+
 ---
 
 ## 3. 已知缺口
