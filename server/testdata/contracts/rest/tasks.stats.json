@@ -4,8 +4,8 @@
   "notes": "按 task_id + 日期统计当日提交与完成数；跨用户隔离，他人任务返回 E_NOT_FOUND",
   "request": {
     "method": "GET",
-    "path": "/api/v1/tasks/<task_id>/stats",
-    "headers": { "X-Api-Key": "<api_key>" }
+    "path": "/api/v1/tasks/$TASK_ID$/stats",
+    "headers": { "X-Api-Key": "$API_KEY$" }
   },
   "fixtures": {
     "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],

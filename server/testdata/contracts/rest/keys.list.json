@@ -5,7 +5,7 @@
   "request": {
     "method": "GET",
     "path": "/api/v1/keys",
-    "headers": { "Authorization": "Bearer <jwt>" }
+    "headers": { "Authorization": "Bearer $JWT$" }
   },
   "fixtures": { "users": [{ "email": "invitee@example.com", "password": "Passw0rd!2026", "authority": "cobuilder", "keys": 1 }] },
   "expected": {

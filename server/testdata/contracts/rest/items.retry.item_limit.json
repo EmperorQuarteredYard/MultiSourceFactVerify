@@ -4,8 +4,8 @@
   "notes": "条目级重试额度耗尽 → E_RETRY_LIMIT + scope=item",
   "request": {
     "method": "POST",
-    "path": "/api/v1/items/<item_id>/retry",
-    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-retry-item-001" }
+    "path": "/api/v1/items/$ITEM_ID$/retry",
+    "headers": { "X-Api-Key": "$API_KEY$", "Idempotency-Key": "idem-retry-item-001" }
   },
   "fixtures": {
     "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],

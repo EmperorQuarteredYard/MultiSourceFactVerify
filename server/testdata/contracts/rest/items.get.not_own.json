@@ -5,7 +5,7 @@
   "request": {
     "method": "GET",
     "path": "/api/v1/items/it_other_9999",
-    "headers": { "X-Api-Key": "<api_key_of_other_user>" }
+    "headers": { "X-Api-Key": "$API_KEY_OTHER$" }
   },
   "fixtures": { "users": [{ "email": "other@example.com", "authority": "cobuilder" }] },
   "expected": {

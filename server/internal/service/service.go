@@ -553,7 +553,7 @@ func (s *Service) UploadXlsx(ctx context.Context, userID, apiKeyID int64, queryI
 	}
 
 	seen := map[string]bool{}
-	rejected := []RejectRow{}
+	var rejected []RejectRow // nil marshals as null: 06 §2.3 wants null, not []
 	accepted, skipped := 0, 0
 	for _, r := range rows {
 		if r.FactID == "" {

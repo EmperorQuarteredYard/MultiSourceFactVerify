@@ -17,13 +17,13 @@
       "contract_id": "errors.detail.admin_present",
       "group": "errors",
       "doc": "06 §2.6、04 §5.1、ADR-039",
-      "name": "【契约】GET /admin/v1/items/<item_id>",
+      "name": "【契约】GET /admin/v1/items/$ITEM_ID$",
       "description": "06 §2.6、04 §5.1、ADR-039 · 管理端响应中存在 detail 键；用户端不存在（对照 errors.detail.user_absent）",
       "request_type": "http",
       "method": "GET",
-      "path": "/admin/v1/items/{{item_id}}",
+      "path": "/admin/v1/items/{{ITEM_ID}}",
       "headers": {
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -42,7 +42,7 @@
       "method": "GET",
       "path": "/api/v1/items/it_missing_000",
       "headers": {
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 404,
       "assertions": [
@@ -53,11 +53,11 @@
       "contract_id": "errors.folding.model",
       "group": "errors",
       "doc": "04 §5.1、B2",
-      "name": "【契约】GET /api/v1/items/<item_id>",
+      "name": "【契约】GET /api/v1/items/$ITEM_ID$",
       "description": "04 §5.1、B2 · 解析失败折叠为 E_INTERNAL",
       "request_type": "http",
       "method": "GET",
-      "path": "/api/v1/items/{{item_id}}",
+      "path": "/api/v1/items/{{ITEM_ID}}",
       "expected_status": 500,
       "assertions": [
         "body.code == 'E_INTERNAL'",
@@ -75,7 +75,7 @@
       "path": "/api/v1/tasks",
       "headers": {
         "Idempotency-Key": "idem-quota-001",
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "body": {
         "external_task_id": "209999",
@@ -90,11 +90,11 @@
       "contract_id": "errors.folding.retry_limit",
       "group": "errors",
       "doc": "04 §5.1、06 §4",
-      "name": "【契约】POST /api/v1/items/<item_id>/retry",
+      "name": "【契约】POST /api/v1/items/$ITEM_ID$/retry",
       "description": "04 §5.1、06 §4 · E_RETRY_LIMIT 原样返回并带 scope",
       "request_type": "http",
       "method": "POST",
-      "path": "/api/v1/items/{{item_id}}/retry",
+      "path": "/api/v1/items/{{ITEM_ID}}/retry",
       "expected_status": 409,
       "assertions": [
         "body.scope 存在且为 'user'"
@@ -104,13 +104,13 @@
       "contract_id": "errors.folding.transient",
       "group": "errors",
       "doc": "04 §5.1、06 §4、B2",
-      "name": "【契约】POST /api/v1/items/<item_id>/retry",
+      "name": "【契约】POST /api/v1/items/$ITEM_ID$/retry",
       "description": "04 §5.1、06 §4、B2 · transient 类错误对外折叠为 E_INTERNAL；真实码只进日志与 error_events",
       "request_type": "http",
       "method": "POST",
-      "path": "/api/v1/items/{{item_id}}/retry",
+      "path": "/api/v1/items/{{ITEM_ID}}/retry",
       "headers": {
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 500,
       "assertions": [
@@ -129,7 +129,7 @@
       "path": "/api/v1/credits/recharge",
       "headers": {
         "Idempotency-Key": "idem-recharge-001",
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 409,
       "assertions": [
@@ -147,7 +147,7 @@
       "method": "GET",
       "path": "/admin/v1/tool-calls",
       "headers": {
-        "Authorization": "Bearer {{jwt}}"
+        "Authorization": "Bearer {{JWT}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -167,7 +167,7 @@
       "method": "GET",
       "path": "/admin/v1/tool-usage",
       "headers": {
-        "Authorization": "Bearer {{jwt}}"
+        "Authorization": "Bearer {{JWT}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -212,7 +212,7 @@
         "Content-Type": "application/json"
       },
       "body": {
-        "refresh_token": "{{refresh_token}}"
+        "refresh_token": "{{REFRESH_TOKEN}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -296,7 +296,7 @@
       "method": "GET",
       "path": "/api/v1/credits/balance",
       "headers": {
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -315,7 +315,7 @@
       "method": "GET",
       "path": "/api/v1/credits/balance",
       "headers": {
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -334,14 +334,14 @@
       "headers": {
         "Content-Type": "application/json",
         "Idempotency-Key": "idem-feedback-001",
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "body": {
         "items": [
           {
             "content_id": "ct_1_01",
             "feedback": "unrelated",
-            "item_id": "{{item_id}}",
+            "item_id": "{{ITEM_ID}}",
             "reason": "manual"
           }
         ]
@@ -357,13 +357,13 @@
       "contract_id": "rest.items.get",
       "group": "rest",
       "doc": "06 §2.3、02 §1.3、B5",
-      "name": "【契约】GET /api/v1/items/<item_id>",
+      "name": "【契约】GET /api/v1/items/$ITEM_ID$",
       "description": "06 §2.3、02 §1.3、B5 · 条目详情不含 argument 字段，但 explanation 含论证内容；claim_text 下发用户自己的陈述（Q7）",
       "request_type": "http",
       "method": "GET",
-      "path": "/api/v1/items/{{item_id}}",
+      "path": "/api/v1/items/{{ITEM_ID}}",
       "headers": {
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -384,7 +384,7 @@
       "method": "GET",
       "path": "/api/v1/items/it_other_9999",
       "headers": {
-        "X-Api-Key": "{{api_key_of_other_user}}"
+        "X-Api-Key": "{{API_KEY_OTHER}}"
       },
       "expected_status": 404,
       "assertions": [
@@ -396,14 +396,14 @@
       "contract_id": "rest.items.recheck",
       "group": "rest",
       "doc": "06 §2.3、09 §2、02 §2.3",
-      "name": "【契约】POST /api/v1/items/<item_id>/recheck",
+      "name": "【契约】POST /api/v1/items/$ITEM_ID$/recheck",
       "description": "06 §2.3、09 §2、02 §2.3 · 重新核查新建当前版本（attempt = 0），旧版本转为历史（attempt = max+1）；单独计费",
       "request_type": "http",
       "method": "POST",
-      "path": "/api/v1/items/{{item_id}}/recheck",
+      "path": "/api/v1/items/{{ITEM_ID}}/recheck",
       "headers": {
         "Idempotency-Key": "idem-recheck-001",
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 202,
       "assertions": [
@@ -417,14 +417,14 @@
       "contract_id": "rest.items.retry.item_limit",
       "group": "rest",
       "doc": "06 §2.3、09 §3.2、B6",
-      "name": "【契约】POST /api/v1/items/<item_id>/retry",
+      "name": "【契约】POST /api/v1/items/$ITEM_ID$/retry",
       "description": "06 §2.3、09 §3.2、B6 · 条目级重试额度耗尽 → E_RETRY_LIMIT + scope=item",
       "request_type": "http",
       "method": "POST",
-      "path": "/api/v1/items/{{item_id}}/retry",
+      "path": "/api/v1/items/{{ITEM_ID}}/retry",
       "headers": {
         "Idempotency-Key": "idem-retry-item-001",
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 409,
       "assertions": [
@@ -436,14 +436,14 @@
       "contract_id": "rest.items.retry.user_limit",
       "group": "rest",
       "doc": "06 §2.3、09 §3.2、B6",
-      "name": "【契约】POST /api/v1/items/<item_id>/retry",
+      "name": "【契约】POST /api/v1/items/$ITEM_ID$/retry",
       "description": "06 §2.3、09 §3.2、B6 · 用户级滚动配额耗尽 → E_RETRY_LIMIT + scope=user；配额为 floor(0.5 × 近3天条目数) + 10",
       "request_type": "http",
       "method": "POST",
-      "path": "/api/v1/items/{{item_id}}/retry",
+      "path": "/api/v1/items/{{ITEM_ID}}/retry",
       "headers": {
         "Idempotency-Key": "idem-retry-user-001",
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 409,
       "assertions": [
@@ -461,7 +461,7 @@
       "method": "POST",
       "path": "/api/v1/keys",
       "headers": {
-        "Authorization": "Bearer {{jwt}}",
+        "Authorization": "Bearer {{JWT}}",
         "Content-Type": "application/json"
       },
       "body": {
@@ -476,13 +476,13 @@
       "contract_id": "rest.keys.delete",
       "group": "rest",
       "doc": "06 §2.2、Q12",
-      "name": "【契约】DELETE /api/v1/keys/<key_id>",
+      "name": "【契约】DELETE /api/v1/keys/$KEY_ID$",
       "description": "06 §2.2、Q12 · DELETE 物理删除 key，不可恢复；列表里不再出现",
       "request_type": "http",
       "method": "DELETE",
-      "path": "/api/v1/keys/{{key_id}}",
+      "path": "/api/v1/keys/{{KEY_ID}}",
       "headers": {
-        "Authorization": "Bearer {{jwt}}"
+        "Authorization": "Bearer {{JWT}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -494,13 +494,13 @@
       "contract_id": "rest.keys.disable",
       "group": "rest",
       "doc": "06 §2.2、Q12",
-      "name": "【契约】PATCH /api/v1/keys/<key_id>",
+      "name": "【契约】PATCH /api/v1/keys/$KEY_ID$",
       "description": "06 §2.2、Q12 · PATCH 禁用 key，可恢复的日常操作；DELETE 才是物理删除",
       "request_type": "http",
       "method": "PATCH",
-      "path": "/api/v1/keys/{{key_id}}",
+      "path": "/api/v1/keys/{{KEY_ID}}",
       "headers": {
-        "Authorization": "Bearer {{jwt}}",
+        "Authorization": "Bearer {{JWT}}",
         "Content-Type": "application/json"
       },
       "body": {
@@ -522,7 +522,7 @@
       "method": "GET",
       "path": "/api/v1/keys",
       "headers": {
-        "Authorization": "Bearer {{jwt}}"
+        "Authorization": "Bearer {{JWT}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -541,7 +541,7 @@
       "headers": {
         "Content-Type": "application/json",
         "Idempotency-Key": "idem-task-001",
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "body": {
         "external_task_id": "208272",
@@ -560,13 +560,13 @@
       "contract_id": "rest.tasks.export_data",
       "group": "rest",
       "doc": "06 §2.3、04 §6、B4",
-      "name": "【契约】GET /api/v1/tasks/<task_id>/export-data?cursor=0&limit=2000",
+      "name": "【契约】GET /api/v1/tasks/$TASK_ID$/export-data?cursor=0&limit=2000",
       "description": "06 §2.3、04 §6、B4 · 导出分页数据；不含 argument/provider/prompt_version/成本字段；seq_ok 反映行序连续性",
       "request_type": "http",
       "method": "GET",
-      "path": "/api/v1/tasks/{{task_id}}/export-data?cursor=0&limit=2000",
+      "path": "/api/v1/tasks/{{TASK_ID}}/export-data?cursor=0&limit=2000",
       "headers": {
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -580,13 +580,13 @@
       "contract_id": "rest.tasks.items",
       "group": "rest",
       "doc": "06 §2.3、02 §1.3",
-      "name": "【契约】GET /api/v1/tasks/<task_id>/items?limit=2",
+      "name": "【契约】GET /api/v1/tasks/$TASK_ID$/items?limit=2",
       "description": "06 §2.3、02 §1.3 · 条目列表按 row_seq 升序；limit 截断时 next_cursor 为最后一条的 item_id，下一页以 ?cursor= 续拉。item_id 形如 it_<user>_<task_id>_<fact_id>（Q17），用户段是随机的，故样本用占位符",
       "request_type": "http",
       "method": "GET",
-      "path": "/api/v1/tasks/{{task_id}}/items?limit=2",
+      "path": "/api/v1/tasks/{{TASK_ID}}/items?limit=2",
       "headers": {
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -609,7 +609,7 @@
       "method": "GET",
       "path": "/api/v1/tasks?limit=2",
       "headers": {
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -623,13 +623,13 @@
       "contract_id": "rest.tasks.stats",
       "group": "rest",
       "doc": "06 §2.3、01 §1.2",
-      "name": "【契约】GET /api/v1/tasks/<task_id>/stats",
+      "name": "【契约】GET /api/v1/tasks/$TASK_ID$/stats",
       "description": "06 §2.3、01 §1.2 · 按 task_id + 日期统计当日提交与完成数；跨用户隔离，他人任务返回 E_NOT_FOUND",
       "request_type": "http",
       "method": "GET",
-      "path": "/api/v1/tasks/{{task_id}}/stats",
+      "path": "/api/v1/tasks/{{TASK_ID}}/stats",
       "headers": {
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "expected_status": 200,
       "assertions": [
@@ -650,7 +650,7 @@
       "headers": {
         "Content-Type": "application/json",
         "Idempotency-Key": "idem-upload-ok-001",
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "body": {
         "column_mapping": {
@@ -705,7 +705,7 @@
       "headers": {
         "Content-Type": "application/json",
         "Idempotency-Key": "idem-upload-002",
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "body": {
         "column_mapping": {
@@ -754,7 +754,7 @@
       "headers": {
         "Content-Type": "application/json",
         "Idempotency-Key": "idem-upload-003",
-        "X-Api-Key": "{{api_key}}"
+        "X-Api-Key": "{{API_KEY}}"
       },
       "body": {
         "column_mapping": {
@@ -893,7 +893,7 @@
       "request_type": "websocket",
       "send": {
         "payload": {
-          "app_key": "{{api_key}}",
+          "app_key": "{{API_KEY}}",
           "client_version": "1.0.0",
           "last_event_id": 0
         },
@@ -937,7 +937,7 @@
       "request_type": "websocket",
       "send": {
         "payload": {
-          "app_key": "{{api_key}}",
+          "app_key": "{{API_KEY}}",
           "client_version": "1.0.0",
           "last_event_id": 128
         },
@@ -959,7 +959,7 @@
       "request_type": "websocket",
       "send": {
         "payload": {
-          "app_key": "{{api_key}}",
+          "app_key": "{{API_KEY}}",
           "client_version": "1.0.0",
           "last_event_id": 1
         },

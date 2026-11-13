@@ -2,7 +2,7 @@
   "id": "errors.folding.retry_limit",
   "doc": "04 §5.1、06 §4",
   "notes": "E_RETRY_LIMIT 原样返回并带 scope",
-  "request": { "method": "POST", "path": "/api/v1/items/<item_id>/retry" },
+  "request": { "method": "POST", "path": "/api/v1/items/$ITEM_ID$/retry" },
   "fixtures": { "simulate_error": "E_RETRY_LIMIT", "scope": "user" },
   "expected": {
     "status": 409,

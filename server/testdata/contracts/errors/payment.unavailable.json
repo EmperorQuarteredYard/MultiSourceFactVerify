@@ -5,7 +5,7 @@
   "request": {
     "method": "POST",
     "path": "/api/v1/credits/recharge",
-    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-recharge-001" }
+    "headers": { "X-Api-Key": "$API_KEY$", "Idempotency-Key": "idem-recharge-001" }
   },
   "fixtures": { "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }], "credits": 100 },
   "expected": {

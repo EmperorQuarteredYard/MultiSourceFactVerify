@@ -5,7 +5,7 @@
   "request": {
     "method": "GET",
     "path": "/api/v1/credits/balance",
-    "headers": { "X-Api-Key": "<api_key>" }
+    "headers": { "X-Api-Key": "$API_KEY$" }
   },
   "fixtures": { "users": [{ "email": "invitee@example.com", "authority": "cobuilder", "credits": 4 }] },
   "expected": {

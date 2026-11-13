@@ -4,8 +4,8 @@
   "notes": "用户级滚动配额耗尽 → E_RETRY_LIMIT + scope=user；配额为 floor(0.5 × 近3天条目数) + 10",
   "request": {
     "method": "POST",
-    "path": "/api/v1/items/<item_id>/retry",
-    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-retry-user-001" }
+    "path": "/api/v1/items/$ITEM_ID$/retry",
+    "headers": { "X-Api-Key": "$API_KEY$", "Idempotency-Key": "idem-retry-user-001" }
   },
   "fixtures": {
     "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],

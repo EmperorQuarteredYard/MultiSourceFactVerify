@@ -4,8 +4,8 @@
   "notes": "条目详情不含 argument 字段，但 explanation 含论证内容；claim_text 下发用户自己的陈述（Q7）",
   "request": {
     "method": "GET",
-    "path": "/api/v1/items/<item_id>",
-    "headers": { "X-Api-Key": "<api_key>" }
+    "path": "/api/v1/items/$ITEM_ID$",
+    "headers": { "X-Api-Key": "$API_KEY$" }
   },
   "fixtures": {
     "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],

@@ -4,8 +4,8 @@
   "notes": "PATCH 禁用 key，可恢复的日常操作；DELETE 才是物理删除",
   "request": {
     "method": "PATCH",
-    "path": "/api/v1/keys/<key_id>",
-    "headers": { "Authorization": "Bearer <jwt>", "Content-Type": "application/json" },
+    "path": "/api/v1/keys/$KEY_ID$",
+    "headers": { "Authorization": "Bearer $JWT$", "Content-Type": "application/json" },
     "body": { "status": "disabled" }
   },
   "fixtures": { "users": [{ "email": "invitee@example.com", "password": "Passw0rd!2026", "authority": "cobuilder", "keys": 1 }] },

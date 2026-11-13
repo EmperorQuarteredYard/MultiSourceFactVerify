@@ -5,7 +5,7 @@
   "request": {
     "method": "POST",
     "path": "/api/v1/keys",
-    "headers": { "Authorization": "Bearer <jwt>", "Content-Type": "application/json" },
+    "headers": { "Authorization": "Bearer $JWT$", "Content-Type": "application/json" },
     "body": { "note": "工作机" }
   },
   "fixtures": { "users": [{ "email": "invitee@example.com", "password": "Passw0rd!2026", "authority": "cobuilder" }] },

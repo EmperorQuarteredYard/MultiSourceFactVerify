@@ -4,8 +4,8 @@
   "notes": "管理端响应中存在 detail 键；用户端不存在（对照 errors.detail.user_absent）",
   "request": {
     "method": "GET",
-    "path": "/admin/v1/items/<item_id>",
-    "headers": { "X-Api-Key": "<api_key>" }
+    "path": "/admin/v1/items/$ITEM_ID$",
+    "headers": { "X-Api-Key": "$API_KEY$" }
   },
   "fixtures": {
     "users": [

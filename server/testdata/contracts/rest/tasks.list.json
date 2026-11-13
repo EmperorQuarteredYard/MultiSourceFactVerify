@@ -5,7 +5,7 @@
   "request": {
     "method": "GET",
     "path": "/api/v1/tasks?limit=2",
-    "headers": { "X-Api-Key": "<api_key>" }
+    "headers": { "X-Api-Key": "$API_KEY$" }
   },
   "fixtures": {
     "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],

@@ -5,7 +5,7 @@
   "request": {
     "method": "GET",
     "path": "/admin/v1/tool-calls",
-    "headers": { "Authorization": "Bearer <jwt>" }
+    "headers": { "Authorization": "Bearer $JWT$" }
   },
   "fixtures": {
     "users": [{ "email": "admin@example.com", "authority": "cobuilder", "role": "admin" }]

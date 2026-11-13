@@ -247,11 +247,19 @@ func marshalIndent(v any) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-var placeholderPattern = regexp.MustCompile(`<([a-z0-9_]+)>`)
+var (
+	formatPattern = regexp.MustCompile(`<([a-z0-9_]+)>`)
+	// Runtime identifiers keep their dollar signs in HTTP-client variables:
+	// $API_KEY$ -> {{$API_KEY$}} would read badly, so they map to a bare name.
+	identifierPattern = regexp.MustCompile(`\$([A-Z][A-Z0-9_]*)\$`)
+)
 
-// substituteString rewrites fixture placeholders into HTTP-client variables.
+// substituteString rewrites both placeholder kinds into HTTP-client variables.
+// Fixtures use $NAME$ for runtime values and <name> for response format
+// assertions (12 §3.2); an HTTP client needs a variable for each.
 func substituteString(s string) string {
-	return placeholderPattern.ReplaceAllString(s, "{{$1}}")
+	s = identifierPattern.ReplaceAllString(s, "{{$1}}")
+	return formatPattern.ReplaceAllString(s, "{{$1}}")
 }
 
 // substitute walks decoded JSON and rewrites placeholders in every string.

@@ -4,8 +4,8 @@
   "notes": "重新核查新建当前版本（attempt = 0），旧版本转为历史（attempt = max+1）；单独计费",
   "request": {
     "method": "POST",
-    "path": "/api/v1/items/<item_id>/recheck",
-    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-recheck-001" }
+    "path": "/api/v1/items/$ITEM_ID$/recheck",
+    "headers": { "X-Api-Key": "$API_KEY$", "Idempotency-Key": "idem-recheck-001" }
   },
   "fixtures": {
     "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],

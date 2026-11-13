@@ -5,7 +5,7 @@
   "request": {
     "method": "POST",
     "path": "/api/v1/upload/xlsx",
-    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-upload-002", "Content-Type": "application/json" },
+    "headers": { "X-Api-Key": "$API_KEY$", "Idempotency-Key": "idem-upload-002", "Content-Type": "application/json" },
     "body": {
       "query_id": "Q-2026-001",
       "column_mapping": {

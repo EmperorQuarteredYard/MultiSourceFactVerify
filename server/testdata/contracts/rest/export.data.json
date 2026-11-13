@@ -4,8 +4,8 @@
   "notes": "导出分页数据；不含 argument/provider/prompt_version/成本字段；seq_ok 反映行序连续性",
   "request": {
     "method": "GET",
-    "path": "/api/v1/tasks/<task_id>/export-data?cursor=0&limit=2000",
-    "headers": { "X-Api-Key": "<api_key>" }
+    "path": "/api/v1/tasks/$TASK_ID$/export-data?cursor=0&limit=2000",
+    "headers": { "X-Api-Key": "$API_KEY$" }
   },
   "fixtures": {
     "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],

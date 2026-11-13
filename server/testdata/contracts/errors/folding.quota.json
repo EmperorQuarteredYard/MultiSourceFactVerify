@@ -2,7 +2,7 @@
   "id": "errors.folding.quota",
   "doc": "04 §5.1、06 §4、B2",
   "notes": "E_QUOTA_EXCEEDED 原样返回，绝不折叠为 E_INTERNAL",
-  "request": { "method": "POST", "path": "/api/v1/tasks", "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-quota-001" }, "body": { "source": "page", "external_task_id": "209999" } },
+  "request": { "method": "POST", "path": "/api/v1/tasks", "headers": { "X-Api-Key": "$API_KEY$", "Idempotency-Key": "idem-quota-001" }, "body": { "source": "page", "external_task_id": "209999" } },
   "fixtures": { "users": [{ "email": "invitee@example.com", "authority": "cobuilder", "credits": 0 }], "simulate_error": "E_QUOTA_EXCEEDED" },
   "expected": {
     "status": 402,

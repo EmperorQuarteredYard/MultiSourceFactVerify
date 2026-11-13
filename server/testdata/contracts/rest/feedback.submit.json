@@ -5,10 +5,10 @@
   "request": {
     "method": "POST",
     "path": "/api/v1/feedback",
-    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-feedback-001", "Content-Type": "application/json" },
+    "headers": { "X-Api-Key": "$API_KEY$", "Idempotency-Key": "idem-feedback-001", "Content-Type": "application/json" },
     "body": {
       "items": [
-        { "item_id": "<item_id>", "content_id": "ct_1_01", "feedback": "unrelated", "reason": "manual" }
+        { "item_id": "$ITEM_ID$", "content_id": "ct_1_01", "feedback": "unrelated", "reason": "manual" }
       ]
     }
   },

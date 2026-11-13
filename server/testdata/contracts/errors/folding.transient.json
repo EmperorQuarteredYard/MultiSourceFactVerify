@@ -2,7 +2,7 @@
   "id": "errors.folding.transient",
   "doc": "04 §5.1、06 §4、B2",
   "notes": "transient 类错误对外折叠为 E_INTERNAL；真实码只进日志与 error_events",
-  "request": { "method": "POST", "path": "/api/v1/items/<item_id>/retry", "headers": { "X-Api-Key": "<api_key>" } },
+  "request": { "method": "POST", "path": "/api/v1/items/$ITEM_ID$/retry", "headers": { "X-Api-Key": "$API_KEY$" } },
   "fixtures": { "simulate_error": "E_TIMEOUT" },
   "expected": {
     "status": 500,

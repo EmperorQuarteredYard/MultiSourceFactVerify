@@ -4,8 +4,8 @@
   "notes": "条目列表按 row_seq 升序；limit 截断时 next_cursor 为最后一条的 item_id，下一页以 ?cursor= 续拉。item_id 形如 it_<user>_<task_id>_<fact_id>（Q17），用户段是随机的，故样本用占位符",
   "request": {
     "method": "GET",
-    "path": "/api/v1/tasks/<task_id>/items?limit=2",
-    "headers": { "X-Api-Key": "<api_key>" }
+    "path": "/api/v1/tasks/$TASK_ID$/items?limit=2",
+    "headers": { "X-Api-Key": "$API_KEY$" }
   },
   "fixtures": {
     "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],

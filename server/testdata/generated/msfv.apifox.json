@@ -18,11 +18,11 @@
       "auth": {},
       "items": [
         {
-          "name": "【契约】GET /admin/v1/items/\u003citem_id\u003e",
+          "name": "【契约】GET /admin/v1/items/$ITEM_ID$",
           "api": {
             "id": "100001",
             "method": "get",
-            "path": "/admin/v1/items/{{item_id}}",
+            "path": "/admin/v1/items/{{ITEM_ID}}",
             "parameters": {
               "query": []
             },
@@ -36,7 +36,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -94,7 +94,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -134,11 +134,11 @@
           }
         },
         {
-          "name": "【契约】GET /api/v1/items/\u003citem_id\u003e",
+          "name": "【契约】GET /api/v1/items/$ITEM_ID$",
           "api": {
             "id": "100003",
             "method": "get",
-            "path": "/api/v1/items/{{item_id}}",
+            "path": "/api/v1/items/{{ITEM_ID}}",
             "parameters": {
               "query": []
             },
@@ -209,7 +209,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -262,11 +262,11 @@
           }
         },
         {
-          "name": "【契约】POST /api/v1/items/\u003citem_id\u003e/retry",
+          "name": "【契约】POST /api/v1/items/$ITEM_ID$/retry",
           "api": {
             "id": "100005",
             "method": "post",
-            "path": "/api/v1/items/{{item_id}}/retry",
+            "path": "/api/v1/items/{{ITEM_ID}}/retry",
             "parameters": {
               "query": []
             },
@@ -313,11 +313,11 @@
           }
         },
         {
-          "name": "【契约】POST /api/v1/items/\u003citem_id\u003e/retry",
+          "name": "【契约】POST /api/v1/items/$ITEM_ID$/retry",
           "api": {
             "id": "100006",
             "method": "post",
-            "path": "/api/v1/items/{{item_id}}/retry",
+            "path": "/api/v1/items/{{ITEM_ID}}/retry",
             "parameters": {
               "query": []
             },
@@ -331,7 +331,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -395,7 +395,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -464,7 +464,7 @@
                   "description": "",
                   "name": "Authorization",
                   "required": true,
-                  "value": "Bearer {{jwt}}"
+                  "value": "Bearer {{JWT}}"
                 }
               ]
             },
@@ -522,7 +522,7 @@
                   "description": "",
                   "name": "Authorization",
                   "required": true,
-                  "value": "Bearer {{jwt}}"
+                  "value": "Bearer {{JWT}}"
                 }
               ]
             },
@@ -673,7 +673,7 @@
               "jsonSchema": {
                 "properties": {
                   "refresh_token": {
-                    "example": "{{refresh_token}}",
+                    "example": "{{REFRESH_TOKEN}}",
                     "type": "string"
                   }
                 },
@@ -935,7 +935,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -993,7 +993,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -1063,7 +1063,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -1096,7 +1096,7 @@
                           "type": "string"
                         },
                         "item_id": {
-                          "example": "{{item_id}}",
+                          "example": "{{ITEM_ID}}",
                           "type": "string"
                         },
                         "reason": {
@@ -1132,11 +1132,11 @@
           }
         },
         {
-          "name": "【契约】GET /api/v1/items/\u003citem_id\u003e",
+          "name": "【契约】GET /api/v1/items/$ITEM_ID$",
           "api": {
             "id": "100018",
             "method": "get",
-            "path": "/api/v1/items/{{item_id}}",
+            "path": "/api/v1/items/{{ITEM_ID}}",
             "parameters": {
               "query": []
             },
@@ -1150,7 +1150,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -1208,7 +1208,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key_of_other_user}}"
+                  "value": "{{API_KEY_OTHER}}"
                 }
               ]
             },
@@ -1248,11 +1248,11 @@
           }
         },
         {
-          "name": "【契约】POST /api/v1/items/\u003citem_id\u003e/recheck",
+          "name": "【契约】POST /api/v1/items/$ITEM_ID$/recheck",
           "api": {
             "id": "100020",
             "method": "post",
-            "path": "/api/v1/items/{{item_id}}/recheck",
+            "path": "/api/v1/items/{{ITEM_ID}}/recheck",
             "parameters": {
               "query": []
             },
@@ -1272,7 +1272,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -1312,11 +1312,11 @@
           }
         },
         {
-          "name": "【契约】POST /api/v1/items/\u003citem_id\u003e/retry",
+          "name": "【契约】POST /api/v1/items/$ITEM_ID$/retry",
           "api": {
             "id": "100021",
             "method": "post",
-            "path": "/api/v1/items/{{item_id}}/retry",
+            "path": "/api/v1/items/{{ITEM_ID}}/retry",
             "parameters": {
               "query": []
             },
@@ -1336,7 +1336,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -1376,11 +1376,11 @@
           }
         },
         {
-          "name": "【契约】POST /api/v1/items/\u003citem_id\u003e/retry",
+          "name": "【契约】POST /api/v1/items/$ITEM_ID$/retry",
           "api": {
             "id": "100022",
             "method": "post",
-            "path": "/api/v1/items/{{item_id}}/retry",
+            "path": "/api/v1/items/{{ITEM_ID}}/retry",
             "parameters": {
               "query": []
             },
@@ -1400,7 +1400,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -1458,7 +1458,7 @@
                   "description": "",
                   "name": "Authorization",
                   "required": true,
-                  "value": "Bearer {{jwt}}"
+                  "value": "Bearer {{JWT}}"
                 },
                 {
                   "description": "",
@@ -1513,11 +1513,11 @@
           }
         },
         {
-          "name": "【契约】DELETE /api/v1/keys/\u003ckey_id\u003e",
+          "name": "【契约】DELETE /api/v1/keys/$KEY_ID$",
           "api": {
             "id": "100024",
             "method": "delete",
-            "path": "/api/v1/keys/{{key_id}}",
+            "path": "/api/v1/keys/{{KEY_ID}}",
             "parameters": {
               "query": []
             },
@@ -1531,7 +1531,7 @@
                   "description": "",
                   "name": "Authorization",
                   "required": true,
-                  "value": "Bearer {{jwt}}"
+                  "value": "Bearer {{JWT}}"
                 }
               ]
             },
@@ -1571,11 +1571,11 @@
           }
         },
         {
-          "name": "【契约】PATCH /api/v1/keys/\u003ckey_id\u003e",
+          "name": "【契约】PATCH /api/v1/keys/$KEY_ID$",
           "api": {
             "id": "100025",
             "method": "patch",
-            "path": "/api/v1/keys/{{key_id}}",
+            "path": "/api/v1/keys/{{KEY_ID}}",
             "parameters": {
               "query": []
             },
@@ -1589,7 +1589,7 @@
                   "description": "",
                   "name": "Authorization",
                   "required": true,
-                  "value": "Bearer {{jwt}}"
+                  "value": "Bearer {{JWT}}"
                 },
                 {
                   "description": "",
@@ -1662,7 +1662,7 @@
                   "description": "",
                   "name": "Authorization",
                   "required": true,
-                  "value": "Bearer {{jwt}}"
+                  "value": "Bearer {{JWT}}"
                 }
               ]
             },
@@ -1732,7 +1732,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -1789,11 +1789,11 @@
           }
         },
         {
-          "name": "【契约】GET /api/v1/tasks/\u003ctask_id\u003e/export-data?cursor=0\u0026limit=2000",
+          "name": "【契约】GET /api/v1/tasks/$TASK_ID$/export-data?cursor=0\u0026limit=2000",
           "api": {
             "id": "100028",
             "method": "get",
-            "path": "/api/v1/tasks/{{task_id}}/export-data?cursor=0\u0026limit=2000",
+            "path": "/api/v1/tasks/{{TASK_ID}}/export-data?cursor=0\u0026limit=2000",
             "parameters": {
               "query": []
             },
@@ -1807,7 +1807,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -1847,11 +1847,11 @@
           }
         },
         {
-          "name": "【契约】GET /api/v1/tasks/\u003ctask_id\u003e/items?limit=2",
+          "name": "【契约】GET /api/v1/tasks/$TASK_ID$/items?limit=2",
           "api": {
             "id": "100029",
             "method": "get",
-            "path": "/api/v1/tasks/{{task_id}}/items?limit=2",
+            "path": "/api/v1/tasks/{{TASK_ID}}/items?limit=2",
             "parameters": {
               "query": []
             },
@@ -1865,7 +1865,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -1923,7 +1923,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -1963,11 +1963,11 @@
           }
         },
         {
-          "name": "【契约】GET /api/v1/tasks/\u003ctask_id\u003e/stats",
+          "name": "【契约】GET /api/v1/tasks/$TASK_ID$/stats",
           "api": {
             "id": "100031",
             "method": "get",
-            "path": "/api/v1/tasks/{{task_id}}/stats",
+            "path": "/api/v1/tasks/{{TASK_ID}}/stats",
             "parameters": {
               "query": []
             },
@@ -1981,7 +1981,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -2051,7 +2051,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -2195,7 +2195,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },
@@ -2327,7 +2327,7 @@
                   "description": "",
                   "name": "X-Api-Key",
                   "required": true,
-                  "value": "{{api_key}}"
+                  "value": "{{API_KEY}}"
                 }
               ]
             },

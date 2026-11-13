@@ -2,7 +2,7 @@
   "id": "errors.detail.user_absent",
   "doc": "06 §1、04 §5.1",
   "notes": "用户端响应中不存在 detail 键（不是返回空值）",
-  "request": { "method": "GET", "path": "/api/v1/items/it_missing_000", "headers": { "X-Api-Key": "<api_key>" } },
+  "request": { "method": "GET", "path": "/api/v1/items/it_missing_000", "headers": { "X-Api-Key": "$API_KEY$" } },
   "fixtures": { "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }] },
   "expected": {
     "status": 404,

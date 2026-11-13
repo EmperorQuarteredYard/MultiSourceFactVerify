@@ -5,7 +5,7 @@
   "request": {
     "method": "POST",
     "path": "/api/v1/tasks",
-    "headers": { "X-Api-Key": "<api_key>", "Idempotency-Key": "idem-task-001", "Content-Type": "application/json" },
+    "headers": { "X-Api-Key": "$API_KEY$", "Idempotency-Key": "idem-task-001", "Content-Type": "application/json" },
     "body": { "source": "page", "external_task_id": "208272", "rigor": "full" }
   },
   "fixtures": { "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }], "credits": 100 },

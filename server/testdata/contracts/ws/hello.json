@@ -7,7 +7,7 @@
     "send": {
       "v": 1,
       "type": "hello",
-      "payload": { "app_key": "<api_key>", "client_version": "1.0.0", "last_event_id": 0 }
+      "payload": { "app_key": "$API_KEY$", "client_version": "1.0.0", "last_event_id": 0 }
     }
   },
   "fixtures": { "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }] },

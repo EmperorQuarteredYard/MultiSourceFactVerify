@@ -24,7 +24,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +40,7 @@ import (
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/queue"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/service"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/store"
+	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/testcase"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/transport/httpapi"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/internal/transport/ws"
 	"github.com/EmperorQuarteredYard/MultiSourceFactVerify/server/migrations"
@@ -129,12 +129,11 @@ func Start(t *testing.T) *Env {
 	svc.PromptVersion = cfg.PromptVersion
 
 	srv := &httpapi.Server{
-		DB:            db,
+		Store:         db,
+		Service:       svc,
 		Auth:          &httpapi.AuthService{Core: authSvc},
 		Logger:        logger,
 		Idempotency:   httpapi.NewIdempotencyStore(rdb, cfg.IdempotencyTTL),
-		Tasks:         svc,
-		Uploader:      uploaderAdapter{svc: svc},
 		PromptVersion: cfg.PromptVersion,
 		Version:       cfg.ServerVersion,
 		ReadyCheck:    func(ctx context.Context) bool { return rdb.Ping(ctx).Err() == nil },
@@ -164,6 +163,10 @@ func Start(t *testing.T) *Env {
 		LiteOK: func(a string) bool { return a == enum.AuthorityCobuilder }, MaxClaimLen: cfg.MaxClaimLen,
 		Idem: idem.New(rdb, cfg.IdempotencyTTL),
 	}
+	// The WS gateway must not go through gin: coder/websocket flushes the 101
+	// response before hijacking, and gin's ResponseWriter refuses to hijack
+	// once anything was written (gin v1.11 responseWriter.Hijack). An outer
+	// mux routes the two WS paths to the gateway and everything else to gin.
 	mux := http.NewServeMux()
 	mux.Handle("/ws", gateway)
 	mux.Handle("/api/v1/ws", gateway)
@@ -232,33 +235,6 @@ func (e *Env) Reset(t *testing.T) {
 	}
 }
 
-// uploaderAdapter bridges service.UploadRow to the transport DTO.
-type uploaderAdapter struct{ svc *service.Service }
-
-func (a uploaderAdapter) Upload(ctx context.Context, userID, apiKeyID int64, queryID, rigor string, mapping map[string]string, meta *httpapi.UploadMeta, rows []httpapi.UploadRow) (*httpapi.UploadResult, error) {
-	in := make([]service.UploadRow, 0, len(rows))
-	for _, r := range rows {
-		in = append(in, service.UploadRow{RowSeq: r.RowSeq, FactID: r.FactID, Claim: r.Claim, Workflow: r.Workflow})
-	}
-		var sm *store.UploadMeta
-	headers := ""
-	if meta != nil {
-		sm = &store.UploadMeta{FileName: meta.FileName, SheetName: meta.SheetName}
-		headers = meta.HeadersJSON
-	}
-	res, err := a.svc.UploadXlsx(ctx, userID, apiKeyID, queryID, rigor, mapping, sm, headers, in)
-	if err != nil {
-		return nil, err
-	}
-	out := &httpapi.UploadResult{
-		TaskID: res.TaskID, InternalTaskID: res.InternalTaskID,
-		AcceptedRows: res.AcceptedRows, SkippedRows: res.SkippedRows,
-	}
-	for _, r := range res.RejectedRows {
-		out.RejectedRows = append(out.RejectedRows, httpapi.RejectRow{RowSeq: r.RowSeq, Reason: r.Reason, Field: r.Field})
-	}
-	return out, nil
-}
 
 // ---- fixture model ----
 
@@ -328,6 +304,11 @@ type Seed struct {
 	Items       map[string]*store.Item // by fact_id
 	PrimaryTask *store.Task
 	PrimaryItem *store.Item
+	// BaseURL is the httptest server root, bound to $BASE_URL$ so fixtures do
+	// not hardcode a host (12 §3.2).
+	BaseURL string
+	// idemKey is stable for one fixture so a retried request replays (06 §1).
+	idemKey string
 }
 
 func (s *Seed) primaryKey() string {
@@ -354,6 +335,22 @@ func (s *Seed) primaryJWT() string {
 func (s *Seed) primaryRefresh() string {
 	if len(s.Tokens) > 0 {
 		return s.Tokens[0].RefreshToken
+	}
+	return ""
+}
+
+func (s *Seed) firstKeyID() string {
+	if len(s.KeyIDs) > 0 {
+		return s.KeyIDs[0]
+	}
+	return ""
+}
+
+// keyPrefixMasked is the prefix GET /keys returns: the key's prefix plus an
+// ellipsis (06 §2.2).
+func (s *Seed) keyPrefixMasked() string {
+	if len(s.KeyPrefixes) > 0 {
+		return s.KeyPrefixes[0] + "…"
 	}
 	return ""
 }
@@ -872,90 +869,45 @@ func mustJSON(v any) string {
 // ---- request resolution ----
 
 // Resolve replaces fixture placeholders in a request value.
+// Vars is the runtime identifier table for the fixtures (12 §3.2). It is what
+// internal/testcase.Bind substitutes into request values; anything not listed
+// here is a fixture bug, not a literal.
+func (s *Seed) Vars() testcase.Vars {
+	return testcase.Vars{
+		"BASE_URL":           s.BaseURL,
+		"WS_URL":             "",
+		"API_KEY":            s.primaryKey(),
+		"API_KEY_OTHER":      s.otherKey(),
+		"JWT":                s.primaryJWT(),
+		"REFRESH_TOKEN":      s.primaryRefresh(),
+		"USER_ID":            s.primaryUserID(),
+		"TASK_ID":            s.primaryTaskID(),
+		"ITEM_ID":            s.primaryItemID(),
+		"KEY_ID":             s.firstKeyID(),
+		"KEY_PREFIX_MASKED":  s.keyPrefixMasked(),
+		"IDEMPOTENCY_KEY":    s.idemKey,
+		"DATE":               time.Now().UTC().Format("2006-01-02"),
+	}
+}
+
+// Resolve replaces $NAME$ identifiers in a request value, leaving the
+// format-only "<name>" placeholders to contracts/match.
 func (s *Seed) Resolve(v any) (any, error) {
-	switch node := v.(type) {
-	case string:
-		return s.resolveString(node)
-	case map[string]any:
-		out := make(map[string]any, len(node))
-		for k, child := range node {
-			r, err := s.Resolve(child)
-			if err != nil {
-				return nil, err
-			}
-			out[k] = r
-		}
-		return out, nil
-	case []any:
-		out := make([]any, len(node))
-		for i, child := range node {
-			r, err := s.Resolve(child)
-			if err != nil {
-				return nil, err
-			}
-			out[i] = r
-		}
-		return out, nil
-	default:
-		return v, nil
+	if err := testcase.Bind(&v, s.Vars()); err != nil {
+		return nil, err
 	}
+	return v, nil
 }
 
+// resolveString is the single-scalar form used for paths and headers.
 func (s *Seed) resolveString(v string) (string, error) {
-	var firstErr error
-	out := placeholderPattern.ReplaceAllStringFunc(v, func(m string) string {
-		name := strings.Trim(m, "<>")
-		if val, ok := s.valueOf(name); ok {
-			return val
-		}
-		if firstErr == nil {
-			firstErr = fmt.Errorf("fixture has no value for placeholder %s", m)
-		}
-		return m
-	})
-	return out, firstErr
-}
-
-func (s *Seed) valueOf(name string) (string, bool) {
-	switch name {
-	case "api_key":
-		return s.primaryKey(), s.primaryKey() != ""
-	case "api_key_of_other_user":
-		return s.otherKey(), s.otherKey() != ""
-	case "jwt":
-		return s.primaryJWT(), s.primaryJWT() != ""
-	case "refresh_token":
-		return s.primaryRefresh(), s.primaryRefresh() != ""
-	case "user_id":
-		return s.primaryUserID(), s.primaryUserID() != ""
-	case "task_id":
-		return s.primaryTaskID(), s.primaryTaskID() != ""
-	case "item_id":
-		return s.primaryItemID(), s.primaryItemID() != ""
-	case "key_id":
-		if len(s.KeyIDs) > 0 {
-			return s.KeyIDs[0], true
-		}
-		return "", false
-	case "api_key_prefix":
-		if len(s.KeyPrefixes) > 0 {
-			return s.KeyPrefixes[0], true
-		}
-		return "", false
-	case "key_prefix_masked":
-		// GET /keys never returns the full key; it sends the prefix with an
-		// ellipsis appended (06 §2.2).
-		if len(s.KeyPrefixes) > 0 {
-			return s.KeyPrefixes[0] + "…", true
-		}
-		return "", false
-	case "date":
-		return time.Now().UTC().Format("2006-01-02"), true
+	if err := testcase.Bind(&v, s.Vars()); err != nil {
+		return "", err
 	}
-	return "", false
+	return v, nil
 }
 
-var placeholderPattern = regexp.MustCompile(`<[a-z0-9_]+>`)
+
 
 // ContractDir returns the absolute fixture directory.
 func ContractDir() string { return contracts.Dir() }
