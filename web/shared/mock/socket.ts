@@ -156,7 +156,7 @@ export class MockWebSocket implements SocketLike {
       if (task) {
         // 03 §7.1 / D9: stop only halts scheduling; in-flight items finish.
         task.status = 'cancelling';
-        this.emit('task.state', { task_id: task.task_id, status: task.status, progress: task.progress, counts: task.counts }, this.nextEvent());
+        this.emit('task.state', this.taskStatePayload(task), this.nextEvent());
       }
       return;
     }
@@ -166,6 +166,21 @@ export class MockWebSocket implements SocketLike {
     }
     if (frame.type === 'feedback.submit') return; // handled over REST
     this.emit('error', { code: 'E_VALIDATION', message: '未知消息类型' }, this.nextEvent());
+  }
+
+  /**
+   * `task.state` as the server sends it (06 §3.3): `task_id` is the internal id
+   * and `external_task_id` is the platform id the panel scopes on. Both are
+   * present so the demo exercises the same shape as the live stream.
+   */
+  private taskStatePayload(task: { task_id: string; external_task_id?: string; status: string; progress: number; counts: TaskCounts }): Record<string, unknown> {
+    return {
+      task_id: task.task_id,
+      external_task_id: task.external_task_id,
+      status: task.status,
+      progress: task.progress,
+      counts: task.counts,
+    };
   }
 
   private handleHello(p: any): void {
@@ -192,7 +207,7 @@ export class MockWebSocket implements SocketLike {
     const task = this.world.tasks[0];
     if (task) {
       this.later(() => {
-        this.emit('task.state', { task_id: task.task_id, status: task.status, progress: task.progress, counts: task.counts }, this.nextEvent());
+        this.emit('task.state', this.taskStatePayload(task), this.nextEvent());
       }, 120);
     }
   }
@@ -258,7 +273,7 @@ export class MockWebSocket implements SocketLike {
         this.emit(step.type || 'item.updated', { item }, this.nextEvent());
         task!.counts = recount(this.world, task!);
         task!.progress = progressOf(task!);
-        this.emit('task.state', { task_id: task!.task_id, status: task!.status, progress: task!.progress, counts: task!.counts }, this.nextEvent());
+        this.emit('task.state', this.taskStatePayload(task!), this.nextEvent());
       }, step.at);
     }
   }
@@ -282,7 +297,7 @@ export class MockWebSocket implements SocketLike {
     if (task) {
       task.counts = recount(this.world, task);
       task.progress = progressOf(task);
-      this.emit('task.state', { task_id: task.task_id, status: task.status, progress: task.progress, counts: task.counts }, this.nextEvent());
+      this.emit('task.state', this.taskStatePayload(task), this.nextEvent());
       if (task.counts.queued + task.counts.verifying + task.counts.ready + task.counts.blocked === 0) {
         task.status = 'completed';
         this.emit('task.done', {

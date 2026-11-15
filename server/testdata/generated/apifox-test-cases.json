@@ -9,7 +9,7 @@
       "errors": 7,
       "parse": 6,
       "rest": 27,
-      "ws": 7
+      "ws": 8
     }
   },
   "cases": [
@@ -969,6 +969,27 @@
       "expected_status": "hello_ack",
       "assertions": [
         "payload.replay_truncated == true"
+      ]
+    },
+    {
+      "contract_id": "ws.task.state.external_id",
+      "group": "ws",
+      "doc": "06 §3.3、03 §8",
+      "name": "【契约】WS ws.task.state.external_id",
+      "description": "06 §3.3、03 §8 · task.state 必须同时带内部 task_id 与外部 external_task_id：拓展端按外部 id 判断事件属于哪个面板，只给内部 id 时两窗口会互相串台（B1）",
+      "request_type": "websocket",
+      "send": {
+        "payload": {
+          "task_id": "{{TASK_ID}}"
+        },
+        "type": "task.stop",
+        "v": 1
+      },
+      "expected_status": "task.state",
+      "assertions": [
+        "payload.task_id 是内部 task id（t_ 前缀），external_task_id 是平台 id 208272",
+        "拓展端按 external_task_id 归域：等值的事件才进入本面板",
+        "task.state 缺少 external_task_id 时无法与 item.* 事件的 task_id 对齐"
       ]
     }
   ]

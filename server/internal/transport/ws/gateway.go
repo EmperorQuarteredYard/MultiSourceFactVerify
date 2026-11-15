@@ -306,9 +306,12 @@ func (g *Gateway) publishTaskStateFor(ctx context.Context, t *store.Task) {
 		progress = float64(counts.Submitted+counts.Archived) / float64(counts.Total)
 	}
 	_, _ = g.Bus.Publish(ctx, t.UserID, "task.state", map[string]any{
-		"task_id":  t.PublicID,
-		"status":   t.Status,
-		"progress": progress,
+		// Same shape as the orchestrator's event: the panel scopes on the
+		// external id (03 §8).
+		"task_id":          t.PublicID,
+		"external_task_id": t.ExternalTaskID,
+		"status":           t.Status,
+		"progress":         progress,
 		"counts": map[string]int{
 			"total": counts.Total, "queued": counts.Queued, "verifying": counts.Verifying,
 			"ready": counts.Ready, "blocked": counts.Blocked, "failed": counts.Failed,

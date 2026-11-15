@@ -110,9 +110,57 @@
     return out;
   }
 
+  /**
+   * Every batch id visible in the page title/header, in document order.
+   *
+   * The header is the measured location (14 §1.1). The fallbacks exist only so
+   * a markup change degrades to "still readable" instead of "silently the wrong
+   * task"; they are capped so a huge page cannot make a read expensive.
+   */
+  function candidateTaskIds() {
+    var out = [];
+    var pattern = new RegExp(SEL.header.taskIdPattern, 'g');
+    var limit = SEL.header.fallbackLimit || 200;
+    var scanned = 0;
+
+    function scan(textValue) {
+      var m;
+      pattern.lastIndex = 0;
+      while ((m = pattern.exec(textValue)) !== null) {
+        var id = 'batch' + m[1];
+        if (out.indexOf(id) < 0) out.push(id);
+      }
+    }
+
+    var titles = SEL.header.title ? document.querySelectorAll(SEL.header.title) : [];
+    for (var i = 0; i < titles.length; i++) scan(text(titles[i]));
+
+    if (!out.length && SEL.header.fallbacks) {
+      for (var f = 0; f < SEL.header.fallbacks.length && scanned < limit; f++) {
+        var nodes = document.querySelectorAll(SEL.header.fallbacks[f]);
+        for (var n = 0; n < nodes.length && scanned < limit; n++) {
+          scanned += 1;
+          scan(text(nodes[n]));
+        }
+        if (out.length) break;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The task id for this panel (B1: it is the platform's own identifier).
+   *
+   * Order: page header → the sample page's data attribute → `/task/<id>` in the
+   * URL. Two different ids in the header is a markup the adapter does not
+   * understand, so it returns null instead of picking one; the caller logs
+   * `candidateTaskIds()` and refuses to submit.
+   */
   function readTaskId() {
-    // The platform keeps the task id in the URL (/task/208272) when there is no
-    // explicit field; the demo page also exposes it as a data attribute.
+    var found = candidateTaskIds();
+    if (found.length === 1) return found[0];
+    if (found.length > 1) return null;
+
     var attr = document.querySelector('[data-msfv-task-id]');
     if (attr) return attr.getAttribute('data-msfv-task-id');
     var m = /\/task\/([A-Za-z0-9_-]+)/.exec(location.pathname + location.hash);
@@ -421,6 +469,7 @@
   var adapter = {
     version: SEL.version,
     readTaskId: readTaskId,
+    candidateTaskIds: candidateTaskIds,
     readFactId: readFactId,
     readClaim: readClaim,
     writeResult: writeResult,
@@ -466,7 +515,8 @@
       // diagnosable from the panel without opening devtools.
       return {
         ready: isReady(), task_id: readTaskId(), fact_id: readFactId(), claim: readClaim(),
-        candidate_titles: candidateTitles(), selector_version: SEL.version,
+        candidate_titles: candidateTitles(), candidate_task_ids: candidateTaskIds(),
+        selector_version: SEL.version,
       };
     },
     read: function () {

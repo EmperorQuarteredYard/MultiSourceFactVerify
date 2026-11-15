@@ -1913,3 +1913,48 @@ Go 版本：本机 1.27.3，`go.mod` 要求 1.26.0，**不再需要** `GOTOOLCHA
 - P7 端到端验证用的临时库 `msfv_e2e` 已 `DROP DATABASE`；Redis 3 号库已 `FLUSHDB`；`:18089` 上的 API 进程已停止
 - 本轮 `contracttest` 照例 TRUNCATE 了 `msfv_contract` 并 FLUSHDB（Redis 15 号库）；开发库 `msfv` 未被写入
 - 临时文件统一放在仓库根目录的 `temp/`（已在工作区创建），推进过程结束后只保留该空目录
+
+### 2026-11-13 23:55 · 拓展端多开隔离：以 task_id 归域（B1、03 §8）
+
+**问题**：Chrome 侧边栏按窗口各开一个实例，同一账号的多条 `/ws` 共享一条用户级事件流
+（06 §3.2）。此前客户端不做归域，B 窗口会把 A 窗口的 `item.created` 当成当前条目，
+「提交并继续」时把 A 的结果回填进 B 绑定页。文档 03 §8 的「按来源窗口 + 目标 tab 过滤」
+没有实现，事件载荷里也没有面板标识。
+
+**task_id 的来源**：平台把任务 id 写在页面头部标题里
+（`快速模式自动化评测-事实校验主需_batch38_703_1113_万象`），前后缀逐任务变化。
+`readTaskId()` 改为正则 `_batch([0-9A-Za-z]+)_`，命中多个不同值或取不到时返回 `null`，
+不再回落到写死的 `208272`。
+
+| 改动 | 文件 |
+|---|---|
+| 选择器表加 `header`（版本 4→5），标题正则与兜底容器上限 | `extension/src/selectors.js` |
+| `readTaskId` 三级链 + `candidateTaskIds()`，`ready` 回包带候选 | `extension/src/claim-adapter.js` |
+| 样例页复刻标题结构，删掉 `data-msfv-task-id` | `extension/demo/platform.html` |
+| 归域纯函数：`eventTaskId` / `isOwnEvent` / `ownsItem` / `pickCurrent` / `clientMsgId` | `extension/sidepanel/src/scope.ts`（新增） |
+| 入口归域、出口断言、游标与离线队列改 `sessionStorage` | `extension/sidepanel/src/panel.ts` |
+| 工作台显示「其他窗口事件 n 条」 | `extension/sidepanel/src/views.tsx` |
+| `task.state` / `task.done` 增加 `external_task_id` | `orchestrator.go`、`service.go`、`ws/gateway.go` |
+| 06 §3.2/§3.3、03 §8、03 §2.2 选择器表、14 §1.1 | `docs/design/` |
+| mock 事件同形态 | `web/shared/mock/socket.ts` |
+
+要点：
+
+- 面板身份 = 页面标题里的 `batchN`；`task.state` 的 `task_id` 是内部 id，故新增
+  `external_task_id` 让两类事件能对齐（06 §3.3 的示例原先与实现矛盾，一并改正）
+- `currentItem()` 不再回落 `items[0]`，`sendFeedback` 接收所属条目而不是重新取「当前」
+- `client_msg_id` 带 task 前缀，两面板同毫秒提交不会撞幂等键
+- 两个窗口绑同一 `task_id` 视为配置错误：只记日志，不互斥
+
+**代码**：`extension/src/selectors.js`、`extension/src/claim-adapter.js`（`readTaskId` /
+`candidateTaskIds`）、`extension/sidepanel/src/scope.ts`、`extension/sidepanel/src/panel.ts`
+（`adoptTaskId` / `handleFrameRef` / `review` / `submitClaim` / `sendFeedback`）、
+`server/internal/orchestrator/orchestrator.go`（`publishTaskState` / `finishTask`）、
+`server/internal/service/service.go`（`publishTaskState`）、`server/internal/transport/ws/gateway.go`
+（`publishTaskStateFor`）
+
+**测试**：`extension/test/task-id.test.js` 7 条（标题提取、前后缀变化、多值返回 null、URL 兜底、
+样例页结构）；`web/test/scope.test.ts` 10 条（归域、出口断言、`task.state` 外部 id 优先、
+`clientMsgId` 区分面板）；`server/testdata/contracts/ws/task.state.external_id.json` 1 条契约
+（`contracttest` 通过）；`go test ./... -count=1` 全绿，`node --test`（extension）27 条、
+`npm test` 56 条通过 + 4 条 live 跳过

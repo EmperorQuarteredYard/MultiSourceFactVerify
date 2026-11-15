@@ -1,0 +1,42 @@
+{
+  "id": "ws.task.state.external_id",
+  "doc": "06 §3.3、03 §8",
+  "notes": "task.state 必须同时带内部 task_id 与外部 external_task_id：拓展端按外部 id 判断事件属于哪个面板，只给内部 id 时两窗口会互相串台（B1）",
+  "request": {
+    "type": "ws",
+    "send": {
+      "v": 1,
+      "type": "task.stop",
+      "payload": { "task_id": "$TASK_ID$" }
+    }
+  },
+  "fixtures": {
+    "users": [{ "email": "invitee@example.com", "authority": "cobuilder" }],
+    "tasks": [{ "external_task_id": "208272", "source": "page", "items": 1 }],
+    "items": [{ "task_id": "208272", "fact_id": "N0021", "status": "blocked" }],
+    "credits": 100
+  },
+  "expected": {
+    "status": "task.state",
+    "body": {
+      "v": 1,
+      "type": "task.state",
+      "event_id": "<event_id>",
+      "ts": "<iso8601>",
+      "payload": {
+        "task_id": "<task_id>",
+        "external_task_id": "208272",
+        "status": "<string>",
+        "progress": 0,
+        "counts": {
+          "total": 1, "submitted": 0, "archived": 0
+        }
+      }
+    },
+    "assertions": [
+      "payload.task_id 是内部 task id（t_ 前缀），external_task_id 是平台 id 208272",
+      "拓展端按 external_task_id 归域：等值的事件才进入本面板",
+      "task.state 缺少 external_task_id 时无法与 item.* 事件的 task_id 对齐"
+    ]
+  }
+}

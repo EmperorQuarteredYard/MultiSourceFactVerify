@@ -533,9 +533,14 @@ func (o *Orchestrator) publishTaskState(ctx context.Context, taskID int64) {
 		progress = float64(counts.Submitted+counts.Archived) / float64(counts.Total)
 	}
 	_, _ = o.opts.Bus.Publish(ctx, task.UserID, "task.state", map[string]any{
-		"task_id":  task.PublicID,
-		"status":   task.Status,
-		"progress": progress,
+		// `task_id` is the internal id; `external_task_id` is the platform id the
+		// item DTO calls `task_id` (B1). The side panel scopes events by the
+		// external id, so a task.state without it cannot be attributed to the
+		// right panel when two are open (03 §8).
+		"task_id":          task.PublicID,
+		"external_task_id": task.ExternalTaskID,
+		"status":           task.Status,
+		"progress":         progress,
 		"counts": map[string]int{
 			"total": counts.Total, "queued": counts.Queued, "verifying": counts.Verifying,
 			"ready": counts.Ready, "blocked": counts.Blocked, "failed": counts.Failed,
@@ -562,7 +567,8 @@ func (o *Orchestrator) finishTask(ctx context.Context, task *store.Task, counts 
 	}
 	task.Status = enum.TaskCompleted
 	_, _ = o.opts.Bus.Publish(ctx, task.UserID, "task.done", map[string]any{
-		"task_id": task.PublicID,
+		"task_id":          task.PublicID,
+		"external_task_id": task.ExternalTaskID,
 		"summary": map[string]int{
 			"total":     counts.Total,
 			"failed":    counts.Failed,
@@ -610,8 +616,8 @@ func (o *Orchestrator) userView(ctx context.Context, it *store.Item) (*item.User
 			return v, ok
 		}),
 		Explanation:   it.Explanation,
-		EvidenceLinks:  item.FlattenLinks(&ill, isUnrelated),
-		Version:        it.Version,
+		EvidenceLinks: item.FlattenLinks(&ill, isUnrelated),
+		Version:       it.Version,
 	}
 	if t, err := o.opts.DB.TaskByID(ctx, it.TaskID); err == nil {
 		view.TaskID = t.ExternalTaskID

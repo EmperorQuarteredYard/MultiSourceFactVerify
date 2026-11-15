@@ -482,3 +482,7 @@ X-Api-Key: {{API_KEY}}
 ### [websocket] ws.reconnect.truncated · 06 §3.2
 # .http 不支持 WebSocket；该契约由 Go 自动化测试覆盖。
 # 期望事件：hello_ack
+
+### [websocket] ws.task.state.external_id · 06 §3.3、03 §8
+# .http 不支持 WebSocket；该契约由 Go 自动化测试覆盖。
+# 期望事件：task.state

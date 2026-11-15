@@ -29,6 +29,31 @@
 
 取值失败时不抛错：返回 `null`，并把页面上见到的所有候选标题写进日志，供运营反馈。
 
+## 1.1 页面标题与 task_id
+
+`task_id` 不在任何表单控件里，而是**页面头部标题文本中的一段**。实测结构：
+
+```html
+<span class="ant-page-header-heading-title css-qifyub"><div><span data-spm-anchor-id="…">快速模式自动化评测-事实校验主需_batch38_703_1113_万象</span><span><span aria-describedby=":rg:" data-spm-anchor-id="…">/53ff</span></span></div></span>
+```
+
+| 观察 | 结论 |
+|---|---|
+| 批次标识形如 `_batch38_` | 用正则 `_batch([0-9A-Za-z]+)_` 提取，取回 `batch38`（含 `batch` 前缀） |
+| 前缀 `快速模式自动化评测-事实校验主需_` 与后缀 `703_1113_万象` **每个任务都会变** | 不得全等匹配整串，只能按正则取中间段 |
+| `data-spm-anchor-id`、`css-qifyub` 是埋点属性与生成类名 | 不得作为选择器；改版即变（与 §1 的「不用 `css-qifyub`」同一条纪律） |
+| 标题只应出现一个 batch 段 | 命中 2 个及以上不同值时视为结构不认识：返回 `null`，把候选写进日志，不猜 |
+
+**取值顺序**（`extension/src/claim-adapter.js` 的 `readTaskId`）：
+
+1. `.ant-page-header-heading-title` 内的 `_batch<token>_`（主路径）；
+2. 兜底容器（`h1`–`h3`、`[class*="page-title"]`、`[class*="heading-title"]`，上限 200 个节点）；
+3. 样例页的 `[data-msfv-task-id]`；
+4. URL `/task/<id>`（不是平台保证的行为，仅兜底）。
+
+取不到时返回 `null`，**不得填入任何默认值**：拓展端以 `task_id` 判定事件归属与回填目标，
+一个写死的 id 会让两个窗口串台（03 §8）。
+
 ## 2. 表单控件
 
 控件用固定 `id` 定位，不依赖类名：
@@ -159,7 +184,7 @@ sidepanel 据此提示「回填失败：<字段名>」。
 | 提交按钮 | 文本全等 + 三类候选 | 文本全等（同类） |
 | 提交生效判据 | 5 条任一 | 只 `click()` 后返回（缺判据） |
 | 写入后比对 | 逐字段比对 + 重写 | 无 |
-| `task_id` | 手工填写 | 尝试从 URL 解析 `/task/<id>` |
+| `task_id` | 手工填写 | **页面标题 `_batch<token>_` 自动提取**（§1.1；URL `/task/<id>` 与 `[data-msfv-task-id]` 仅兜底） |
 
 **包含匹配是有意的**：标题里偶有多余字符时全等会失效，而包含匹配对本项目的三类标题
 （`Fact_ID` / `待改写事实点` / `完整Query`）不会误命中。若平台新增同名近似的卡片，需改回全等。

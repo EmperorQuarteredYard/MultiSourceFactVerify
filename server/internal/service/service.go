@@ -302,9 +302,12 @@ func (s *Service) publishTaskState(ctx context.Context, t *store.Task) {
 		progress = float64(counts.Submitted+counts.Archived) / float64(counts.Total)
 	}
 	_, _ = s.Bus.Publish(ctx, t.UserID, "task.state", map[string]any{
-		"task_id":  t.PublicID,
-		"status":   t.Status,
-		"progress": progress,
+		// See orchestrator.publishTaskState: the external id is what the panel
+		// scopes on (03 §8).
+		"task_id":          t.PublicID,
+		"external_task_id": t.ExternalTaskID,
+		"status":           t.Status,
+		"progress":         progress,
 		"counts": map[string]int{
 			"total": counts.Total, "queued": counts.Queued, "verifying": counts.Verifying,
 			"ready": counts.Ready, "blocked": counts.Blocked, "failed": counts.Failed,

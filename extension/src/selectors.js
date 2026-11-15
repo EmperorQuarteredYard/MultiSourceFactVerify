@@ -16,7 +16,20 @@
   'use strict';
 
   var SELECTORS = {
-    version: 4,
+    version: 5,
+    // 14 §1.1: the task id lives in the page header title text, e.g.
+    // `快速模式自动化评测-事实校验主需_batch38_703_1113_万象`. Both the prefix and
+    // the suffixes change per batch, so only the `_batch<token>_` span is
+    // matched. `data-spm-anchor-id` and classes like `css-qifyub` are generated
+    // and must not be selected on.
+    header: {
+      title: '.ant-page-header-heading-title',
+      // Last-resort containers. They are scanned in document order, capped, and
+      // only when `header.title` finds nothing.
+      fallbacks: ['h1', 'h2', 'h3', '[class*="page-title"]', '[class*="heading-title"]'],
+      fallbackLimit: 200,
+      taskIdPattern: '_batch([0-9A-Za-z]+)_',
+    },
     cards: {
       root: '.ant-pro-card',
       // 14 §1: the container, and the text node inside it. `titleText` is tried

@@ -14,6 +14,7 @@ import { createAppClient, type AppClient } from '../../../web/shared/api/app';
 import { createStore } from '../../../web/shared/api/transport';
 import type { SocketLike } from '../../../web/shared/mock/socket';
 import { makePageBridge, type PageBridge, type ProbeResult } from './bridge';
+import { clientMsgId, eventItemId, eventTaskId, isOwnEvent, ownsItem, pickCurrent } from './scope';
 
 // 03 §3.1: reconnect backoff, in milliseconds.
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000, 30000];
@@ -38,6 +39,7 @@ export interface PanelItem {
 
 export interface PanelTask {
   task_id: string;
+  external_task_id?: string;
   status: string;
   progress: number;
   counts: { total: number; submitted: number; archived: number };
@@ -69,6 +71,10 @@ export interface PanelState {
   targetWindowId: number | null;
   editing: string | null;
   evidenceGroups: Array<{ title: string; collapsed: boolean }>;
+  /** The task this panel works on (B1); events and writes of other tasks are dropped. */
+  panelTaskId: string | null;
+  /** Events seen for other tasks, i.e. other panels on the same account. */
+  foreignEvents: number;
 }
 
 export interface Prefs {
@@ -87,20 +93,82 @@ const DEFAULT_PREFS: Prefs = {
   mode: 'demo',
   baseUrl: 'http://127.0.0.1:18080',
   appKey: 'ak_live_demo',
-  taskId: '208272',
+  // Empty on purpose: the task id is read from the page header (14 §1.1). A
+  // hardcoded default would make two panels share one task and defeat the
+  // per-task scoping in `scope.ts`.
+  taskId: '',
   rigor: 'full',
   source: 'page',
   lastEventId: 0,
 };
 
-/** Persisted prefs: localStorage in a page, chrome.storage in the extension. */
+/** Persisted prefs: localStorage in a page (the extension shares one origin). */
 function loadPrefs(): Prefs {
   try {
     const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem('msfv.panel.prefs');
-    return raw ? { ...DEFAULT_PREFS, ...JSON.parse(raw) } : { ...DEFAULT_PREFS };
+    const merged = raw ? { ...DEFAULT_PREFS, ...JSON.parse(raw) } : { ...DEFAULT_PREFS };
+    // Per-panel state never comes from the shared store.
+    delete merged.pendingFeedback;
+    merged.lastEventId = 0;
+    return merged;
   } catch {
     return { ...DEFAULT_PREFS };
   }
+}
+
+/**
+ * Per-panel state store (03 §8).
+ *
+ * `sessionStorage` is one store per side panel document, so two panels holding
+ * different tasks cannot advance each other's cursor or flush each other's
+ * offline feedback queue — both of which `localStorage` used to cause.
+ */
+const panelStore = {
+  get(key: string): string | null {
+    try {
+      return typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string): void {
+    try {
+      if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(key, value);
+    } catch {
+      // a private window: the panel still works, it just replays on reload
+    }
+  },
+};
+
+/** The event cursor, keyed by task so switching tabs back resumes that task. */
+const cursorStore = {
+  key(taskId: string | null): string {
+    return `msfv.panel.cursor.${taskId || 'none'}`;
+  },
+  get(taskId: string | null): number {
+    const raw = panelStore.get(cursorStore.key(taskId));
+    const n = raw ? Number(raw) : 0;
+    return Number.isFinite(n) ? n : 0;
+  },
+  set(taskId: string | null, eventId: number): void {
+    panelStore.set(cursorStore.key(taskId), String(eventId));
+  },
+};
+
+const QUEUE_KEY = 'msfv.panel.pendingFeedback';
+
+function loadQueue(): unknown[] {
+  try {
+    const raw = panelStore.get(QUEUE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveQueue(queue: unknown[]): void {
+  panelStore.set(QUEUE_KEY, JSON.stringify(queue));
 }
 
 function savePrefs(prefs: Prefs): void {
@@ -115,6 +183,10 @@ export interface PanelApi extends PanelState {
   app: AppClient;
   prefs: Prefs;
   setPrefs(next: Partial<Prefs>): void;
+  /** Appends one payload to the per-panel offline feedback queue. */
+  enqueueFeedback(payload: unknown): void;
+  /** Empties the offline queue after it has been re-sent. */
+  clearPendingFeedback(): void;
   setPane(pane: Pane): void;
   log(level: string, msg: string): void;
   connect(): void;
@@ -124,7 +196,7 @@ export interface PanelApi extends PanelState {
   submitClaim(): Promise<void>;
   review(action: 'continue' | 'stop'): Promise<void>;
   patchItem(itemId: string, body: Record<string, unknown>): Promise<void>;
-  sendFeedback(evidence: any, feedback: string, reason?: string): void;
+  sendFeedback(evidence: any, feedback: string, reason?: string, owner?: PanelItem | null): void;
   selectItem(itemId: string): void;
   toggleQueue(): void;
   setEditing(itemId: string | null): void;
@@ -134,6 +206,8 @@ export interface PanelApi extends PanelState {
   refreshGroups(): Promise<void>;
   currentItem(): PanelItem | null;
   currentTaskId(): string | null;
+  /** Reads the bound page and adopts its task id as this panel's scope. */
+  adoptTaskId(taskId?: string | null, force?: boolean): void;
   setFrame(el: HTMLIFrameElement | null): void;
   bridge: PageBridge;
 }
@@ -146,7 +220,7 @@ export function usePanel(): PanelApi {
     phase: 'connecting',
     detail: '初始化…',
     connected: false,
-    lastEventId: loadPrefs().lastEventId,
+    lastEventId: cursorStore.get(null),
     hello: null,
     task: null,
     items: [],
@@ -161,6 +235,8 @@ export function usePanel(): PanelApi {
     targetWindowId: null,
     editing: null,
     evidenceGroups: [],
+    panelTaskId: null,
+    foreignEvents: 0,
   }));
 
   const app = useMemo(() => {
@@ -176,7 +252,8 @@ export function usePanel(): PanelApi {
   prefsRef.current = prefs;
   const stateRef = useRef(state);
   stateRef.current = state;
-  const sendFeedbackRef = useRef<((evidence: any, feedback: string, reason?: string) => void) | null>(null);
+  const sendFeedbackRef = useRef<((evidence: any, feedback: string, reason?: string, owner?: PanelItem | null) => void) | null>(null);
+  const adoptTaskIdRef = useRef<(taskId?: string | null, force?: boolean) => void>(() => undefined);
   // The socket callbacks are created once; they read the latest handler here.
   const handleFrameRef = useRef<(frame: any) => void>(() => undefined);
 
@@ -199,6 +276,21 @@ export function usePanel(): PanelApi {
     });
   }, []);
 
+  // The offline feedback queue is per panel (sessionStorage), for the same
+  // reason as the cursor: `localStorage` is shared by every panel window, so a
+  // queue written by one panel would be flushed — and cleared — by another.
+  const enqueueFeedback = useCallback((payload: unknown) => {
+    const queued = [...loadQueue(), payload];
+    saveQueue(queued);
+    setPrefsState((prev) => ({ ...prev, pendingFeedback: queued }));
+    return queued.length;
+  }, []);
+
+  const clearPendingFeedback = useCallback(() => {
+    saveQueue([]);
+    setPrefsState((prev) => ({ ...prev, pendingFeedback: [] }));
+  }, []);
+
   const bridge = useMemo(
     () =>
       makePageBridge({
@@ -209,14 +301,17 @@ export function usePanel(): PanelApi {
     [prefs.mode],
   );
 
+  // 03 §8: the panel works on one task. `pickCurrent` never falls back to
+  // another task's item, which is what a plain `|| items[0]` did.
   const currentItem = useCallback((): PanelItem | null => {
     const s = stateRef.current;
-    return s.items.find((it) => it.item_id === s.currentId) || s.items[0] || null;
+    return pickCurrent({ taskId: s.panelTaskId, items: s.items, currentId: s.currentId });
   }, []);
 
   const currentTaskId = useCallback((): string | null => {
     const s = stateRef.current;
-    if (s.task?.task_id) return s.task.task_id;
+    if (s.panelTaskId) return s.panelTaskId;
+    if (s.task?.external_task_id) return s.task.external_task_id;
     const it = currentItem();
     return it ? it.task_id : null;
   }, [currentItem]);
@@ -261,7 +356,7 @@ export function usePanel(): PanelApi {
         v: 1,
         type: 'probe.report',
         payload: {
-          client_msg_id: `cm_probe_${ev.content_id}_${Date.now()}`,
+          client_msg_id: clientMsgId(item.task_id, 'probe', Date.now(), ev.content_id),
           item_id: item.item_id,
           results: [{ content_id: ev.content_id, page_state: pageState || '', hit_result: hit || '' }],
         },
@@ -273,6 +368,9 @@ export function usePanel(): PanelApi {
   const probeEvidence = useCallback(
     (item: PanelItem | undefined) => {
       if (!item || !item.illusion) return;
+      // 03 §8: an item of another task is another panel's work; probing it would
+      // paint this panel's evidence list with rows it cannot submit.
+      if (!ownsItem({ taskId: stateRef.current.panelTaskId, items: stateRef.current.items }, item)) return;
       const sections = item.illusion.content || [];
       for (const section of sections) {
         for (const ev of section.verification_note?.content || []) {
@@ -283,12 +381,15 @@ export function usePanel(): PanelApi {
           bridge
             .probe({ content_id: ev.content_id, link: ev.link, raw_key_text: raw })
             .then((value) => {
+              // A late probe result must not repaint the panel after the scope
+              // changed (task switch): its content_id belongs to the old item.
+              if (stateRef.current.panelTaskId !== item.task_id) return;
               setState((prev) => ({ ...prev, probe: { ...prev.probe, [ev.content_id]: value } }));
               log('info', `探测 ${ev.link} → ${value.state} / ${value.hit?.result || 'n/a'}`);
               // 03 §4.5: body red → prefix red → auto-unrelated, but manual
               // feedback always wins.
               if (value.hit?.result === 'none' && ev.feedback === 'unreviewed') {
-                sendFeedbackRef.current?.(ev, 'unrelated', 'page_error');
+                sendFeedbackRef.current?.(ev, 'unrelated', 'page_error', item);
                 log('warn', `自动置无关（page_error）：${ev.content_id}`);
               }
               reportProbe(item, ev, value);
@@ -306,6 +407,36 @@ export function usePanel(): PanelApi {
     [bridge, log, reportProbe],
   );
 
+  /**
+   * Adopt a task id as this panel's scope (03 §8).
+   *
+   * `force` is false when the id comes from a server push: that can only
+   * confirm a scope, never move the panel onto another task. Switching tasks
+   * clears the local view — an item of the previous task must not stay
+   * selectable, or the next write would land on the new page.
+   */
+  const adoptTaskId = useCallback((taskId?: string | null, force = true) => {
+    const next = (taskId || '').trim();
+    if (!next) return;
+    const prev = stateRef.current.panelTaskId;
+    if (prev === next) return;
+    if (prev && !force) return;
+    setState((s) => ({
+      ...s,
+      panelTaskId: next,
+      items: [],
+      currentId: null,
+      probe: {},
+      task: null,
+      editing: null,
+      lastStats: null,
+    }));
+    log('info', `本面板任务：${next}${prev ? `（原 ${prev}）` : ''}`);
+  }, [log]);
+
+  // The socket callback is installed once; it reaches the latest handler here.
+  adoptTaskIdRef.current = adoptTaskId;
+
   const refreshStats = useCallback(() => {
     const task = currentTaskId();
     if (!task) return;
@@ -321,7 +452,27 @@ export function usePanel(): PanelApi {
       seenEvents.current.add(frame.event_id);
       const lastEventId = Math.max(stateRef.current.lastEventId, frame.event_id);
       patch({ lastEventId });
-      setPrefs({ lastEventId });
+      cursorStore.set(stateRef.current.panelTaskId, lastEventId);
+    }
+    // 03 §8: every user connection shares one event stream (06 §3.2), so an
+    // event must be claimed before it is applied. `hello_ack` and `pong` carry
+    // no task and are always this connection's own; `error` without a task id
+    // is claimed only through a known item id (see `scope.ts`).
+    const appliesToThisConnection = frame.type === 'hello_ack' || frame.type === 'pong';
+    if (!appliesToThisConnection) {
+      const s = stateRef.current;
+      const scope = { taskId: s.panelTaskId, items: s.items };
+      const taskId = eventTaskId(frame);
+      if (!isOwnEvent(scope, frame)) {
+        const label = taskId || eventItemId(frame);
+        if (taskId && taskId !== s.panelTaskId) {
+          setState((prev) => ({ ...prev, foreignEvents: prev.foreignEvents + 1 }));
+          log('debug', `忽略其他任务的 ${frame.type}（${label}）`);
+        } else {
+          log('debug', `丢弃来源不明的 ${frame.type}（${label || '无标识'}）`);
+        }
+        return;
+      }
     }
     switch (frame.type) {
       case 'hello_ack':
@@ -353,7 +504,11 @@ export function usePanel(): PanelApi {
         }
         break;
       case 'task.state':
+        // `task_id` here is the internal id; `external_task_id` is the one the
+        // panel scopes on (06 §3.3). Keep both: the stop button needs the id
+        // the gateway accepts, and the UI shows the platform id.
         patch({ task: frame.payload });
+        if (frame.payload?.external_task_id) adoptTaskIdRef.current(frame.payload.external_task_id, false);
         break;
       case 'task.done':
         log('ok', `任务完成：${JSON.stringify(frame.payload.summary)}`);
@@ -397,6 +552,10 @@ export function usePanel(): PanelApi {
     socket.onopen = () => {
       log('info', `WS 已连接${cfg.live ? `（${cfg.wsUrl}）` : ''}`);
       backoff = 0;
+      // 03 §8 / Q4: the id cursor only makes sense for the task this panel
+      // works on. Until the page has been read there is no task, so keep 0: the
+      // panel then restores from `GET /tasks/{id}/items` once it adopts one.
+      stateRef.current.lastEventId = cursorStore.get(stateRef.current.panelTaskId);
       socket.send(
         JSON.stringify({
           v: 1,
@@ -435,23 +594,26 @@ export function usePanel(): PanelApi {
   }, [app, log, patch]);
 
   const sendFeedback = useCallback(
-    (evidence: any, feedback: string, reason?: string) => {
-      const it = currentItem();
-      if (!it) return;
+    (evidence: any, feedback: string, reason?: string, owner?: PanelItem | null) => {
+      // 03 §4.5: manual feedback wins. The row must belong to the item the user
+      // is looking at, so the owner is passed in rather than re-derived from
+      // `currentItem()` — by the time an async probe resolves, the panel may
+      // already be showing another item.
+      const it = owner ?? currentItem();
+      if (!it || !ownsItem({ taskId: stateRef.current.panelTaskId, items: stateRef.current.items }, it)) return;
       evidence.feedback = feedback;
       const payload = { item_id: it.item_id, content_id: evidence.content_id, feedback, reason: reason || 'manual' };
       if (!stateRef.current.connected) {
         // 03 §3.3: feedback queues locally while offline.
-        const queued = [...(prefsRef.current.pendingFeedback || []), payload];
-        setPrefs({ pendingFeedback: queued });
-        log('warn', `断线：反馈已本地暂存（${queued.length} 条待补传）`);
+        const queued = enqueueFeedback(payload);
+        log('warn', `断线：反馈已本地暂存（${queued} 条待补传）`);
         return;
       }
       api('POST', '/feedback', { items: [payload] })
         .then(() => log('ok', `反馈已提交：${evidence.content_id} → ${feedback}`))
         .catch((e: any) => log('err', `反馈失败：${e.message}`));
     },
-    [api, currentItem, log, setPrefs],
+    [api, currentItem, enqueueFeedback, log],
   );
   sendFeedbackRef.current = sendFeedback;
 
@@ -463,7 +625,18 @@ export function usePanel(): PanelApi {
     // 03 §7.2 step 1: read the bound tab first, submit what the page shows, then
     // let the answer flow back.
     const page = (await bridge.read().catch(() => ({}))) as Record<string, string | undefined>;
-    const taskId = page.task_id || prefsRef.current.taskId || '208272';
+    // The task id is what scopes this panel (03 §8). It comes from the page
+    // header (14 §1.1); the config field is only a manual fallback, and an
+    // empty value is a hard stop rather than a made-up id that would make this
+    // panel's events indistinguishable from another panel's.
+    const taskId = page.task_id || prefsRef.current.taskId || '';
+    if (!taskId) {
+      log('err', '未读到 task_id：检查是否绑定作业平台页面，或在配置区填写');
+      patch({ detail: '未读到 task_id，禁止提交' });
+      return;
+    }
+    adoptTaskId(taskId);
+    const previousTask = stateRef.current.panelTaskId;
     const factId = page.fact_id || `N${String(Date.now()).slice(-4)}`;
     let claim = page.claim || '';
     if (!claim) {
@@ -478,7 +651,9 @@ export function usePanel(): PanelApi {
       v: 1,
       type: 'claim.submit',
       payload: {
-        client_msg_id: `cm_${Date.now()}`,
+        // 03 §8: the idem key is scoped per task so two panels submitting in the
+        // same millisecond cannot replay each other's batch.
+        client_msg_id: clientMsgId(taskId || previousTask || 'panel', 'claim', Date.now(), Math.random().toString(36).slice(2, 8)),
         source: prefsRef.current.source,
         page: {
           url: stateRef.current.targetTabUrl || location.href,
@@ -489,13 +664,19 @@ export function usePanel(): PanelApi {
     });
     log('info', `claim.submit ${taskId}/${factId}（${prefsRef.current.rigor}）`);
     patch({ detail: `已提交 ${factId}，等待核查结果` });
-  }, [app, bridge, log, patch, send]);
+  }, [app, bridge, log, patch, send, adoptTaskId]);
 
   const review = useCallback(
     async (action: 'continue' | 'stop') => {
       const it = currentItem();
       if (!stateRef.current.connected) return log('err', '断线时禁止提交');
       if (!it) return log('err', '没有待确认条目');
+      // 03 §8: this panel writes into the tab it bound, so it may only submit an
+      // item of its own task. Without this check a second panel sharing the
+      // account could write the other task's result into this page.
+      if (!ownsItem({ taskId: stateRef.current.panelTaskId, items: stateRef.current.items }, it)) {
+        return log('err', `条目 ${it.item_id} 不属于本面板任务 ${stateRef.current.panelTaskId || '（未读取）'}，拒绝回填`);
+      }
       if (stateRef.current.reviewBusy) return;
       patch({ reviewBusy: true });
 
@@ -521,6 +702,14 @@ export function usePanel(): PanelApi {
           // 14 §4: the click did not take effect; keep the evidence on screen.
           patch({ reviewBusy: false, detail: `平台未确认提交（${submitRes.reason || '无变化'}）` });
           log('warn', `点击后 3 秒内未见平台变化：${submitRes.reason || 'no_change'}，保留本轮证据`);
+          return;
+        }
+        // 03 §8: the scope may have moved while the page write was in flight. If
+        // it did, the click landed on a page this item no longer belongs to;
+        // report the platform-side outcome but do not mark the item reviewed.
+        if (stateRef.current.panelTaskId !== it.task_id) {
+          patch({ reviewBusy: false });
+          log('warn', `回填期间任务已切换（${it.task_id} → ${stateRef.current.panelTaskId}），本轮不上报 item.review`);
           return;
         }
         // external_action reports the platform-side outcome; a failed write
@@ -552,6 +741,16 @@ export function usePanel(): PanelApi {
     [api, log, patch, upsertItem],
   );
 
+  const readTaskIdFromPage = useCallback(async (): Promise<string | null> => {
+    if (!stateRef.current.targetTabId) return null;
+    try {
+      const page = (await bridge.read()) as { task_id?: string };
+      return page.task_id || null;
+    } catch {
+      return null;
+    }
+  }, [bridge]);
+
   const bindTargetTab = useCallback(async () => {
     const chrome = (globalThis as { chrome?: any }).chrome;
     if (!chrome?.runtime?.sendMessage) return;
@@ -566,7 +765,12 @@ export function usePanel(): PanelApi {
         resolve();
       });
     });
-  }, [log, patch]);
+    // 03 §8: the bound tab decides which task this panel owns. Adopting it right
+    // away (before the first submit) is what keeps two panels apart.
+    const taskId = await readTaskIdFromPage();
+    if (taskId) adoptTaskId(taskId);
+    else log('warn', '页面上未读到 task_id：开始抢题时会再次读取');
+  }, [adoptTaskId, log, patch, readTaskIdFromPage]);
 
   const brokerPage = useCallback(
     (kind: string, payload: Record<string, unknown>): Promise<any> =>
@@ -602,6 +806,12 @@ export function usePanel(): PanelApi {
     async (item: PanelItem) => {
       if (!stateRef.current.targetTabId) {
         log('warn', '未绑定目标标签页：先点「绑定当前标签页」');
+        return;
+      }
+      // 03 §8: group names are `第{fact_id}号`, and two tasks can carry the same
+      // fact_id. Opening another task's group would rearrange this window.
+      if (!ownsItem({ taskId: stateRef.current.panelTaskId, items: stateRef.current.items }, item)) {
+        log('warn', `条目 ${item.item_id} 不属于本面板任务，未打开证据组`);
         return;
       }
       // 03 §6: only related / unreviewed links are opened.
@@ -677,12 +887,13 @@ export function usePanel(): PanelApi {
     return () => clearInterval(timer);
   }, [log, send]);
 
-  // Flush queued feedback once reconnected (03 §3.3).
+  // Flush queued feedback once reconnected (03 §3.3). The queue is this panel's
+  // own (sessionStorage), so flushing it cannot drop another panel's rows.
   useEffect(() => {
     const timer = setInterval(() => {
-      const queued = prefsRef.current.pendingFeedback || [];
+      const queued = loadQueue();
       if (stateRef.current.phase !== 'online' || !queued.length) return;
-      setPrefs({ pendingFeedback: [] });
+      clearPendingFeedback();
       for (const fb of queued) {
         api('POST', '/feedback', { items: [fb] })
           .then(() => log('ok', `补传反馈 ${(fb as any).content_id}`))
@@ -698,6 +909,8 @@ export function usePanel(): PanelApi {
     app,
     prefs,
     setPrefs,
+    enqueueFeedback,
+    clearPendingFeedback,
     setPane: (pane) => patch({ pane }),
     log,
     connect,
@@ -724,6 +937,7 @@ export function usePanel(): PanelApi {
     refreshGroups,
     currentItem,
     currentTaskId,
+    adoptTaskId,
     setFrame: (el) => {
       frameRef.current = el;
     },

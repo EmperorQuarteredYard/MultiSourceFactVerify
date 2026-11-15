@@ -246,6 +246,11 @@ export function WorkbenchPane({ panel }: { panel: PanelApi }) {
           <span className="spacer" />
           <span className="small muted">任务 {panel.currentTaskId() || '—'}</span>
         </div>
+        {panel.foreignEvents > 0 && (
+          <p className="small faint">
+            同账号其他窗口的事件 {panel.foreignEvents} 条（不属于本任务，已忽略）
+          </p>
+        )}
         <div className="progress" style={{ marginTop: 6 }}>
           <i style={{ width: `${Math.round(progress * 100)}%` }} />
         </div>
