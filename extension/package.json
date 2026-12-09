@@ -1,8 +1,0 @@
-{
-  "name": "msfv-extension",
-  "private": true,
-  "description": "多源事实核验 Chrome 拓展（MV3）",
-  "scripts": {
-    "test": "node --test"
-  }
-}

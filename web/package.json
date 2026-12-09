@@ -1,9 +1,0 @@
-{
-  "name": "@msfv/web",
-  "private": true,
-  "type": "module",
-  "description": "多源事实核验前端共享层：请求层、契约类型、演示 adapter、基础组件",
-  "scripts": {
-    "gen:types": "node ../tools/build-web-types.js"
-  }
-}
