@@ -1,0 +1,30 @@
+{
+  "id": "rest.tasks.retry.ok",
+  "doc": "confirm_queued 可人工重试，返回剩余额度",
+  "seed": {
+    "users": [{ "email": "retry1@example.com", "password": "Passw0rd!" }],
+    "results": [{ "email": "retry1@example.com", "batch_id": "r1", "fact_id": "N0001",
+                  "adoption_status": "undetermined", "explanation": "证据不足" }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "retry1@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "r1", "batch_name": "重试批次一" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/r1/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } },
+    { "method": "GET", "path": "$BASE_URL$/api/v1/tasks?batch_id=r1&fact_id=N0001",
+      "headers": { "Authorization": "Bearer $ACCESS$" }, "store": { "TASK": "data.task_id" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/tasks/$TASK$/retry",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "reason": "证据不足" }
+  },
+  "expected": { "status": 202, "body": { "code": "OK", "message": "已重新入队", "data": {
+    "task_id": "at_<string>", "status": "verify_queued", "manual_retry_count": 1,
+    "quota": { "task_remaining": 2, "user_remaining": 9 } } } }
+}

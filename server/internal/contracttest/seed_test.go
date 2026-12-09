@@ -81,6 +81,16 @@ func applySeed(repo *repository.Repository, s *Seed) error {
 // applySeedResults 给已存在的标注任务挂一条当前版本结果与证据。
 func applySeedResults(repo *repository.Repository, s *Seed) error {
 	ctx := context.Background()
+	for _, ru := range s.RetryUsage {
+		var user repository.User
+		if err := repo.DB.WithContext(ctx).Where("email = ?", ru.Email).First(&user).Error; err != nil {
+			return err
+		}
+		if err := repo.RetryQuotas().SeedUsed(ctx, user.ID, utils.RealClock{}.Now(), ru.UsedCount); err != nil {
+			return err
+		}
+	}
+
 	for _, sr := range s.Results {
 		var user repository.User
 		if err := repo.DB.WithContext(ctx).Where("email = ?", sr.Email).First(&user).Error; err != nil {
@@ -144,7 +154,8 @@ func applySeedResults(repo *repository.Repository, s *Seed) error {
 		}
 		if sr.Attempt == 0 {
 			if err := repo.DB.WithContext(ctx).Model(&repository.AnnotationTask{}).Where("id = ?", task.ID).
-				Updates(map[string]any{"stage": enum.StageForStatus(status), "status": status}).Error; err != nil {
+				Updates(map[string]any{"stage": enum.StageForStatus(status), "status": status,
+					"manual_retry_count": sr.ManualRetries}).Error; err != nil {
 				return err
 			}
 		}

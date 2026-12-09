@@ -56,5 +56,7 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 		api.PATCH("/tasks/:task", task.Patch)
 		api.DELETE("/tasks/:task", task.Delete)
 		api.GET("/tasks/:task/versions", task.Versions)
+		api.POST("/tasks/:task/retry", task.Retry)
+		api.POST("/tasks/:task/recheck", task.Recheck)
 	}
 }

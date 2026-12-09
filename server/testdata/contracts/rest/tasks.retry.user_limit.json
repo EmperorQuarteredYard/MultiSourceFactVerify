@@ -1,0 +1,28 @@
+{
+  "id": "rest.tasks.retry.user_limit",
+  "doc": "用户级当日额度耗尽返回 scope=user",
+  "seed": {
+    "users": [{ "email": "retry3@example.com", "password": "Passw0rd!" }],
+    "results": [{ "email": "retry3@example.com", "batch_id": "r3", "fact_id": "N0001",
+                  "adoption_status": "undetermined", "explanation": "失败", "status": "verify_failed" }],
+    "retry_usage": [{ "email": "retry3@example.com", "used_count": 1000 }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "retry3@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "r3", "batch_name": "重试批次三" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/r3/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } },
+    { "method": "GET", "path": "$BASE_URL$/api/v1/tasks?batch_id=r3&fact_id=N0001",
+      "headers": { "Authorization": "Bearer $ACCESS$" }, "store": { "TASK": "data.task_id" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/tasks/$TASK$/retry",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 409, "body": { "code": "E_RETRY_LIMIT", "data": { "scope": "user" } } }
+}

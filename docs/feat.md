@@ -120,3 +120,14 @@
 
 **代码**：`server/internal/domain/explain/explain.go`、`server/internal/domain/enum/enum.go`、`server/internal/repository/{result,task}.go`、`server/internal/service/{tasks_read,tasks_edit,tasks_evidence,tasks_delete}.go`、`server/internal/dto/task.go`、`server/internal/controller/user/task.go`、`server/internal/controller/router.go`
 **测试**：`server/internal/domain/explain/explain_test.go`、`server/internal/service/tasks_test.go`、`server/testdata/contracts/rest/tasks.*.json`（查询 / 筛选 / 他人 / 编辑 / 二次确认 / 删除回退 / 版本；`go test ./... -count=1` 全绿）
+
+## 2026-12-10 03:14 F10 重试与重新核查
+
+- 接口：`POST /tasks/{task}/retry`（202，不计费）、`POST /tasks/{task}/recheck`（202，新建版本计费）。
+- 重试：允许 `verify_retry_wait`（立即重试，仅跳过退避、**不消耗**人工额度）/ `verify_failed` / `confirm_queued` / `ignore`；其余状态 `E_CONFLICT`。
+- 双层额度（B6 + D18）：单条级 `manual_retry_count < 3`（`MAX_MANUAL_RETRY`）；用户级 `floor(0.5 × 近 3 天 annotation_tasks 行数) + 10`，按 UTC 自然日累计；校验与自增在同一事务（用户行 + 当日用量行 `FOR UPDATE`），任一耗尽返回 `E_RETRY_LIMIT` + `scope=task|user`；响应带剩余 `task_remaining` / `user_remaining`。
+- 重新核查：同一任务已有进行中核查 → `E_CONFLICT`；余额 < 新档单价 → `E_QUOTA_EXCEEDED` 且不排队；允许改档（需档位权限）；旧当前版本 `attempt ← 最大值+1`，新版本待核验产出（`attempt=0`），返回 `previous_attempt` 与 `charged_units_estimate`（D23）；此时不扣费，扣费由核验成功事务完成（F13）。
+- 测试基建：契约新增 `seed.retry_usage`（预设当日已用额度）与 `seed.results[].manual_retry_count`。
+
+**代码**：`server/internal/repository/{retryquota,task}.go`、`server/internal/service/{retry}.go`、`server/internal/dto/retry.go`、`server/internal/controller/user/task.go`、`server/internal/controller/router.go`
+**测试**：`server/internal/service/auth_test.go`（配额公式）、`server/testdata/contracts/rest/tasks.retry.*.json` / `tasks.recheck.*.json`（成功 / 单条上限 / 用户上限 / 改档 / 余额不足 / 并发冲突；`go test ./... -count=1` 全绿）

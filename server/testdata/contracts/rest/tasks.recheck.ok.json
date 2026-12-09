@@ -1,0 +1,30 @@
+{
+  "id": "rest.tasks.recheck.ok",
+  "doc": "重新核查可改档，旧版本转历史，按新档估算",
+  "seed": {
+    "users": [{ "email": "recheck1@example.com", "password": "Passw0rd!", "credits": 128 }],
+    "results": [{ "email": "recheck1@example.com", "batch_id": "c1", "fact_id": "N0001",
+                  "adoption_status": "undetermined", "explanation": "旧结果" }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "recheck1@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "c1", "batch_name": "重核批次一" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/c1/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } },
+    { "method": "GET", "path": "$BASE_URL$/api/v1/tasks?batch_id=c1&fact_id=N0001",
+      "headers": { "Authorization": "Bearer $ACCESS$" }, "store": { "TASK": "data.task_id" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/tasks/$TASK$/recheck",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "rigor": "norm" }
+  },
+  "expected": { "status": 202, "body": { "code": "OK", "message": "已重新核查", "data": {
+    "task_id": "at_<string>", "status": "verify_queued", "attempt": 0,
+    "previous_attempt": 1, "charged_units_estimate": 4 } } }
+}

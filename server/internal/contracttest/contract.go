@@ -20,6 +20,13 @@ type Seed struct {
 	InviteCodes  []SeedInvite   `json:"invite_codes,omitempty"`
 	Users        []SeedUser     `json:"users,omitempty"`
 	Results      []SeedResult   `json:"results,omitempty"`
+	RetryUsage   []SeedRetry    `json:"retry_usage,omitempty"`
+}
+
+// SeedRetry 预设用户当日已用重试额度。
+type SeedRetry struct {
+	Email     string `json:"email"`
+	UsedCount int    `json:"used_count"`
 }
 
 // SeedResult 给已入库的标注任务声明一条当前核验结果（供编辑 / 删除 / 反馈用例）。
@@ -32,6 +39,7 @@ type SeedResult struct {
 	Explanation    string         `json:"explanation"`
 	Status         string         `json:"status,omitempty"`
 	Attempt        int            `json:"attempt,omitempty"`
+	ManualRetries  int            `json:"manual_retry_count,omitempty"`
 	Evidences      []SeedEvidence `json:"evidences,omitempty"`
 }
 

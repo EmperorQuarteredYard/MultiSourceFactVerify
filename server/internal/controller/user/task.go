@@ -1,6 +1,8 @@
 package user
 
 import (
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -160,4 +162,46 @@ func (h *TaskController) Versions(c *gin.Context) {
 		return
 	}
 	h.WriteOK(c, http.StatusOK, "成功", out)
+}
+
+// Retry POST /tasks/{task}/retry（不计费，受双层额度约束）。
+func (h *TaskController) Retry(c *gin.Context) {
+	actor, ok := h.actor(c, false)
+	if !ok {
+		return
+	}
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil && !errors.Is(err, io.EOF) {
+		h.WriteErr(c, msvcErrors.New(msvcErrors.EValidation).WithField("body", "请求体格式错误"))
+		return
+	}
+	out, err := h.Svc.RetryTask(c.Request.Context(), actor, c.Param("task"), in.Reason)
+	if err != nil {
+		h.WriteErr(c, err)
+		return
+	}
+	h.WriteOK(c, http.StatusAccepted, "已重新入队", out)
+}
+
+// Recheck POST /tasks/{task}/recheck（新建版本，计费）。
+func (h *TaskController) Recheck(c *gin.Context) {
+	actor, ok := h.actor(c, false)
+	if !ok {
+		return
+	}
+	var in struct {
+		Rigor string `json:"rigor"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil && !errors.Is(err, io.EOF) {
+		h.WriteErr(c, msvcErrors.New(msvcErrors.EValidation).WithField("body", "请求体格式错误"))
+		return
+	}
+	out, err := h.Svc.RecheckTask(c.Request.Context(), actor, c.Param("task"), in.Rigor)
+	if err != nil {
+		h.WriteErr(c, err)
+		return
+	}
+	h.WriteOK(c, http.StatusAccepted, "已重新核查", out)
 }

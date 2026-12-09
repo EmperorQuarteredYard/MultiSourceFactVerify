@@ -48,3 +48,17 @@ func TestGenerateAPIKeyFormat(t *testing.T) {
 		t.Fatal("每次生成的 key 必须不同")
 	}
 }
+
+func TestUserRetryQuota(t *testing.T) {
+	cases := []struct {
+		n    int64
+		want int64
+	}{
+		{1, 10}, {20, 20}, {400, 210}, {0, 10},
+	}
+	for _, c := range cases {
+		if got := userRetryQuota(c.n, 0.5, 10); got != c.want {
+			t.Errorf("userRetryQuota(%d) = %d，期望 %d", c.n, got, c.want)
+		}
+	}
+}
