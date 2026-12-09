@@ -1,0 +1,30 @@
+# 功能摘要清单（开发跟踪）
+
+> 本文件是**开发跟踪清单**：按依赖顺序拆出功能单元，记录状态、代码位置与对应提交。
+> 进度事实仍以 `docs/feat.md` 为准（追加式、带时间戳、必带「代码 / 测试」两行）；本文件只做索引，不替代它。
+> 状态：`未开始` / `进行中` / `部分` / `已完成`。每完成一项提交一次，commit subject 与条目编号对应。
+
+| 编号 | 功能摘要 | 依赖 | 状态 | 提交 |
+|---|---|---|---|---|
+| F01 | 工程骨架：`server/` 目录、`go.mod`、`cmd/server` 入口、配置加载、结构化日志、`/healthz` | — | 未开始 | |
+| F02 | 错误码与响应包络：`msvcErrors` 折叠表、`dto` 包络、`recovery/trace/cors/credential` 中间件 | F01 | 未开始 | |
+| F03 | 数据模型与迁移：`0001_init.sql`（00 §4 全表）、GORM 模型、`msfv-server migrate` | F01 | 未开始 | |
+| F04 | 契约测试基建：`testcase.Load/Bind`、`contracts/match`、`internal/teststack`、`contracttest` 首个用例 | F02 F03 | 未开始 | |
+| F05 | 账号：注册（邀请/公开/风控）、登录、refresh 家族轮换、登出、`/me`、偏好、邀请码升级 | F03 F04 | 未开始 | |
+| F06 | API Key：创建（完整 key 仅一次）、列表、禁用、删除、Key 鉴权 | F05 | 未开始 | |
+| F07 | 积分：余额与低额度级别、流水、消费明细、充值占位、订单查询 | F05 | 未开始 | |
+| F08 | 批次与入库：`POST /batches`、批量任务入库（全有或全无）、列表、详情、改名/档位、pause/resume/stop | F07 | 未开始 | |
+| F09 | 标注任务查询与编辑：列表（用户态筛选/游标）、按 `(batch_id,fact_id)` 查询、详情、PATCH 人工编辑、DELETE 回退、历史版本 | F08 | 未开始 | |
+| F10 | 重试与重新核查：双层配额、`retry`、`recheck`、计费口径 | F09 | 未开始 | |
+| F11 | 反馈与说明重排：`POST /feedback`、`domain/explain` 拼装、`unrelated` 剔除与 version+1 | F09 | 未开始 | |
+| F12 | 核验引擎：`LLM` 流式（TTFT/TTAFT/token/s）、`agentTool` 注册表与预算、`search/fetch/RAG`、解析与权威性 | F10 | 未开始 | |
+| F13 | 核验调度：Redis 队列 + 进程内协程池、状态机流转、扣费事务、事件发布 | F12 | 未开始 | |
+| F14 | WebSocket 网关：hello/鉴权、事件序号与重放、`task.submit`/`review`/`probe.report`/`batch.*` | F13 | 未开始 | |
+| F15 | MCP Server：`initialize`、`tools/list`、`verify_fact`/`create_batch`/`get_batch`/`get_task`/`retry_task` | F13 | 未开始 | |
+| F16 | 导出与统计：`export-data` 有序分页与 `seq_ok`、`stats` | F09 | 未开始 | |
+| F17 | 管理端 API：metrics、通道额度、工具与成本、model-calls、用户、批次任务全量视图、邀请码、提示词、域名规则、缓存、预算配置、审计 | F13 | 未开始 | |
+| F18 | `MSFV-knowledge`：容器、`rag` schema、embedding、检索、入库校验与内部 HTTP 接口 | F12 | 未开始 | |
+| F19 | 用户端前端：React 19 + Vite，`web/shared/api/client.ts`、演示/真实模式、账户/Key/积分/批次/任务页面 | F16 | 未开始 | |
+| F20 | 管理端前端：数据驾驶舱与运营治理页面 | F17 F19 | 未开始 | |
+| F21 | 拓展端：Chrome MV3（background/content/sidepanel/copilot/xlsx），作业平台 DOM 适配与回填 | F14 | 未开始 | |
+| F22 | 部署：`compose/docker-compose.yml`、Dockerfile、migrate 一次性服务、静态产物托管 | F13 F19 F20 | 未开始 | |
