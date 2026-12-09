@@ -143,3 +143,13 @@
 
 **代码**：`server/internal/service/feedback.go`、`server/internal/repository/result.go`、`server/internal/dto/feedback.go`、`server/internal/controller/user/feedback.go`、`server/internal/controller/router.go`
 **测试**：`server/testdata/contracts/rest/feedback.*.json`（批量 / copilot 不覆盖 / 剔除与重排；`go test ./... -count=1` 全绿）
+
+## 2026-12-10 03:19 F16 导出数据与统计
+
+- 接口：`GET /batches/{batch}/export-data`（游标为上一页最后 `row_seq`，默认/上限 2000）、`GET /batches/{batch}/stats`（日期缺省当日、限最近 30 天）。
+- 导出：按 `row_seq` 升序（无 `row_seq` 排末尾），只读当前版本；每行含英文 `adoption_status` 与中文 `adoption_status_display`；证据只含 `link` 与 `raw_key_text`（不含 `argument` / `authority` / `feedback`），`unrelated` 证据剔除；`seq_ok` 由服务端按批次全量 `row_seq` 检查是否从 1 连续；每次拉取写审计。服务端不生成文件（B4）。
+- 统计：`submitted_today` 按 `created_at` UTC 日期；`finished_today` / `failed_today` 以 `updated_at` + 当前状态近似（无状态历史表，已在此注明口径）；`total_tasks` 与日期无关。
+- 与 `06/04` 契约一致：导出字段只增不减，便于旧版拓展长期兼容。
+
+**代码**：`server/internal/repository/export.go`、`server/internal/service/export.go`、`server/internal/dto/export.go`、`server/internal/controller/user/export.go`、`server/internal/controller/router.go`
+**测试**：`server/testdata/contracts/rest/export.data.json`、`export.stats.json`（`go test ./... -count=1` 全绿）

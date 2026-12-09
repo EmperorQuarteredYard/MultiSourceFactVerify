@@ -1,0 +1,27 @@
+{
+  "id": "rest.export.stats",
+  "doc": "当日提交数与总数",
+  "seed": {
+    "users": [{ "email": "exp2@example.com", "password": "Passw0rd!" }],
+    "results": [{ "email": "exp2@example.com", "batch_id": "x2", "fact_id": "N0001",
+                  "adoption_status": "adopt", "explanation": "成立时间正确。" }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "exp2@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "x2", "batch_name": "导出批次二" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/x2/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } }
+  ],
+  "request": {
+    "method": "GET", "path": "$BASE_URL$/api/v1/batches/x2/stats",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "batch_id": "x2", "date": "<date>", "submitted_today": 1, "finished_today": 0,
+    "failed_today": 0, "total_tasks": 1 } } }
+}

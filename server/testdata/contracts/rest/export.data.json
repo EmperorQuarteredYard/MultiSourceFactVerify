@@ -1,0 +1,42 @@
+{
+  "id": "rest.export.data",
+  "doc": "导出数据按 row_seq 升序，证据只含 link 与 raw_key_text",
+  "seed": {
+    "users": [{ "email": "exp1@example.com", "password": "Passw0rd!" }],
+    "results": [{ "email": "exp1@example.com", "batch_id": "x1", "fact_id": "N0001",
+                  "adoption_status": "rewrite", "rewritten_claim": "公司于 2001 年成立",
+                  "explanation": "根据资料，成立时间为 2001 年。",
+                  "evidences": [{ "link": "https://example.gov.cn/about", "argument": "论证",
+                                  "raw_key_text": ["2001"], "authority": true }] }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "exp1@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "x1", "batch_name": "导出批次一" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/x1/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [
+        { "row_seq": 1, "fact_id": "N0001", "task_text": "公司于 1999 年成立于深圳" },
+        { "row_seq": 2, "fact_id": "N0002", "task_text": "待核验陈述" }
+      ] } }
+  ],
+  "request": {
+    "method": "GET", "path": "$BASE_URL$/api/v1/batches/x1/export-data",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "batch_id": "x1", "total": 2, "seq_ok": true, "next_cursor": null,
+    "rows": [
+      { "row_seq": 1, "fact_id": "N0001", "adoption_status": "rewrite",
+        "adoption_status_display": "改写", "rewritten_claim": "公司于 2001 年成立",
+        "explanation": "根据资料，成立时间为 2001 年。",
+        "evidence_links": [{ "link": "https://example.gov.cn/about", "raw_key_text": ["2001"] }],
+        "workflow": "pending" },
+      { "row_seq": 2, "fact_id": "N0002", "adoption_status": null,
+        "adoption_status_display": "", "rewritten_claim": "", "explanation": "",
+        "evidence_links": [], "workflow": "pending" }
+    ] } } }
+}

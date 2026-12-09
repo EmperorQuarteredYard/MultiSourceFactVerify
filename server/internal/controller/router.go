@@ -16,6 +16,7 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 	batch := user.NewBatchController(e.Base, e.Svc)
 	task := user.NewTaskController(e.Base, e.Svc)
 	fb := user.NewFeedbackController(e.Base, e.Svc)
+	exp := user.NewExportController(e.Base, e.Svc)
 	api := r.Group("/api/v1")
 	{
 		api.POST("/auth/register", auth.Register)
@@ -61,5 +62,8 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 		api.POST("/tasks/:task/recheck", task.Recheck)
 
 		api.POST("/feedback", fb.Submit)
+
+		api.GET("/batches/:batch/export-data", exp.ExportData)
+		api.GET("/batches/:batch/stats", exp.Stats)
 	}
 }
