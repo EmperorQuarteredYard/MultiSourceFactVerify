@@ -44,3 +44,14 @@
 
 **代码**：`server/migrations/0001_init.sql`、`server/internal/repository/models_{user,billing,batch}.go`、`server/internal/repository/migrate.go`
 **测试**：`server/internal/repository/models_test.go`（表名与关键列守护）；迁移在临时 pgvector 容器实测通过
+
+## 2026-12-10 02:37 F04 契约测试基建
+
+- `internal/testcase`：`Load` 严格解析（未知字段即失败，防契约拼写错误）、`Bind` 递归替换 `$NAME$`，未知标识符直接报错。
+- `internal/contracts`：`Match` 支持 `<uuid>` / `<iso8601>` / `<date>` / `<number>` / `<int>` / `<bool>` / `<string>` / `<email>`；对象按「期望键必须存在」匹配（允许 actual 多字段），数组同长；未知占位符失败。
+- `internal/teststack`：临时 PostgreSQL(pgvector) + Redis；显式 `MSFV_CONTRACT_DSN` / `MSFV_LIVE_*` 优先，`MSFV_TEST_STACK=off` 或 Docker 不可用时跳过；容器名带随机后缀，contracttest 与 livetest 互不干扰。
+- `internal/contracttest`：`TestMain` 起栈 + 迁移 + `repository.Open` + `httptest` gin；契约样本支持 `setup` 步骤与 `store`（JSON 路径提取运行期变量）；首个样本 `testdata/contracts/rest/health.ok.json`。
+- 实测：Docker 在跑时 `go test ./... -count=1` 全绿，contracttest 真起容器并执行 `GET /healthz` 契约。
+
+**代码**：`server/internal/testcase/testcase.go`、`server/internal/contracts/match.go`、`server/internal/teststack/teststack.go`、`server/internal/contracttest/{contract.go,harness_test.go,client_test.go,contracts_test.go}`、`server/testdata/contracts/rest/health.ok.json`
+**测试**：`server/internal/testcase/testcase_test.go`、`server/internal/contracts/match_test.go`、`server/internal/contracttest/contracts_test.go`（`go test ./... -count=1` 全绿）

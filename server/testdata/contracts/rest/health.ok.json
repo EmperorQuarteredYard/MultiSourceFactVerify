@@ -1,0 +1,13 @@
+{
+  "id": "rest.health.ok",
+  "doc": "健康检查返回服务版本与 postgres / redis 依赖状态",
+  "request": { "method": "GET", "path": "$BASE_URL$/healthz" },
+  "expected": {
+    "status": 200,
+    "body": {
+      "status": "ok",
+      "version": "<string>",
+      "deps": { "postgres": "ok", "redis": "ok" }
+    }
+  }
+}
