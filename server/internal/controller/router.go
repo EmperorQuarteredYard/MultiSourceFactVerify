@@ -11,6 +11,7 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 	r.GET("/healthz", e.healthz)
 
 	auth := user.NewAuthController(e.Base, e.Svc)
+	key := user.NewKeyController(e.Base, e.Svc)
 	api := r.Group("/api/v1")
 	{
 		api.POST("/auth/register", auth.Register)
@@ -25,5 +26,10 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 		api.GET("/me", auth.Me)
 		api.PATCH("/me/preferences", auth.Preferences)
 		api.POST("/me/invite-upgrade", auth.InviteUpgrade)
+
+		api.GET("/keys", key.List)
+		api.POST("/keys", key.Create)
+		api.PATCH("/keys/:key_id", key.Patch)
+		api.DELETE("/keys/:key_id", key.Delete)
 	}
 }

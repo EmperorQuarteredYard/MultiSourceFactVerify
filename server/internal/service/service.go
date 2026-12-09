@@ -65,7 +65,7 @@ func CheckPassword(hash, plain string) bool {
 }
 
 // Verify 校验凭据并加载用户；needAdmin 要求 role = admin。
-// 目前支持 JWT；API Key 在 F06 落地后接入同一入口。
+// 支持 JWT 与 API Key；account 级敏感操作走 VerifyJWT。
 func (s *Service) Verify(ctx context.Context, cred Credential, needAdmin bool) (Actor, error) {
 	raw := strings.TrimSpace(cred.Bearer)
 	if raw == "" && cred.APIKey != "" {
@@ -93,11 +93,6 @@ func (s *Service) Verify(ctx context.Context, cred Credential, needAdmin bool) (
 		return Actor{}, msvcErrors.New(msvcErrors.EForbidden)
 	}
 	return actor, nil
-}
-
-// verifyAPIKey 在 F06 实现；先返回凭据无效。
-func (s *Service) verifyAPIKey(_ context.Context, _ string) (Actor, error) {
-	return Actor{}, msvcErrors.New(msvcErrors.EKeyInvalid)
 }
 
 func (s *Service) now() time.Time { return s.Clock.Now() }

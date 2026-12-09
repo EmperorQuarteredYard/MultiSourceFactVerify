@@ -1,0 +1,19 @@
+{
+  "id": "rest.keys.delete",
+  "doc": "删除 Key 返回 deleted",
+  "seed": { "users": [{ "email": "keys5@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "keys5@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/keys",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "store": { "KEY_ID": "data.key_id" } }
+  ],
+  "request": {
+    "method": "DELETE", "path": "$BASE_URL$/api/v1/keys/$KEY_ID$",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "key_id": "k_<string>", "deleted": true } } }
+}

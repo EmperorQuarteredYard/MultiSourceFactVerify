@@ -37,3 +37,14 @@ func TestNormalizeEmail(t *testing.T) {
 		t.Fatalf("normalizeEmail = %q", got)
 	}
 }
+
+func TestGenerateAPIKeyFormat(t *testing.T) {
+	plain, prefix, hash := generateAPIKey()
+	if len(plain) != len("ak_live_")+32 || prefix != plain[:12] || len(hash) != 64 {
+		t.Fatalf("key 格式错误: %q prefix=%q hash=%d", plain, prefix, len(hash))
+	}
+	plain2, _, hash2 := generateAPIKey()
+	if plain == plain2 || hash == hash2 {
+		t.Fatal("每次生成的 key 必须不同")
+	}
+}

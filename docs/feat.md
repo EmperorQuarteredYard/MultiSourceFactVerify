@@ -69,3 +69,14 @@
 
 **代码**：`server/internal/domain/enum/enum.go`、`server/internal/jwt/jwt.go`、`server/internal/repository/{user,auth_extra}.go`、`server/internal/service/{service,auth,auth_extra,auth_password}.go`、`server/internal/controller/user/{auth,auth_extra}.go`、`server/internal/controller/{engine,router,base}.go`、`server/internal/dto/user.go`
 **测试**：`server/internal/service/auth_test.go`、`server/internal/jwt/jwt_test.go`、`server/internal/domain/enum/enum_test.go`、`server/internal/contracttest/*`、`server/testdata/contracts/rest/auth.*.json`（15 条 REST 契约；`go test ./... -count=1` 全绿）
+
+## 2026-12-10 02:52 F06 API Key 管理
+
+- 接口：`GET/POST /keys`、`PATCH/DELETE /keys/{key_id}`；账户级操作（Key 管理、改密、偏好）走 `VerifyJWT`，拒绝 API Key。
+- Key 形如 `ak_live_<32 hex>`，库里只存 sha256；`key_prefix` 取前 12 位，`masked = prefix + "****"`；完整明文只在 201 响应出现一次。
+- 扩展端 / MCP 凭据复用同一套 `X-Api-Key`；鉴权缓存 `apikey:{hash}` 5 分钟，禁用 / 删除时主动失效；`last_used_at` 异步更新；认证用户或 Key 非 active 返回 `E_KEY_INVALID`。
+- 列表游标为 `key_id`（倒序），cursor 非法返回 `E_VALIDATION` 而不是静默从头；`PATCH` 仅接受 `disabled`；删除为物理删除并写审计（只写 `key_prefix`）。
+- 缓存实现移到 `repository.Cache()`（Go 不允许跨包给外部类型加方法），`repository/cache` 只依赖 redis 客户端，避免与 repository 形成导入环。
+
+**代码**：`server/internal/repository/{apikey,cache_repo}.go`、`server/internal/repository/cache/apikey.go`、`server/internal/service/keys.go`、`server/internal/dto/key.go`、`server/internal/controller/user/key.go`、`server/internal/controller/router.go`
+**测试**：`server/internal/service/auth_test.go`（key 格式）、`server/testdata/contracts/rest/keys.*.json`（创建 / 列表 / 鉴权 / 禁用失效 / 删除；`go test ./... -count=1` 全绿）
