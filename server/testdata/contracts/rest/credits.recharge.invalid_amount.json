@@ -1,0 +1,17 @@
+{
+  "id": "rest.credits.recharge.invalid_amount",
+  "doc": "充值金额必须为档位值",
+  "seed": { "users": [{ "email": "credits6@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "credits6@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/credits/recharge",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "amount_yuan": 25 }
+  },
+  "expected": { "status": 400, "body": { "code": "E_VALIDATION", "data": {
+    "fields": { "amount_yuan": "<string>" } } } }
+}

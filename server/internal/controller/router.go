@@ -12,6 +12,7 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 
 	auth := user.NewAuthController(e.Base, e.Svc)
 	key := user.NewKeyController(e.Base, e.Svc)
+	credit := user.NewCreditController(e.Base, e.Svc)
 	api := r.Group("/api/v1")
 	{
 		api.POST("/auth/register", auth.Register)
@@ -31,5 +32,11 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 		api.POST("/keys", key.Create)
 		api.PATCH("/keys/:key_id", key.Patch)
 		api.DELETE("/keys/:key_id", key.Delete)
+
+		api.GET("/credits/balance", credit.Balance)
+		api.GET("/credits/ledger", credit.Ledger)
+		api.GET("/credits/consume", credit.Consume)
+		api.POST("/credits/recharge", credit.Recharge)
+		api.GET("/orders/:order_id", credit.Order)
 	}
 }

@@ -69,3 +69,11 @@ func (a *APIKeys) Delete(ctx context.Context, userID int64, pid string) (int64, 
 func (a *APIKeys) TouchLastUsed(ctx context.Context, id int64, at time.Time) error {
 	return a.db.WithContext(ctx).Model(&APIKey{}).Where("id = ?", id).Update("last_used_at", at).Error
 }
+
+func (a *APIKeys) ByID(ctx context.Context, id int64) (*APIKey, error) {
+	var m APIKey
+	if err := a.db.WithContext(ctx).Where("id = ?", id).First(&m).Error; err != nil {
+		return nil, err
+	}
+	return &m, nil
+}

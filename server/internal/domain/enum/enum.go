@@ -122,9 +122,9 @@ func FeedbackToChinese(v string) string {
 // StateForStatus 把内部状态折叠为用户态四值（06/03 §7）。
 func StateForStatus(status string) string {
 	switch status {
-	case "verify_queued", "verify_processing", "verify_retry_wait", "verify_blocked", "verify_failed":
+	case "verify_queued", "verify_processing", "verify_retry_wait", "verify_ready":
 		return "processing"
-	case "confirm_queued", "confirm_processing", "confirm_retry":
+	case "verify_failed", "verify_blocked", "confirm_queued", "confirm_processing", "confirm_retry":
 		return "pending"
 	case "finish":
 		return "done"

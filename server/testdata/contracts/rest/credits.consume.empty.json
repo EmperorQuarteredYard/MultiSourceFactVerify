@@ -1,0 +1,17 @@
+{
+  "id": "rest.credits.consume.empty",
+  "doc": "无消费时 summary 为 0",
+  "seed": { "users": [{ "email": "credits4@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "credits4@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "GET", "path": "$BASE_URL$/api/v1/credits/consume",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "items": [], "next_cursor": null, "total": null,
+    "summary": { "units": 0, "annotation_tasks": 0 } } } }
+}

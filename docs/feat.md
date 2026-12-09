@@ -80,3 +80,16 @@
 
 **代码**：`server/internal/repository/{apikey,cache_repo}.go`、`server/internal/repository/cache/apikey.go`、`server/internal/service/keys.go`、`server/internal/dto/key.go`、`server/internal/controller/user/key.go`、`server/internal/controller/router.go`
 **测试**：`server/internal/service/auth_test.go`（key 格式）、`server/testdata/contracts/rest/keys.*.json`（创建 / 列表 / 鉴权 / 禁用失效 / 删除；`go test ./... -count=1` 全绿）
+
+## 2026-12-10 02:55 F07 积分与消费
+
+- 接口：`GET /credits/balance`、`GET /credits/ledger`、`GET /credits/consume`、`POST /credits/recharge`（占位）、`GET /orders/{order_id}`。
+- 余额以 `users.credit_balance` 为权威（D17）；`low_level` 全部由服务端计算：`warn` 阈值 = 用户覆写值，否则 `max(50, 近 30 天日均消费 × 3)`；`critical` 阈值 = 进行中批次「剩余任务 × 档位单价」的最大值，无进行中批次时为 `null`；关闭提醒时 `thresholds.warn = null` 且 `low_level = none`（06 §2）。
+- `domain/pricing`：档位单价 5/4/2、`1 元 = 10 积分`、工具成本按次（微元）与模型成本分列。
+- 流水按 id 倒序游标分页，关联出 `batch_id` / `rigor`（来自 `consume_records`）；`type` 多值过滤；日期闭区间。
+- 消费明细支持 `key_id` / `batch_id` / 日期筛选并返回筛选范围 `summary`；`key_id` 非本人返回 `E_NOT_FOUND`。
+- 充值接口保持占位：合法金额（10/30/100/300）返回 `E_PAYMENT_UNAVAILABLE`，非法金额返回字段级 `E_VALIDATION`。
+- 修正用户态映射（04 §7.2）：`verify_failed` / `verify_blocked` 归 `pending`，`verify_ready` 归 `processing`。
+
+**代码**：`server/internal/domain/pricing/pricing.go`、`server/internal/repository/{billing,apikey}.go`、`server/internal/service/credits.go`、`server/internal/dto/credits.go`、`server/internal/controller/user/credits.go`、`server/internal/controller/router.go`
+**测试**：`server/internal/domain/pricing/pricing_test.go`、`server/testdata/contracts/rest/credits.*.json`、`orders.not_found.json`（`go test ./... -count=1` 全绿）

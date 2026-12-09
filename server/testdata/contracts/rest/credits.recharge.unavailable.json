@@ -1,0 +1,16 @@
+{
+  "id": "rest.credits.recharge.unavailable",
+  "doc": "支付通道未接入时充值返回 E_PAYMENT_UNAVAILABLE",
+  "seed": { "users": [{ "email": "credits5@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "credits5@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/credits/recharge",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "amount_yuan": 30 }
+  },
+  "expected": { "status": 409, "body": { "code": "E_PAYMENT_UNAVAILABLE", "data": null } }
+}

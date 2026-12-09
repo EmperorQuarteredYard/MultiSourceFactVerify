@@ -29,7 +29,7 @@ func TestRigorsForAuthority(t *testing.T) {
 
 func TestStateForStatus(t *testing.T) {
 	cases := map[string]string{
-		"verify_queued": "processing", "verify_failed": "processing",
+		"verify_queued": "processing", "verify_failed": "pending", "verify_blocked": "pending", "verify_ready": "processing",
 		"confirm_queued": "pending", "confirm_retry": "pending",
 		"finish": "done", "ignore": "archived", "": "",
 	}
