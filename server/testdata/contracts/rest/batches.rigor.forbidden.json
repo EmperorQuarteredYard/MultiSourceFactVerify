@@ -1,0 +1,16 @@
+{
+  "id": "rest.batches.rigor.forbidden",
+  "doc": "basic 用户不可创建 lite 档批次",
+  "seed": { "users": [{ "email": "batch11@example.com", "password": "Passw0rd!", "authority": "basic" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "batch11@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "batch_id": "b11", "rigor": "lite" }
+  },
+  "expected": { "status": 403, "body": { "code": "E_FORBIDDEN", "data": null } }
+}

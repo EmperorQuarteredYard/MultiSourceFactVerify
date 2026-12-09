@@ -1,0 +1,23 @@
+{
+  "id": "rest.batches.tasks.duplicate",
+  "doc": "已存在的 fact_id 视为非法行，整请求不入库",
+  "seed": { "users": [{ "email": "batch6@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "batch6@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "b6", "batch_name": "批次六" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/b6/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "首次提交" }] } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/batches/b6/tasks",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "重复提交" }] }
+  },
+  "expected": { "status": 400, "body": { "code": "E_VALIDATION", "data": {
+    "rejected_rows": [{ "index": 0, "fact_id": "N0001", "reason": "duplicate" }] } } }
+}

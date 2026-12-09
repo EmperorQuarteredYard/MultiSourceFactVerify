@@ -93,3 +93,16 @@
 
 **代码**：`server/internal/domain/pricing/pricing.go`、`server/internal/repository/{billing,apikey}.go`、`server/internal/service/credits.go`、`server/internal/dto/credits.go`、`server/internal/controller/user/credits.go`、`server/internal/controller/router.go`
 **测试**：`server/internal/domain/pricing/pricing_test.go`、`server/testdata/contracts/rest/credits.*.json`、`orders.not_found.json`（`go test ./... -count=1` 全绿）
+
+## 2026-12-10 03:02 F08 批次管理与任务入库
+
+- 接口：`POST/GET /batches`、`GET/PATCH /batches/{batch}`、`POST /batches/{batch}/tasks`、`pause|resume|stop`；路径参数同时接受 `batch_id` 与 `batch_name`（先 `batch_id`、失败再按名）。
+- 创建：`(owner,batch_id)` 幂等（重复返回 `created=false` 与既有批次，忽略新 rigor）；只给 `batch_name` 且已被占用返回 `E_CONFLICT`；`rigor=lite` 需 `cobuilder`；`queue_length` 1–200、`preload_size` 1–20；`metadata` 原样存 `metadata_json`。
+- 批量入库：1–5000 行；提供 `row_seq` 时必须全部提供且从 1 连续；`fact_id` 必填 / 批内唯一 / 已存在视为 `duplicate`；`task_text` 1–2000；任一行非法 → 整请求 `400 E_VALIDATION` + `rejected_rows`，不落任何行（D14）；成功 202 并在同一事务重算 `total_tasks`。
+- `workflow_raw` → `workflow`：空/「待处理」→ `pending`，「忽略/跳过/ignore」→ `ignore`，其余截断到 32 字符。
+- 列表/详情：`counts` 按 stage 聚合，`blocked` / `failed` 单列且不计入 `progress = finish/total`；`submitted_today` 按 UTC 日期统计；列表按创建时间倒序、游标为 `batch_id`。
+- 阶段：暂停仅 `running`；恢复仅 `paused`（其余阶段原样返回 `requeued=0`、不报错），同一事务清空暂停原因并把 `verify_blocked` 置回 `verify_queued`；停止 → `cancelling`，已结束返回 `E_CONFLICT`。
+- 尚未实现：入库后未真正入队（核验协程池在 F13）；`resume` 的重新入队只改状态。
+
+**代码**：`server/internal/repository/{batch,task}.go`、`server/internal/service/{batch,batch_ops,batch_stage}.go`、`server/internal/dto/batch.go`、`server/internal/controller/user/batch.go`、`server/internal/controller/router.go`、`server/internal/domain/enum/enum.go`
+**测试**：`server/internal/domain/enum/enum_test.go`（workflow 映射）、`server/testdata/contracts/rest/batches.*.json`（创建 / 幂等 / 入库 / 拒绝 / 行序 / 重复 / 详情 / 列表 / 暂停 / 恢复 / 档位权限；`go test ./... -count=1` 全绿）

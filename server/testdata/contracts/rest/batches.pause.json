@@ -1,0 +1,18 @@
+{
+  "id": "rest.batches.pause",
+  "doc": "running 可暂停为 paused",
+  "seed": { "users": [{ "email": "batch9@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "batch9@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "b9", "batch_name": "批次九" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/batches/b9/pause",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": { "batch_id": "b9", "stage": "paused" } } }
+}

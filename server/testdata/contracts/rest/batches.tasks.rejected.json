@@ -1,0 +1,24 @@
+{
+  "id": "rest.batches.tasks.rejected",
+  "doc": "任一行非法则整请求 400 并列出 rejected_rows",
+  "seed": { "users": [{ "email": "batch4@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "batch4@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "b4", "batch_name": "批次四" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/batches/b4/tasks",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "tasks": [
+      { "row_seq": 1, "fact_id": "N0001", "task_text": "正常陈述" },
+      { "row_seq": 2, "fact_id": "N0002", "task_text": "正常陈述二" },
+      { "row_seq": 3, "fact_id": "N0003", "task_text": "" }
+    ] }
+  },
+  "expected": { "status": 400, "body": { "code": "E_VALIDATION", "data": {
+    "rejected_rows": [{ "index": 2, "fact_id": "N0003", "reason": "<string>" }] } } }
+}

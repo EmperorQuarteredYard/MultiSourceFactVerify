@@ -1,0 +1,20 @@
+{
+  "id": "rest.batches.list",
+  "doc": "批次列表按创建时间倒序",
+  "seed": { "users": [{ "email": "batch8@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "batch8@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "b8", "batch_name": "批次八" } }
+  ],
+  "request": {
+    "method": "GET", "path": "$BASE_URL$/api/v1/batches",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "items": [{ "batch_id": "b8", "batch_name": "批次八", "stage": "running", "progress": 0 }],
+    "next_cursor": null, "total": null } } }
+}

@@ -13,6 +13,7 @@ type Error struct {
 	Scope   string
 	Detail  string
 	Fields  map[string]string
+	Data    any // 结构化附加数据（如 rejected_rows），优先于默认 data
 	Cause   error
 }
 
@@ -72,6 +73,13 @@ func (e *Error) WithField(field, reason string) *Error {
 		cp.Fields[k] = v
 	}
 	cp.Fields[field] = reason
+	return &cp
+}
+
+// WithData 设置结构化附加数据（用于非 fields / scope 的错误详情）。
+func (e *Error) WithData(data any) *Error {
+	cp := *e
+	cp.Data = data
 	return &cp
 }
 

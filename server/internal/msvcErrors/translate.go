@@ -47,6 +47,9 @@ func Translate(err error) Public {
 			Code: e.Code, Class: e.Class, Message: msg,
 			HTTPStatus: info.HTTPStatus, Detail: e.detailText(), RetryAfter: info.RetryAfterS,
 		}
+		if e.Data != nil {
+			pub.Data = e.Data
+		}
 		switch e.Code {
 		case EValidation:
 			if len(e.Fields) > 0 {

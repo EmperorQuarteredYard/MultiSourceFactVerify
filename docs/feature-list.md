@@ -13,7 +13,7 @@
 | F05 | 账号：注册（邀请/公开/风控）、登录、refresh 家族轮换、登出、`/me`、偏好、邀请码升级 | F03 F04 | 已完成 | `feat(server):实现账号注册登录与双令牌轮换` |
 | F06 | API Key：创建（完整 key 仅一次）、列表、禁用、删除、Key 鉴权 | F05 | 已完成 | `feat(server):实现 API Key 管理与鉴权缓存` |
 | F07 | 积分：余额与低额度级别、流水、消费明细、充值占位、订单查询 | F05 | 已完成 | `feat(server):实现积分余额流水与消费明细` |
-| F08 | 批次与入库：`POST /batches`、批量任务入库（全有或全无）、列表、详情、改名/档位、pause/resume/stop | F07 | 未开始 | |
+| F08 | 批次与入库：`POST /batches`、批量任务入库（全有或全无）、列表、详情、改名/档位、pause/resume/stop | F07 | 已完成 | `feat(server):实现批次管理与任务批量入库` |
 | F09 | 标注任务查询与编辑：列表（用户态筛选/游标）、按 `(batch_id,fact_id)` 查询、详情、PATCH 人工编辑、DELETE 回退、历史版本 | F08 | 未开始 | |
 | F10 | 重试与重新核查：双层配额、`retry`、`recheck`、计费口径 | F09 | 未开始 | |
 | F11 | 反馈与说明重排：`POST /feedback`、`domain/explain` 拼装、`unrelated` 剔除与 version+1 | F09 | 未开始 | |

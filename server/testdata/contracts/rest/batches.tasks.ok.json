@@ -1,0 +1,24 @@
+{
+  "id": "rest.batches.tasks.ok",
+  "doc": "连续 row_seq 的批量入库全部受理",
+  "seed": { "users": [{ "email": "batch3@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "batch3@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "b3", "batch_name": "批次三" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/batches/b3/tasks",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "tasks": [
+      { "row_seq": 1, "fact_id": "N0001", "task_text": "公司于 1999 年成立于深圳" },
+      { "row_seq": 2, "fact_id": "N0002", "task_text": "出货量 5000 余台", "workflow_raw": "待处理" }
+    ] }
+  },
+  "expected": { "status": 202, "body": { "code": "OK", "message": "已受理", "data": {
+    "batch_id": "b3", "batch_name": "批次三", "accepted_rows": 2, "skipped_rows": 0,
+    "total_rows": 2, "rejected_rows": [] } } }
+}

@@ -134,3 +134,37 @@ func StateForStatus(status string) string {
 		return ""
 	}
 }
+
+// StatusesForState 把用户态翻译为内部状态集合；未知值返回 nil。
+func StatusesForState(state string) []string {
+	switch state {
+	case "processing":
+		return []string{"verify_queued", "verify_processing", "verify_retry_wait", "verify_ready"}
+	case "pending":
+		return []string{"verify_failed", "verify_blocked", "confirm_queued", "confirm_processing", "confirm_retry"}
+	case "done":
+		return []string{"finish"}
+	case "archived":
+		return []string{"ignore"}
+	default:
+		return nil
+	}
+}
+
+// ValidWorkflow 返回规范化后的 workflow：ignore 为保留值，其余按原值截断。
+func ValidWorkflow(raw string) string {
+	w := strings.TrimSpace(raw)
+	if w == "" {
+		return "pending"
+	}
+	switch w {
+	case "忽略", "跳过", "ignore":
+		return "ignore"
+	case "待处理", "pending":
+		return "pending"
+	}
+	if len([]rune(w)) > 32 {
+		return string([]rune(w)[:32])
+	}
+	return w
+}

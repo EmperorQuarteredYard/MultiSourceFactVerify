@@ -1,0 +1,21 @@
+{
+  "id": "rest.batches.resume.paused",
+  "doc": "paused 可恢复，requeued 为重新入队的 blocked 数",
+  "seed": { "users": [{ "email": "batch10@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "batch10@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "b10", "batch_name": "批次十" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/b10/pause",
+      "headers": { "Authorization": "Bearer $ACCESS$" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/batches/b10/resume",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "batch_id": "b10", "stage": "running", "requeued": 0 } } }
+}

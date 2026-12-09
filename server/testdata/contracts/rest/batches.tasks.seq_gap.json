@@ -1,0 +1,23 @@
+{
+  "id": "rest.batches.tasks.seq_gap",
+  "doc": "row_seq 不连续整请求 400",
+  "seed": { "users": [{ "email": "batch5@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "batch5@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "b5", "batch_name": "批次五" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/batches/b5/tasks",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "tasks": [
+      { "row_seq": 1, "fact_id": "N0001", "task_text": "正常陈述" },
+      { "row_seq": 3, "fact_id": "N0003", "task_text": "跳过了 2" }
+    ] }
+  },
+  "expected": { "status": 400, "body": { "code": "E_VALIDATION", "data": {
+    "fields": { "row_seq": "<string>" } } } }
+}
