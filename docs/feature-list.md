@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | F01 | 工程骨架：`server/` 目录、`go.mod`、`cmd/server` 入口、配置加载、结构化日志、`/healthz` | — | 已完成 | `feat(server):搭建工程骨架与配置加载` |
 | F02 | 错误码与响应包络：`msvcErrors` 折叠表、`dto` 包络、`recovery/trace/cors/credential` 中间件 | F01 | 已完成 | `feat(server):实现错误码折叠与响应包络` |
-| F03 | 数据模型与迁移：`0001_init.sql`（00 §4 全表）、GORM 模型、`msfv-server migrate` | F01 | 未开始 | |
+| F03 | 数据模型与迁移：`0001_init.sql`（00 §4 全表）、GORM 模型、`msfv-server migrate` | F01 | 已完成 | `feat(server):建立业务表迁移与 GORM 模型` |
 | F04 | 契约测试基建：`testcase.Load/Bind`、`contracts/match`、`internal/teststack`、`contracttest` 首个用例 | F02 F03 | 未开始 | |
 | F05 | 账号：注册（邀请/公开/风控）、登录、refresh 家族轮换、登出、`/me`、偏好、邀请码升级 | F03 F04 | 未开始 | |
 | F06 | API Key：创建（完整 key 仅一次）、列表、禁用、删除、Key 鉴权 | F05 | 未开始 | |

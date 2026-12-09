@@ -33,3 +33,14 @@
 
 **代码**：`server/internal/msvcErrors/{code,error,translate}.go`、`server/internal/dto/{envelope,mask}.go`、`server/internal/controller/middleware/{trace,recovery,cors,credential}.go`、`server/internal/controller/{base,engine}.go`
 **测试**：`server/internal/msvcErrors/translate_test.go`、`server/internal/dto/mask_test.go`、`server/internal/controller/base_test.go`（`go test ./internal/... -count=1` 通过）
+
+## 2026-12-10 02:31 F03 数据模型与迁移
+
+- `server/migrations/0001_init.sql`：按 00 §4 建 29 张表（业务表 23 + `rag` schema 3 + `schema_migrations` 等），含 `pgvector` 扩展、`rag.retrieval_vectors` 的 HNSW 索引、`annotation_tasks` 软删局部唯一索引、`consume_records(annotation_task_id, attempt)` 幂等唯一键、`system_config` 初始值。
+- 实现补充（文档未列但接口需要）：`users.default_rigor` / `low_credit_warn_absolute` / `low_credit_alert_enabled`（PATCH `/me/preferences`）、`password_reset_tokens`（找回密码）、`orders`（充值占位）、`annotation_tasks.last_error_code`、`annotation_batches.last_pause_reason`。
+- GORM 模型一表一结构，显式列名；jsonb 用 `datatypes.JSON`；软删列不使用 GORM 自动软删，查询条件显式书写（02 §4.2）。
+- 已验证：对 `pgvector/pgvector:pg17` 临时库执行 `msfv-server migrate` 成功建 29 张表，重复执行为 no-op；临时容器已清理。
+- 尚未实现：数据访问方法（repository 只含连接与模型，查询方法随 F05 起按用例补充）。
+
+**代码**：`server/migrations/0001_init.sql`、`server/internal/repository/models_{user,billing,batch}.go`、`server/internal/repository/migrate.go`
+**测试**：`server/internal/repository/models_test.go`（表名与关键列守护）；迁移在临时 pgvector 容器实测通过
