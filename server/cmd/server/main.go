@@ -1,0 +1,98 @@
+// Command msfv-server 是 MSFV-server 的唯一入口：
+// 统一承载 REST / WS / MCP、静态站点托管与内置核验调度池（02 §1.1）。
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"msfv/internal/config"
+	"msfv/internal/controller"
+	"msfv/internal/repository"
+	"msfv/internal/utils"
+)
+
+func main() {
+	cmd := "server"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	if cmd == "version" {
+		fmt.Println(resolveVersion())
+		return
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	logger := utils.SetupLog(cfg.LogLevel)
+	slog.SetDefault(logger)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	switch cmd {
+	case "server":
+		if err := runServer(ctx, cfg); err != nil {
+			logger.Error("server 退出", "err", err)
+			os.Exit(1)
+		}
+	case "migrate":
+		if err := repository.Migrate(ctx, cfg.DatabaseURL, "migrations"); err != nil {
+			logger.Error("迁移失败", "err", err)
+			os.Exit(1)
+		}
+		logger.Info("迁移完成")
+	default:
+		fmt.Fprintf(os.Stderr, "未知子命令 %q（可用：server / migrate / version）\n", cmd)
+		os.Exit(2)
+	}
+}
+
+func runServer(ctx context.Context, cfg *config.Config) error {
+	repo, err := repository.Open(ctx, cfg.DatabaseURL, cfg.RedisURL)
+	if err != nil {
+		return err
+	}
+	defer repo.Close()
+
+	engine := controller.NewEngine(cfg, repo)
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           engine,
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		slog.Info("MSFV-server 启动", "addr", cfg.Addr, "env", cfg.Env, "version", cfg.ServerVersion)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		slog.Info("收到停机信号，开始优雅停机")
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return srv.Shutdown(shutdownCtx)
+	}
+}
+
+func resolveVersion() string {
+	if v := os.Getenv("MSFV_SERVER_VERSION"); v != "" {
+		return v
+	}
+	return "dev"
+}

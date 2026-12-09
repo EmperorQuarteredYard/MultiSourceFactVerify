@@ -10,3 +10,15 @@
 
 **代码**：无（仓库已清空，`server/`、`web/`、`extension/` 不存在）
 **测试**：无（无代码可测；旧测试基线随代码删除而失效）
+
+## 2026-12-10 02:23 F01 工程骨架与配置
+
+- 重建 `server/` Go 模块（`module msfv`，`go 1.26.0`），入口 `cmd/server` 支持 `server` / `migrate` / `version` 三个子命令，`migrate` 按文件名字典序执行 `migrations/*.sql`（只增不改，独立命令，不在启动时自动跑）。
+- `internal/config`：进程环境变量 > `server/.env` > 默认值；支持 `KEY = value` 空格写法；`DATABASE_URL` / `REDIS_URL` 缺失即报错，Redis 为必需依赖（D24）。
+- `internal/utils`：slog JSON 日志、可注入时钟、base62 公开标识、文本截断/归一化、URL 规范化与内网/云元数据地址拒绝。
+- `internal/repository`：GORM + pgx、go-redis 连接与可达性检查、显式 `Tx` 包装、`Ping`。
+- `GET /healthz` 返回服务版本与 postgres / redis 依赖状态。
+- 尚未实现：错误码包络、业务表迁移、路由表（后续 F02/F03 跟进）。
+
+**代码**：`server/cmd/server/main.go`、`server/internal/config/config.go`、`server/internal/utils/{log,clock,idgen,text,url}.go`、`server/internal/repository/{repository,migrate}.go`、`server/internal/controller/engine.go`
+**测试**：`server/internal/utils/url_test.go`、`server/internal/config/config_test.go`（`go test ./internal/... -count=1` 通过）
