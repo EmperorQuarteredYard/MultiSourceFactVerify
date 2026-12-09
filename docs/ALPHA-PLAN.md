@@ -412,8 +412,8 @@ MSFV_LIVE_REDIS_URL='redis://127.0.0.1:16379/15' \
   go test ./internal/livetest -count=1
 ```
 
-**接手前先读**：`docs/handoff.md`（现状与坑）、`docs/design/06-接口与协议.md`（接口与错误码）、
-`docs/design/05-用户站与管理站.md`（页面职责）。
+**接手前先读**：`docs/handoff.md`（现状与坑）、`docs/design/new/06-API接口/`（接口与错误码）、
+`docs/design/new/04-用户端设计.md` 与 `new/05-管理端设计.md`（页面职责）。
 
 ---
 

@@ -91,7 +91,7 @@ go test ./... -count=1
 |---|---|
 | ~~真实模型批量回放~~ | **已有数据**：2026-10-23 用 `cmd/replay` 跑了 20 条（live），修复两个缺陷后失败 2/20、采纳一致 15/20，逐条与汇总见 `server/testdata/samples/replay-report.json`（gitignore）。成本与延迟见 `feat.md` 19:40 条目。**100 条全量未跑** |
 | 改写档位召回 | 参考集标「改写」的 4 条，模型全部判成「采纳」。属提示词质量问题，见 `discussion.md` Q6 |
-| 真实作业平台 DOM | 结构已确认，见 `docs/design/14-作业平台DOM结构.md`；`extension/src/*` 的适配器尚未按它对齐 |
+| 真实作业平台 DOM | 结构已确认，见 `docs/design/new/03-拓展端设计.md` §4；`extension/src/*` 的适配器尚未按它对齐 |
 | Apifox 导入 | 见第 2 条 |
 | 扩展端端到端 | `export.js` 已对真实服务端验证（10 行 3 页 → 4 个文件），但无 sidepanel 入口，用户无法触发 |
 

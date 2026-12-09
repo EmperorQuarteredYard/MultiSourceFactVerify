@@ -125,7 +125,7 @@ cd extension && npm run build && node --test test/export.test.js
 |---|---|---|
 | 后端 | **Go 1.26**，**gin** 路由 + `coder/websocket` | 大量 IO 等待适合并发模型；单二进制、容器镜像小；handler 只依赖 `Store` / `Service` 接口，便于打桩（ADR-044） |
 | 数据访问 | `pgx/v5`（无 ORM，占位符在 `store.rebind` 统一改写） | SQL 可见、可解释计划；迁移是版本化 SQL 文件 |
-| 数据库 | **PostgreSQL 17 + pgvector** | 结构化数据、`jsonb` 存条目结构；向量检索复用主库，不引入独立向量库（历史证据库与 RAG 设计见 `docs/design/13`） |
+| 数据库 | **PostgreSQL 17 + pgvector** | 结构化数据、`jsonb` 存条目结构；向量检索复用主库，不引入独立向量库（历史证据库与 RAG 设计见 `docs/design/new/07-关键业务逻辑.md` §5） |
 | 缓存 / 队列 | **Redis 7**（go-redis v9） | 幂等键、限流、事件补发流、延迟队列、`fetch`/`search` 缓存、重试配额预检 |
 | 对象存储 | MinIO（S3 兼容，compose 可选 profile） | xlsx 原件、原始模型响应、抓取快照 |
 | 前端 | **React 19 + TypeScript + Vite**（用户站 / 管理站 / sidepanel） | 契约生成 TS 类型，字段改名在编译期暴露；请求层可插拔演示 / 真实后端（ADR-045） |
@@ -232,7 +232,8 @@ extension/         Chrome MV3 侧边栏 + content script 适配器
 web/{user,admin,shared}   React 19 + TS + Vite 前端；shared/api/client.ts 是唯一请求层
 compose/           docker-compose.yml
 tools/             前端资源生成、DOM 桩、回放摘要
-docs/design/       01–14 设计文档（唯一有效设计）
+docs/design/new/   00–08 设计文档（唯一有效设计，目标态）
+docs/design/old/   00–14 旧版设计（已归档，仅供追溯）
 ```
 
 ### 3.7 文档索引
@@ -240,7 +241,7 @@ docs/design/       01–14 设计文档（唯一有效设计）
 | 想知道 | 读 |
 |---|---|
 | 功能列表 | [`docs/feat.md`](docs/feat.md)（带时间戳，进度事实来源） |
-| 接口与错误码 | [`docs/design/06-接口与协议.md`](docs/design/06-接口与协议.md)、`server/testdata/contracts/` |
-| 为什么这么设计 | [`docs/design/11-设计决策记录.md`](docs/design/11-设计决策记录.md) |
+| 接口与错误码 | [`docs/design/new/06-API接口/`](docs/design/new/06-API接口/README.md)、`server/testdata/contracts/` |
+| 为什么这么设计 | [`docs/design/new/README.md`](docs/design/new/README.md)（B1–B10 与修订要点）、[`docs/design/old/11-设计决策记录.md`](docs/design/old/11-设计决策记录.md)（ADR 历史） |
 | 上游接口事实 | [`docs/external/`](docs/external/) |
-| 作业平台 DOM | [`docs/design/14-作业平台DOM结构.md`](docs/design/14-作业平台DOM结构.md) |
+| 作业平台 DOM | [`docs/design/new/03-拓展端设计.md`](docs/design/new/03-拓展端设计.md) §4 |

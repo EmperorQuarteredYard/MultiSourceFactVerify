@@ -19,7 +19,7 @@
 | 条目版本 | `attempt = 0` 是当前版本，`> 0` 是历史；删除走「标记 `deleted_at` + 恢复最近历史版本」 |
 | 三个前端 | React 19 + TypeScript + Vite（ADR-045），**可切演示 / 真实后端**：请求层 `web/shared/api/client.ts`，默认 mock adapter 演示；`npm test` 为 vitest |
 | 三端联测 | `server/internal/livetest` 起真实 `cmd/api` + `web/test/live.test.js` 驱动页面同款请求层；4 条场景覆盖 §E 三条验收 |
-| 作业平台 DOM | 已按实际运行的拓展核清，见 `docs/design/14-作业平台DOM结构.md` |
+| 作业平台 DOM | 已按实际运行的拓展核清，见 `docs/design/new/03-拓展端设计.md` §4 |
 | RAG | 设计完成（13 号文档），**代码一行未写**；三张 RAG 表都没建 |
 
 **本机实测基线（2026-11-06）**：
@@ -131,11 +131,11 @@ MultiSourceFactVerify/
 
 | 场景 | 以谁为准 |
 |---|---|
-| 行为语义 | `docs/design/` 对应章节 |
+| 行为语义 | `docs/design/new/` 对应章节（`old/` 已归档） |
 | 接口具体值 | `server/testdata/contracts/`（53 个） |
 | 上游接口事实 | `docs/external/` |
-| 作业平台 DOM | `docs/design/14-作业平台DOM结构.md` |
-| 决策理由 | `docs/design/11-设计决策记录.md` |
+| 作业平台 DOM | `docs/design/new/03-拓展端设计.md` §4 |
+| 决策理由 | `docs/design/new/README.md` + `docs/design/old/11-设计决策记录.md`（ADR 历史） |
 | 当前进度 | `docs/feat.md` |
 | 待办与已决未落地 | `discuss/discussion.md` §2 |
 
@@ -228,8 +228,8 @@ Authorization: Bearer <ZHIPU_API_KEY>
 | `docs/feat.md` §3「已知缺口」 | 部分条目已关闭但未标注（如缺口 8、14、18、31 等），需要一次复核 |
 | `docs/feat.md` §3「运行方式」 | DSN 仍是 MySQL 形式，要改 PG |
 | `docs/MVP-ACCEPTANCE.md` | 契约测试命令里的 DSN 仍是 MySQL 形式 |
-| `docs/design/06 §3.3` | 需补 `probe.report`（Q21）与 `verify.assign` / `verify.result`（RAG P1b） |
-| `docs/design/13 §7.4` | 校验阈值（正文 ≥ 200 字）是假设，需实测 |
+| `docs/design/new/06-API接口/05-WebSocket.md` | `probe.report` 已定义（Q21）；`verify.assign` / `verify.result` 尚未纳入新稿，RAG P1b 落地时补 |
+| `docs/design/new/07 §5.6` | 校验阈值（正文 ≥ 200 字）是假设，需实测 |
 
 ---
 
@@ -254,15 +254,15 @@ Authorization: Bearer <ZHIPU_API_KEY>
    **只有 api / worker 两个进程**放进容器。集成测试的 PG/Redis 由 `internal/teststack` 临时起，
    不再要求先手工 `docker compose up`。
 3. **主线是 page 模式在真实作业平台上联调**：`extension/src/claim-adapter.js` 的选择器与
-   `docs/design/14` 对齐，写入/提交判据按 14 号文档的 5 条；反爬与限流只能在真实账号下观察。
+   `docs/design/new/03 §4` 对齐，写入/提交判据按 `new/03` §3.5–3.6 的 5 条；反爬与限流只能在真实账号下观察。
    三端的接口对接已由 §H 的联测守住，**再加接口不需要手工回归三端**。
 4. 改接口时以 `server/testdata/contracts/` 为接口事实来源；前端字段名以契约与
-   `docs/design/02 §1.3`（用户可见条目）为准。
+   `docs/design/new/00 §1.3`（用户可见条目）为准。
 5. 每完成一项按 `CLAUDE.md` 的规则往 `docs/feat.md` 末尾追加带时间戳的记录
    （**必须带 `**代码**` 与 `**测试**` 两行**），并**单独 commit**（格式见
    `docs/规范你的Git Commit.md`：`<type>(<scope>): <subject>`）。
 
-如果只有 30 分钟：做第 1–2 步 + 读 `docs/design/06` 的接口与错误码部分，再决定先动哪一块。
+如果只有 30 分钟：做第 1–2 步 + 读 `docs/design/new/06-API接口/` 的接口与错误码部分，再决定先动哪一块。
 
 **不要做的事**：不要在没跑通基线前加功能；不要手改 `testdata/generated/`；
 不要重开 B1–B10 或 ADR-040–042；不要在 MySQL 上继续加表。

@@ -1958,3 +1958,98 @@ Go 版本：本机 1.27.3，`go.mod` 要求 1.26.0，**不再需要** `GOTOOLCHA
 `clientMsgId` 区分面板）；`server/testdata/contracts/ws/task.state.external_id.json` 1 条契约
 （`contracttest` 通过）；`go test ./... -count=1` 全绿，`node --test`（extension）27 条、
 `npm test` 56 条通过 + 4 条 live 跳过
+
+### 2026-11-15 20:58 · 设计文档重构：`docs/design/` 拆为 `old/` 与 `new/`
+
+按要求把设计文档分成两份：`old/` 是归档旧稿（原 00–14 + README，共 15 个文件，`git mv` 保留历史），
+`new/` 是**重构后的目标态设计**（8 篇 + API 子目录 7 个文件）。`new/` 可修订旧结论，与 `old/` 冲突时以 `new/` 为准。
+
+**`new/` 的内容**：
+
+- `00-业务术语与关键数据模型`：任务（`annotation_task`，含 `task_id` / `task_name` 双标识）、事实点（`claim`，
+  `stage` + `status` 两层状态）、用户可见条目、反馈、结果与 B5 边界、`verify_result`、状态机、版本语义、
+  ER、表结构、Redis 键、枚举与双向映射
+- `01-概述与总体架构`：产品定位、信息暴露边界、防套取、四个应用、组件图、职责边界、通信、外部接口事实、
+  部署拓扑、技术选型（GORM 补入）、非功能基线
+- `02-服务端设计`：controller–service–repository 分层与依赖方向、controller 只做协议与错误转译、
+  service 用 GORM transaction、repository 只读写、JWT 双令牌与家族撤销、DTO 白名单投影、
+  `msvcErrors` 码表与折叠表、`agentTools` 注册表、Agent loop、预算、额度管理
+- `03-拓展端设计`：sidepanel 核心 loop、copilot（取代 evidence-probe + 分散的三级校验）、
+  background 广播、xlsx-process、page-process 接口、**作业平台 DOM 结构（原 14 篇并入 §4）**
+- `04-用户端设计` / `05-管理端设计`：账户与资源管理、数据监测与运营治理
+- `06-API接口/`：README（响应包络 `code`/`message`/`data`、业务码与掩码、字段定位规则「至少一者必填 / 冲突优先级」）
+  + 账号与密钥、积分与消费、任务与条目、上传与导出、WebSocket、管理端
+- `07-关键业务逻辑`：核查链路、提示词设计、工具设计、权威性与名单、历史证据库与 RAG、三级校验联动、
+  计费、重试、成本观察
+- `08-CI-CD与测试`：测试矩阵（单元/集成/E2E × 服务端/拓展端/用户端/管理端）、契约样本、静态检查与泄漏扫描、
+  流水线、部署、监控、备份、测试纪律
+
+**相对旧版的主要修订**（详见 `new/README.md` 的修订要点表）：`claims` 与 `verify_results` 分表；
+状态机改 `stage` + `status` 两层；服务端显式三层 + 五个横切包；工具注册表取代编排器里的 switch；
+JWT 家族轮换；任务增加 `task_name`；copilot 统一判定；API 响应统一包络；管理端接口补齐到可运营粒度。
+B1–B10 与计费、重试、RAG、三级校验的既有结论全部保留。
+
+**代码**：`docs/design/old/`（15 个文件，`git mv`）、`docs/design/new/`（15 个新文件）、
+`docs/design/old/README.md`（加归档标记）、`CLAUDE.md`（「读什么」表与四处引用改指 `new/`）、
+`README.md`（目录说明与文档索引）、`docs/handoff.md`、`docs/ALPHA-PLAN.md`、`docs/MVP-PLAN.md`、
+`docs/MVP-ACCEPTANCE.md`（旧路径引用改指 `new/`）
+
+**测试**：无自动化测试（纯文档改动）。已做的校验：跨文档章节引用用脚本比对 `new/*.md` 的标题集合，
+失效引用 3 处（`02 §4.5` / `07 §4.2` / `05 §12.1`）已修正，复检为 0；`new/` 内相对链接均指向存在的文件。
+
+### 2026-11-16 10:20 · 术语归一：标注批次 / 标注任务（`docs/design/new/` 全量改名）
+
+按要求把业务单元收敛为**两个唯一称呼**，并在全部 15 个文档里落实：
+
+| 旧 | 新 | 说明 |
+|---|---|---|
+| 任务（`task_id` / `task_name`） | **标注批次** `annotation_batch` / `batch` / `batch_id` / `batch_name` | 原「任务」让位给标注任务；表 `annotation_tasks` → `annotation_batches` |
+| 条目 / 事实点 / claim（`claim_id`） | **标注任务** `annotation_task` / `task` / `task_id` | 中文、英文、表名、对外 id 四级一致；表名保持 `annotation_tasks` |
+| — | `fact_id`（保留） | 标注任务在批次内的局部标识，对齐平台 `Fact_ID` 卡片；不改名以免与页面结构错位 |
+
+**字段与接口随之变更**：`task_id`→`batch_id`、`task_name`→`batch_name`、`claim_id`→`task_id`、
+`claim_text`→`task_text`、`rewritten_claim`→`rewritten_text`、`item_cost_logs`→`task_cost_logs`、
+`source_claim_id`→`source_annotation_task_id`、`total_claims`→`total_tasks`；
+REST `/tasks`→`/batches`、`/tasks/{id}/claims`→`/batches/{id}/tasks`、`/claims/{id}`→`/tasks/{id}`、
+`/admin/v1/item-budget`→`/admin/v1/task-budget`；WS `claim.submit`→`task.submit`、
+`item.created|updated|review`→`task.created|updated|review`；契约样本文件名同步
+（`tasks.create.page.json`→`batches.create.page.json`、`claims.get.json`→`tasks.get.json` 等）。
+`E_RETRY_LIMIT.scope` 的 `item`→`task`。
+
+**保留不改的**：平台 DOM 的卡片标题（`待改写事实点` / `Fact_ID` / `完整Query`）、xlsx 列标题、`fact_id`。
+
+**代码**：`docs/design/new/` 全部 15 个文件（`00`–`08` + `06-API接口/` 7 个）、`CLAUDE.md`（B1 / B6 / 成本段 +
+新增「术语」硬约束一条）
+**测试**：无自动化测试（纯文档）。已做的校验：跨文档章节引用脚本比对，0 处失效；`claim` / `item` 残留仅
+出现在「旧稿叫法」的说明句与 `item.status` 迁移对照表中（有意保留）；术语计数核对 `batch_id` / `task_id`
+在所有篇目中均已替换。
+
+### 2026-12-09 22:34 · 目标态设计重构：三层架构、单体 `MSFV-server`、统一入库与流式指标
+
+按新的架构约束重写 `docs/design/new/`（以目标态为准，不保留旧版对照叙述）：
+
+- **三层架构**：客户层（拓展端 / 用户端 / 管理端，React + Vite 静态产物，**不占容器**）、
+  服务层（`MSFV-server`，gin 单体，内置核验协程池，同时提供 REST / WS / MCP）、
+  基础层（大模型提供商、搜索服务提供商、`MSFV-knowledge`、`pgvector`、可选 `redis`）。
+- **服务端分层严格化为** `repository` / `LLM` / `agentTool` → `service` → `controller`：
+  `controller` 只解析请求、转译下游错误、返回响应；`service` 统一鉴权（JWT 用户端/管理端、
+  API Key 拓展端/MCP）与事务边界；三个底层包互不依赖。
+- **废除 api/worker 双进程**：`cmd/server` 单入口；`redis` 改为 Go `redis` 包封装，
+  支持容器或进程内内存实现，Redis 故障不阻断主链路。
+- **服务端不感知导入载体**：删除 `batch.source`、`POST /upload/xlsx`、`xlsx_uploads`；
+  新增统一入库接口 `POST /batches/{batch}/tasks`（1–5000 条、幂等键 `(owner_id, batch_id, fact_id)`）；
+  06/04 改为《导出与统计》；MCP 端点 `/mcp/v1` 复用 API Key 与 service 用例。
+- **流式输出与性能归因**：`LLM` 层统一 SSE；新增 `model_call_logs.turn_index`、`ttft_ms`、
+  `ttaft_ms`、`tokens_per_sec`，任务级汇总写 `verify_results` / `task_cost_logs`；
+  管理端新增 `GET /admin/v1/model-calls`，驾驶舱按 `(prompt_version, provider, model, task_id)` 下钻。
+- **2C2G / 50GB / 4Mbps 部署**：客户层静态托管进 `MSFV-server`；容器内存配额与 4M 带宽约束写入 01 §6、08 §8；
+  不部署 MinIO / Prometheus 本地栈。
+
+**代码**：`docs/design/new/README.md`、`00-业务术语与关键数据模型.md`、`01-概述与总体架构.md`、
+`02-服务端设计.md`、`03-拓展端设计.md`、`04-用户端设计.md`、`05-管理端设计.md`、
+`06-API接口/{README,01-账号与密钥,03-批次与标注任务,04-导出与统计,05-WebSocket,06-管理端}.md`、
+`07-关键业务逻辑.md`、`08-CI-CD与测试.md`（`06-API接口/03-任务与条目.md` 重命名为
+`03-批次与标注任务.md`，`04-上传与导出.md` 替换为 `04-导出与统计.md`）
+**测试**：无自动化测试（纯文档）。已做的校验：全目录 grep 确认 `upload/xlsx`、`xlsx_uploads`、`batch.source`、
+`agentTools`、`service/agent`、`api`/`worker` 进程描述、`cmd/api`、对象存储容器等旧口径残留为 0；
+交叉引用（`02 §2.4`、`02 §9.1`、`06/03 §2.1`、`06/04`）逐条人工核对存在。
