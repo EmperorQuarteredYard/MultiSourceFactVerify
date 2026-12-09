@@ -147,3 +147,14 @@ func (e *Evidence) AddFeedbackHistory(ctx context.Context, m *FeedbackHistory) e
 
 var _ = errors.Is
 var _ = gorm.ErrRecordNotFound
+
+// UpdateExplanation 反馈重排后更新说明与版本号。
+func (r *Results) UpdateExplanation(ctx context.Context, id int64, explanation string, version int) error {
+	return r.db.WithContext(ctx).Model(&VerifyResult{}).Where("id = ?", id).
+		Updates(map[string]any{"explanation": explanation, "version": version}).Error
+}
+
+// TouchVersion 只递增版本号（人工说明保持不变）。
+func (r *Results) TouchVersion(ctx context.Context, id int64, version int) error {
+	return r.db.WithContext(ctx).Model(&VerifyResult{}).Where("id = ?", id).Update("version", version).Error
+}

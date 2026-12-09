@@ -1,0 +1,124 @@
+{
+  "id": "rest.feedback.excludes_unrelated",
+  "doc": "标为无关的证据从用户可见列表剔除并重拼说明",
+  "seed": {
+    "users": [
+      {
+        "email": "fb3@example.com",
+        "password": "Passw0rd!"
+      }
+    ],
+    "results": [
+      {
+        "email": "fb3@example.com",
+        "batch_id": "f3",
+        "fact_id": "N0001",
+        "adoption_status": "rewrite",
+        "rewritten_claim": "新陈述",
+        "explanation": "旧说明",
+        "evidences": [
+          {
+            "link": "https://a.example/x",
+            "argument": "论证 A",
+            "authority": true
+          },
+          {
+            "link": "https://b.example/y",
+            "argument": "论证 B",
+            "authority": false
+          }
+        ]
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "fb3@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "body": {
+        "batch_id": "f3",
+        "batch_name": "反馈批次三"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches/f3/tasks",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "body": {
+        "tasks": [
+          {
+            "row_seq": 1,
+            "fact_id": "N0001",
+            "task_text": "陈述"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "$BASE_URL$/api/v1/tasks?batch_id=f3&fact_id=N0001",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "store": {
+        "TASK": "data.task_id"
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/api/v1/tasks?batch_id=f3&fact_id=N0001",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "version": 2,
+        "evidence_links": [
+          {
+            "content_id": "ct_1_02",
+            "link": "https://b.example/y"
+          }
+        ]
+      }
+    }
+  },
+  "after_seed": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/feedback",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "body": {
+        "items": [
+          {
+            "task_id": "$TASK$",
+            "content_id": "ct_1_01",
+            "feedback": "unrelated"
+          }
+        ]
+      }
+    }
+  ]
+}

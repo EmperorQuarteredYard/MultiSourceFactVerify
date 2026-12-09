@@ -1,0 +1,33 @@
+{
+  "id": "rest.feedback.copilot_not_override",
+  "doc": "copilot 反馈不得覆盖人工反馈",
+  "seed": {
+    "users": [{ "email": "fb2@example.com", "password": "Passw0rd!" }],
+    "results": [{ "email": "fb2@example.com", "batch_id": "f2", "fact_id": "N0001",
+                  "adoption_status": "adopt", "explanation": "说明",
+                  "evidences": [{ "link": "https://a.example/x", "argument": "论证", "authority": true,
+                                  "feedback": "related", "source": "human" }] }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "fb2@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "f2", "batch_name": "反馈批次二" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/f2/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } },
+    { "method": "GET", "path": "$BASE_URL$/api/v1/tasks?batch_id=f2&fact_id=N0001",
+      "headers": { "Authorization": "Bearer $ACCESS$" }, "store": { "TASK": "data.task_id" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/feedback",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "items": [{ "task_id": "$TASK$", "content_id": "ct_1_01",
+                          "feedback": "unrelated", "source": "copilot", "reason": "page_error" }] }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "updated": 0, "skipped": 1,
+    "results": [{ "content_id": "ct_1_01", "ok": false, "code": "E_CONFLICT" }] } } }
+}

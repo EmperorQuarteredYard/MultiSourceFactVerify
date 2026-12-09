@@ -115,12 +115,16 @@ func applySeedResults(repo *repository.Repository, s *Seed) error {
 			if fb == "" {
 				fb = enum.FeedbackUnreviewed
 			}
+			src := ev.Source
+			if src == "" {
+				src = enum.SourceModel
+			}
 			evidences = append(evidences, repository.EvidenceLink{
 				FactPointSeq: 1, ContentSeq: i + 1,
 				ContentID: "ct_1_" + fmt.Sprintf("%02d", i+1),
 				URL: ev.Link, URLHash: utils.URLHash(norm), URLNorm: norm, Domain: utils.DomainOf(ev.Link),
 				Argument: ev.Argument, RawKeyTextJSON: datatypes.JSON(keys), Authority: ev.Authority,
-				AuthorityBasis: "model", Feedback: fb, FeedbackSource: enum.SourceModel,
+				AuthorityBasis: "model", Feedback: fb, FeedbackSource: src,
 				PageState: "unchecked", HitResult: "n/a",
 			})
 			sf.Evidences = append(sf.Evidences, dto.ResultEvidence{

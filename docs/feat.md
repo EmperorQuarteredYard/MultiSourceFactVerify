@@ -131,3 +131,15 @@
 
 **代码**：`server/internal/repository/{retryquota,task}.go`、`server/internal/service/{retry}.go`、`server/internal/dto/retry.go`、`server/internal/controller/user/task.go`、`server/internal/controller/router.go`
 **测试**：`server/internal/service/auth_test.go`（配额公式）、`server/testdata/contracts/rest/tasks.retry.*.json` / `tasks.recheck.*.json`（成功 / 单条上限 / 用户上限 / 改档 / 余额不足 / 并发冲突；`go test ./... -count=1` 全绿）
+
+## 2026-12-10 03:17 F11 证据反馈与说明重排
+
+- 接口：`POST /feedback`（1–200 项，逐条返回 `ok` / `code`，不整批失败）。
+- 写入：`feedback` + `feedback_source`（human / copilot），每次变更写 `feedback_history`（from → to、source、reason、operator），只增不改。
+- **人工优先**：`source=copilot` 不得覆盖 `feedback_source=human`，逐条返回 `ok=false, code=E_CONFLICT` 并计入 `skipped`。
+- 重排：变更后若 `explanation_source != manual`，按当前反馈剔除 `unrelated` 证据后重拼 `explanation` 并 `version+1`；人工说明保持不变、只递增 `version`；全程不调模型、不检索、不计费。
+- 用户可见 `evidence_links` 只含非 `unrelated` 证据；契约验证反馈后列表与 `version` 同步变化。
+- 测试基建：契约新增 `after_seed` 阶段（在结果种子之后、主请求之前执行步骤），解决「反馈依赖已生成结果」的时序问题。
+
+**代码**：`server/internal/service/feedback.go`、`server/internal/repository/result.go`、`server/internal/dto/feedback.go`、`server/internal/controller/user/feedback.go`、`server/internal/controller/router.go`
+**测试**：`server/testdata/contracts/rest/feedback.*.json`（批量 / copilot 不覆盖 / 剔除与重排；`go test ./... -count=1` 全绿）

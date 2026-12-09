@@ -16,7 +16,7 @@
 | F08 | 批次与入库：`POST /batches`、批量任务入库（全有或全无）、列表、详情、改名/档位、pause/resume/stop | F07 | 已完成 | `feat(server):实现批次管理与任务批量入库` |
 | F09 | 标注任务查询与编辑：列表（用户态筛选/游标）、按 `(batch_id,fact_id)` 查询、详情、PATCH 人工编辑、DELETE 回退、历史版本 | F08 | 已完成 | `feat(server):实现标注任务查询编辑与版本回退` |
 | F10 | 重试与重新核查：双层配额、`retry`、`recheck`、计费口径 | F09 | 已完成 | `feat(server):实现双层重试配额与重新核查` |
-| F11 | 反馈与说明重排：`POST /feedback`、`domain/explain` 拼装、`unrelated` 剔除与 version+1 | F09 | 未开始 | |
+| F11 | 反馈与说明重排：`POST /feedback`、`domain/explain` 拼装、`unrelated` 剔除与 version+1 | F09 | 已完成 | `feat(server):实现证据反馈与说明重排` |
 | F12 | 核验引擎：`LLM` 流式（TTFT/TTAFT/token/s）、`agentTool` 注册表与预算、`search/fetch/RAG`、解析与权威性 | F10 | 未开始 | |
 | F13 | 核验调度：Redis 队列 + 进程内协程池、状态机流转、扣费事务、事件发布 | F12 | 未开始 | |
 | F14 | WebSocket 网关：hello/鉴权、事件序号与重放、`task.submit`/`review`/`probe.report`/`batch.*` | F13 | 未开始 | |

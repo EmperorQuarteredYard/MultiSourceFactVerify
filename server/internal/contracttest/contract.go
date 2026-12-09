@@ -10,6 +10,7 @@ type Contract struct {
 	Doc      string `json:"doc"`
 	Seed     *Seed  `json:"seed,omitempty"`
 	Setup    []Step `json:"setup,omitempty"`
+	AfterSeed []Step `json:"after_seed,omitempty"`
 	Request  Step   `json:"request"`
 	Expected Expect `json:"expected"`
 }
@@ -50,6 +51,7 @@ type SeedEvidence struct {
 	RawKeyText []string `json:"raw_key_text,omitempty"`
 	Authority  bool     `json:"authority"`
 	Feedback   string   `json:"feedback,omitempty"`
+	Source     string   `json:"source,omitempty"`
 }
 
 // SeedInvite 声明一个邀请码。

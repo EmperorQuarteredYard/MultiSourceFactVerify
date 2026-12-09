@@ -118,6 +118,11 @@ func runContracts(t *testing.T, dir string) {
 					t.Fatalf("结果种子失败: %v", err)
 				}
 			}
+			for _, step := range c.AfterSeed {
+				if _, err := e.do(t, &step, vars); err != nil {
+					t.Fatalf("after_seed 失败: %v", err)
+				}
+			}
 			resp, err := e.do(t, &c.Request, vars)
 			if err != nil {
 				t.Fatalf("请求失败: %v", err)
