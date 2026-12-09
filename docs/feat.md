@@ -22,3 +22,14 @@
 
 **代码**：`server/cmd/server/main.go`、`server/internal/config/config.go`、`server/internal/utils/{log,clock,idgen,text,url}.go`、`server/internal/repository/{repository,migrate}.go`、`server/internal/controller/engine.go`
 **测试**：`server/internal/utils/url_test.go`、`server/internal/config/config_test.go`（`go test ./internal/... -count=1` 通过）
+
+## 2026-12-10 02:31 F02 错误码、响应包络与基础中间件
+
+- `internal/msvcErrors`：22 个业务码的码表（分类 / HTTP / 中文文案 / Retry-After）、统一 `*Error` 类型、`Translate` 唯一转译出口；只折叠 `transient` / `model` / `internal` 三类（B2），`E_QUOTA_EXCEEDED` 等原样返回；`E_VALIDATION` 带 `fields`、`E_RETRY_LIMIT` 带 `scope`；未知错误兜底 `E_INTERNAL`。
+- `internal/dto`：唯一响应包络 `{code,message,data[,trace_id][,detail]}`、分页 `{items,next_cursor,total}`、邮箱与 Key 掩码（服务端完成掩码）。
+- 中间件：`recovery`（panic → E_INTERNAL，不泄露堆栈）、`trace`（`X-Trace-Id` 透传或生成 `tr_xxxxxx`）、`cors`（反射 Origin、OPTIONS 204、暴露 `Idempotent-Replay` / `Retry-After`）、`credential`（只提取 Bearer / X-Api-Key 原文，鉴权留给 service）。
+- `controller.Base.writeErr/writeOK`：唯一错误出口；`detail` 仅在管理端路由（`AdminScope`）下发；404/405 也走统一包络。
+- `ratelimit` / `idempotency` 中间件尚未实现（依赖缓存拆分，随后续接口落地）。
+
+**代码**：`server/internal/msvcErrors/{code,error,translate}.go`、`server/internal/dto/{envelope,mask}.go`、`server/internal/controller/middleware/{trace,recovery,cors,credential}.go`、`server/internal/controller/{base,engine}.go`
+**测试**：`server/internal/msvcErrors/translate_test.go`、`server/internal/dto/mask_test.go`、`server/internal/controller/base_test.go`（`go test ./internal/... -count=1` 通过）

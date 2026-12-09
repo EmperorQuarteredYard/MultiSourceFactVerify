@@ -8,30 +8,33 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"msfv/internal/config"
+	"msfv/internal/controller/middleware"
 	"msfv/internal/repository"
 )
 
 // Engine 组装全部路由（唯一路由表，02 §2.2）。
 type Engine struct {
-	cfg  *config.Config
-	repo *repository.Repository
+	Base
 }
 
-// NewEngine 构建 gin 引擎。
+// NewEngine 构建 gin 引擎。中间件顺序固定：
+// recovery → trace → cors → credential（ratelimit / idempotency 在业务分组内再挂）。
 func NewEngine(cfg *config.Config, repo *repository.Repository) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
-	e := &Engine{cfg: cfg, repo: repo}
+	e := &Engine{Base: Base{Cfg: cfg, Repo: repo}}
 	r := gin.New()
-	r.Use(gin.Recovery())
+	r.Use(middleware.Recovery(), middleware.Trace(), middleware.CORS(), middleware.CredentialExtractor())
+	r.NoRoute(e.noRoute)
+	r.NoMethod(e.noRoute)
 	r.GET("/healthz", e.healthz)
 	return r
 }
 
 func (e *Engine) healthz(c *gin.Context) {
-	status, err := e.repo.Ping(c.Request.Context())
+	status, err := e.Repo.Ping(c.Request.Context())
 	if err != nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"status": "degraded", "deps": status})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"status": "ok", "version": e.cfg.ServerVersion, "deps": status})
+	c.JSON(http.StatusOK, gin.H{"status": "ok", "version": e.Cfg.ServerVersion, "deps": status})
 }
