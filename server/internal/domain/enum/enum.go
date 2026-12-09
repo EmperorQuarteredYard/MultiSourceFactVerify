@@ -168,3 +168,19 @@ func ValidWorkflow(raw string) string {
 	}
 	return w
 }
+
+// StageForStatus 由状态推导阶段（版本回退与历史视图使用）。
+func StageForStatus(status string) string {
+	switch status {
+	case "verify_queued", "verify_processing", "verify_retry_wait", "verify_blocked", "verify_failed", "verify_ready":
+		return StageVerify
+	case "confirm_queued", "confirm_processing", "confirm_retry":
+		return StageConfirm
+	case "finish":
+		return StageFinish
+	case "ignore":
+		return StageIgnore
+	default:
+		return ""
+	}
+}

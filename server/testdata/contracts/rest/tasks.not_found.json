@@ -1,0 +1,15 @@
+{
+  "id": "rest.tasks.not_found",
+  "doc": "不存在的任务 id 返回 404",
+  "seed": { "users": [{ "email": "task5@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "task5@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "GET", "path": "$BASE_URL$/api/v1/tasks/at_nope",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 404, "body": { "code": "E_NOT_FOUND", "data": null } }
+}

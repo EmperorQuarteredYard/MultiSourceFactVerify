@@ -1,0 +1,32 @@
+{
+  "id": "rest.tasks.delete.restore",
+  "doc": "有历史版本时删除当前版本并回退",
+  "seed": {
+    "users": [{ "email": "del2@example.com", "password": "Passw0rd!" }],
+    "results": [
+      { "email": "del2@example.com", "batch_id": "d2", "fact_id": "N0001", "attempt": 0,
+        "adoption_status": "adopt", "explanation": "当前版本", "status": "confirm_queued" },
+      { "email": "del2@example.com", "batch_id": "d2", "fact_id": "N0001", "attempt": 1,
+        "adoption_status": "undetermined", "explanation": "历史版本", "status": "confirm_queued" }
+    ]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "del2@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "d2", "batch_name": "删除批次二" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/d2/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } },
+    { "method": "GET", "path": "$BASE_URL$/api/v1/tasks?batch_id=d2&fact_id=N0001",
+      "headers": { "Authorization": "Bearer $ACCESS$" }, "store": { "TASK": "data.task_id" } }
+  ],
+  "request": {
+    "method": "DELETE", "path": "$BASE_URL$/api/v1/tasks/$TASK$",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "deleted": true, "restored": true, "status": "confirm_queued" } } }
+}

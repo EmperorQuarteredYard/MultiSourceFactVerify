@@ -19,6 +19,29 @@ type Seed struct {
 	SystemConfig map[string]any `json:"system_config,omitempty"`
 	InviteCodes  []SeedInvite   `json:"invite_codes,omitempty"`
 	Users        []SeedUser     `json:"users,omitempty"`
+	Results      []SeedResult   `json:"results,omitempty"`
+}
+
+// SeedResult 给已入库的标注任务声明一条当前核验结果（供编辑 / 删除 / 反馈用例）。
+type SeedResult struct {
+	Email          string         `json:"email"`
+	BatchID        string         `json:"batch_id"`
+	FactID         string         `json:"fact_id"`
+	AdoptionStatus string         `json:"adoption_status"`
+	RewrittenClaim string         `json:"rewritten_claim"`
+	Explanation    string         `json:"explanation"`
+	Status         string         `json:"status,omitempty"`
+	Attempt        int            `json:"attempt,omitempty"`
+	Evidences      []SeedEvidence `json:"evidences,omitempty"`
+}
+
+// SeedEvidence 是结果下的证据项（argument 在内部，不下发用户）。
+type SeedEvidence struct {
+	Link       string   `json:"link"`
+	Argument   string   `json:"argument"`
+	RawKeyText []string `json:"raw_key_text,omitempty"`
+	Authority  bool     `json:"authority"`
+	Feedback   string   `json:"feedback,omitempty"`
 }
 
 // SeedInvite 声明一个邀请码。

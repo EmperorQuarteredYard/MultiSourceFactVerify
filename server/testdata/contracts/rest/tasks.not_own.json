@@ -1,0 +1,29 @@
+{
+  "id": "rest.tasks.not_own",
+  "doc": "他人批次不区分不存在与无权访问，统一 404",
+  "seed": {
+    "users": [
+      { "email": "owner@example.com", "password": "Passw0rd!" },
+      { "email": "other@example.com", "password": "Passw0rd!" }
+    ]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "owner@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "t4", "batch_name": "任务批次四" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/t4/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "other@example.com", "password": "Passw0rd!" },
+      "store": { "OTHER": "data.access_token" } }
+  ],
+  "request": {
+    "method": "GET", "path": "$BASE_URL$/api/v1/tasks?batch_id=t4&fact_id=N0001",
+    "headers": { "Authorization": "Bearer $OTHER$" }
+  },
+  "expected": { "status": 404, "body": { "code": "E_NOT_FOUND", "data": null } }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "rest.tasks.edit",
+  "doc": "人工编辑新建 manual 版本，旧版本转历史，不调模型",
+  "seed": {
+    "users": [{ "email": "edit1@example.com", "password": "Passw0rd!" }],
+    "results": [{ "email": "edit1@example.com", "batch_id": "e1", "fact_id": "N0001",
+                  "adoption_status": "rewrite", "rewritten_claim": "旧改写", "explanation": "模型说明",
+                  "evidences": [{ "link": "https://example.gov.cn/a", "argument": "论证 A", "authority": true }] }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "edit1@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "e1", "batch_name": "编辑批次一" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/e1/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } },
+    { "method": "GET", "path": "$BASE_URL$/api/v1/tasks?batch_id=e1&fact_id=N0001",
+      "headers": { "Authorization": "Bearer $ACCESS$" }, "store": { "TASK": "data.task_id" } }
+  ],
+  "request": {
+    "method": "PATCH", "path": "$BASE_URL$/api/v1/tasks/$TASK$",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "adoption_status": "adopt", "rewritten_claim": "", "explanation": "人工确认" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "adoption_status": "adopt", "rewritten_claim": "", "explanation": "人工确认",
+    "version": 1, "evidence_links": [{ "content_id": "ct_1_01", "link": "https://example.gov.cn/a" }] } } }
+}

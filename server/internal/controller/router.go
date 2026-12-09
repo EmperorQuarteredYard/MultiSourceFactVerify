@@ -14,6 +14,7 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 	key := user.NewKeyController(e.Base, e.Svc)
 	credit := user.NewCreditController(e.Base, e.Svc)
 	batch := user.NewBatchController(e.Base, e.Svc)
+	task := user.NewTaskController(e.Base, e.Svc)
 	api := r.Group("/api/v1")
 	{
 		api.POST("/auth/register", auth.Register)
@@ -48,5 +49,12 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 		api.POST("/batches/:batch/pause", batch.Pause)
 		api.POST("/batches/:batch/resume", batch.Resume)
 		api.POST("/batches/:batch/stop", batch.Stop)
+		api.GET("/batches/:batch/tasks", task.List)
+
+		api.GET("/tasks", task.GetByFact)
+		api.GET("/tasks/:task", task.Get)
+		api.PATCH("/tasks/:task", task.Patch)
+		api.DELETE("/tasks/:task", task.Delete)
+		api.GET("/tasks/:task/versions", task.Versions)
 	}
 }

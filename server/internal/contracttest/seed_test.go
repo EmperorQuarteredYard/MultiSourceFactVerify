@@ -3,10 +3,12 @@ package contracttest
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"gorm.io/datatypes"
 
 	"msfv/internal/domain/enum"
+	"msfv/internal/dto"
 	"msfv/internal/repository"
 	"msfv/internal/service"
 	"msfv/internal/utils"
@@ -71,6 +73,80 @@ func applySeed(repo *repository.Repository, s *Seed) error {
 		}
 		if err := repo.DB.WithContext(ctx).Where("email = ?", su.Email).FirstOrCreate(u).Error; err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// applySeedResults 给已存在的标注任务挂一条当前版本结果与证据。
+func applySeedResults(repo *repository.Repository, s *Seed) error {
+	ctx := context.Background()
+	for _, sr := range s.Results {
+		var user repository.User
+		if err := repo.DB.WithContext(ctx).Where("email = ?", sr.Email).First(&user).Error; err != nil {
+			return err
+		}
+		var task repository.AnnotationTask
+		if err := repo.DB.WithContext(ctx).
+			Where("owner_id = ? AND batch_id = ? AND fact_id = ? AND deleted_at IS NULL", user.ID, sr.BatchID, sr.FactID).
+			First(&task).Error; err != nil {
+			return err
+		}
+		body := dto.ResultBody{Head: "", Tail: ""}
+		sf := dto.ResultSubFact{FactPoint: task.TaskText}
+		var evidences []repository.EvidenceLink
+		for i, ev := range sr.Evidences {
+			keys, _ := json.Marshal(ev.RawKeyText)
+			norm, err := utils.NormalizeURL(ev.Link)
+			if err != nil {
+				norm = ev.Link
+			}
+			fb := ev.Feedback
+			if fb == "" {
+				fb = enum.FeedbackUnreviewed
+			}
+			evidences = append(evidences, repository.EvidenceLink{
+				FactPointSeq: 1, ContentSeq: i + 1,
+				ContentID: "ct_1_" + fmt.Sprintf("%02d", i+1),
+				URL: ev.Link, URLHash: utils.URLHash(norm), URLNorm: norm, Domain: utils.DomainOf(ev.Link),
+				Argument: ev.Argument, RawKeyTextJSON: datatypes.JSON(keys), Authority: ev.Authority,
+				AuthorityBasis: "model", Feedback: fb, FeedbackSource: enum.SourceModel,
+				PageState: "unchecked", HitResult: "n/a",
+			})
+			sf.Evidences = append(sf.Evidences, dto.ResultEvidence{
+				Link: ev.Link, Argument: ev.Argument, RawKeyText: ev.RawKeyText, Authority: ev.Authority,
+			})
+		}
+		body.SubFacts = []dto.ResultSubFact{sf}
+		raw, _ := json.Marshal(body)
+		status := sr.Status
+		if status == "" {
+			status = "confirm_queued"
+		}
+		result := &repository.VerifyResult{
+			AnnotationTaskID: task.ID, Attempt: sr.Attempt, PublicID: utils.PublicID("av", 8),
+			Source: "model", StatusSnapshot: status, AdoptionStatus: &sr.AdoptionStatus,
+			RewrittenClaim: sr.RewrittenClaim, BodyJSON: datatypes.JSON(raw),
+			ExplanationRaw: sr.Explanation, Explanation: sr.Explanation, ExplanationSource: "model",
+			PromptVersion: "pv_test", Rigor: "full", Provider: "test", Model: "test",
+			Version: 1, CreatedAt: utils.RealClock{}.Now(),
+		}
+		if err := repo.DB.WithContext(ctx).Create(result).Error; err != nil {
+			return err
+		}
+		for i := range evidences {
+			evidences[i].ResultID = result.ID
+		}
+		if len(evidences) > 0 {
+			if err := repo.DB.WithContext(ctx).Create(&evidences).Error; err != nil {
+				return err
+			}
+		}
+		if sr.Attempt == 0 {
+			if err := repo.DB.WithContext(ctx).Model(&repository.AnnotationTask{}).Where("id = ?", task.ID).
+				Updates(map[string]any{"stage": enum.StageForStatus(status), "status": status}).Error; err != nil {
+				return err
+			}
 		}
 	}
 	return nil

@@ -1,0 +1,28 @@
+{
+  "id": "rest.tasks.edit.requires_confirm",
+  "doc": "finish 状态的编辑需 confirm=true",
+  "seed": {
+    "users": [{ "email": "edit2@example.com", "password": "Passw0rd!" }],
+    "results": [{ "email": "edit2@example.com", "batch_id": "e2", "fact_id": "N0001",
+                  "adoption_status": "adopt", "explanation": "已完成", "status": "finish" }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "edit2@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "e2", "batch_name": "编辑批次二" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/e2/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } },
+    { "method": "GET", "path": "$BASE_URL$/api/v1/tasks?batch_id=e2&fact_id=N0001",
+      "headers": { "Authorization": "Bearer $ACCESS$" }, "store": { "TASK": "data.task_id" } }
+  ],
+  "request": {
+    "method": "PATCH", "path": "$BASE_URL$/api/v1/tasks/$TASK$",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "explanation": "未确认的修改" }
+  },
+  "expected": { "status": 409, "body": { "code": "E_CONFLICT", "data": null } }
+}

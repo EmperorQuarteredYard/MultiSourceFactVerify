@@ -1,0 +1,27 @@
+{
+  "id": "rest.tasks.list.state_pending",
+  "doc": "用户态 pending 命中 confirm_* 状态",
+  "seed": {
+    "users": [{ "email": "task2@example.com", "password": "Passw0rd!" }],
+    "results": [{ "email": "task2@example.com", "batch_id": "t2", "fact_id": "N0001",
+                  "adoption_status": "adopt", "explanation": "事实正确。" }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "task2@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "t2", "batch_name": "任务批次二" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/t2/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } }
+  ],
+  "request": {
+    "method": "GET", "path": "$BASE_URL$/api/v1/batches/t2/tasks?state=pending",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "items": [{ "fact_id": "N0001", "status": "confirm_queued", "adoption_status": "adopt" }],
+    "next_cursor": null } } }
+}

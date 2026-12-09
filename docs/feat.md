@@ -106,3 +106,17 @@
 
 **代码**：`server/internal/repository/{batch,task}.go`、`server/internal/service/{batch,batch_ops,batch_stage}.go`、`server/internal/dto/batch.go`、`server/internal/controller/user/batch.go`、`server/internal/controller/router.go`、`server/internal/domain/enum/enum.go`
 **测试**：`server/internal/domain/enum/enum_test.go`（workflow 映射）、`server/testdata/contracts/rest/batches.*.json`（创建 / 幂等 / 入库 / 拒绝 / 行序 / 重复 / 详情 / 列表 / 暂停 / 恢复 / 档位权限；`go test ./... -count=1` 全绿）
+
+## 2026-12-10 03:10 F09 标注任务查询与人工编辑
+
+- 接口：`GET /batches/{batch}/tasks`（state / status / row_seq / updated_since / 游标）、`GET /tasks?batch_id=&fact_id=`、`GET/PATCH/DELETE /tasks/{task}`、`GET /tasks/{task}/versions`。
+- 读模型严格按 00 §1.3 白名单：不含 `argument` / `provider` / `prompt_version` / 成本与流式指标；`unrelated` 证据不进入用户可见 `evidence_links`。
+- 用户态筛选在 SQL 完成（`state` 优先于 `status`，非法值 400），游标为上一页最后一条 `task_id`，非法游标返回 `E_VALIDATION` 而不是静默从头。
+- `GET /tasks/{task}` 同时接受当前任务 id 与历史版本 id；历史版本的 `task_id` 取版本 id（D15），他人资源统一 `E_NOT_FOUND`。
+- 人工编辑（D10）：新建 `source=manual` 的 `verify_results`（`attempt=0`、新版本 id），旧当前行 `attempt ← 最大值+1`；不调模型、不计费；`finish` 状态需 `confirm=true`；证据整体替换（只带 `content_id` 保留、带 `link` 新增 `ct_m_NN`、未出现即删除并写 `feedback_history`）；未带 `explanation` 时按剩余 `argument` 重拼（`domain/explain`），新增人工证据在末尾注明条数；写审计。
+- 删除：当前版本软删并 `attempt ← 最大值+1`，有历史则提升最小 `attempt` 为当前并还原 `status_snapshot`，无历史则整体软删；任务 id 不变。
+- `domain/explain`：单 / 多子事实点、空 head/tail、全部无关时的「证据不足」分支均由单测覆盖。
+- 测试基建：契约支持 `seed.results`（在 setup 之后落当前/历史版本与证据），用于编辑 / 删除 / 版本用例。
+
+**代码**：`server/internal/domain/explain/explain.go`、`server/internal/domain/enum/enum.go`、`server/internal/repository/{result,task}.go`、`server/internal/service/{tasks_read,tasks_edit,tasks_evidence,tasks_delete}.go`、`server/internal/dto/task.go`、`server/internal/controller/user/task.go`、`server/internal/controller/router.go`
+**测试**：`server/internal/domain/explain/explain_test.go`、`server/internal/service/tasks_test.go`、`server/testdata/contracts/rest/tasks.*.json`（查询 / 筛选 / 他人 / 编辑 / 二次确认 / 删除回退 / 版本；`go test ./... -count=1` 全绿）

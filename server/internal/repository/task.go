@@ -153,3 +153,9 @@ func (t *Tasks) RefreshBatchTotal(ctx context.Context, ownerID int64, batchID st
 }
 
 var _ = errors.Is
+
+// SoftDelete 软删标注任务（无历史版本时整体删除）。
+func (t *Tasks) SoftDelete(ctx context.Context, id int64, at time.Time) error {
+	return t.db.WithContext(ctx).Model(&AnnotationTask{}).Where("id = ?", id).
+		Updates(map[string]any{"deleted_at": at, "updated_at": at}).Error
+}

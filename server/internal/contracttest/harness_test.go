@@ -113,6 +113,11 @@ func runContracts(t *testing.T, dir string) {
 					vars[k] = v
 				}
 			}
+			if c.Seed != nil && len(c.Seed.Results) > 0 {
+				if err := applySeedResults(e.repo, c.Seed); err != nil {
+					t.Fatalf("结果种子失败: %v", err)
+				}
+			}
 			resp, err := e.do(t, &c.Request, vars)
 			if err != nil {
 				t.Fatalf("请求失败: %v", err)
