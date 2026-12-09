@@ -48,3 +48,19 @@ func TestLoadRejectsUnknownFields(t *testing.T) {
 		t.Fatal("未知字段应失败，防止契约拼写错误")
 	}
 }
+
+func TestBindReplacesInsideInterfaceMaps(t *testing.T) {
+	step := struct {
+		Body any `json:"body"`
+	}{Body: map[string]any{"refresh_token": "$REFRESH$", "nested": map[string]any{"k": "$REFRESH$"}}}
+	if err := Bind(map[string]string{"REFRESH": "rf_1"}, &step); err != nil {
+		t.Fatal(err)
+	}
+	body := step.Body.(map[string]any)
+	if body["refresh_token"] != "rf_1" {
+		t.Fatalf("顶层未替换: %#v", body)
+	}
+	if body["nested"].(map[string]any)["k"] != "rf_1" {
+		t.Fatalf("嵌套未替换: %#v", body)
+	}
+}

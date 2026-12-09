@@ -40,8 +40,22 @@ func bindValue(rv reflect.Value, vars map[string]string) error {
 		return nil
 	}
 	switch rv.Kind() {
-	case reflect.Pointer, reflect.Interface:
+	case reflect.Pointer:
 		if rv.IsNil() {
+			return nil
+		}
+		return bindValue(rv.Elem(), vars)
+	case reflect.Interface:
+		if rv.IsNil() {
+			return nil
+		}
+		// interface 里装的是值类型时 Elem() 不可寻址，必须整体替换。
+		if rv.Elem().Kind() == reflect.String && rv.CanSet() {
+			s, err := replaceAll(rv.Elem().String(), vars)
+			if err != nil {
+				return err
+			}
+			rv.Set(reflect.ValueOf(s))
 			return nil
 		}
 		return bindValue(rv.Elem(), vars)

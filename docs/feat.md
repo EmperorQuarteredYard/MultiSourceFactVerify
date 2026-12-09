@@ -55,3 +55,17 @@
 
 **代码**：`server/internal/testcase/testcase.go`、`server/internal/contracts/match.go`、`server/internal/teststack/teststack.go`、`server/internal/contracttest/{contract.go,harness_test.go,client_test.go,contracts_test.go}`、`server/testdata/contracts/rest/health.ok.json`
 **测试**：`server/internal/testcase/testcase_test.go`、`server/internal/contracts/match_test.go`、`server/internal/contracttest/contracts_test.go`（`go test ./... -count=1` 全绿）
+
+## 2026-12-10 02:48 F05 账号与鉴权
+
+- 接口：`POST /auth/register|login|refresh|logout`、`GET /auth/signup-policy`、`POST /auth/password/{forgot,reset,change}`、`GET /me`、`PATCH /me/preferences`、`POST /me/invite-upgrade`。
+- 双令牌：access HS256（15 分钟，含 `uid`/`sub`/`role`/`authority`/`fid`），refresh 为不透明 `rf_*` 且只存 sha256；刷新时同族轮换并标记 `replaced_by`，已撤销令牌重放会撤销整族（提交后返回 401，不在回滚里丢撤销）；登出撤销当前家族；改密 / 重置 / 封禁撤销全部家族。
+- 注册：邀请码（锁定校验 `active` / 过期 / 用尽）→ `cobuilder` + `registered_via=invite`；公开注册 → `basic`；公开注册关闭且无邀请码返回 `E_VALIDATION.fields.invite_code`；临时邮箱域名拒绝并写 `signup_risk_events`；邮箱唯一冲突 `E_CONFLICT`；密码 bcrypt。
+- 登录失败统一 `E_UNAUTHORIZED`「邮箱或密码错误」，不区分账号不存在与密码错。
+- 偏好：`default_rigor` 不在可用户档位内返回 `E_FORBIDDEN`；`low_credit_warn_absolute` 支持显式 `null` 恢复默认（`json.RawMessage` 区分缺失与 null）。
+- 邀请码升级：只允许一次，`registered_via` 不变、写 `upgraded_at` 与审计。
+- 实现补充：找回密码邮件通道未接入，开发环境把一次性令牌写日志（30 分钟有效，只存哈希）；生产环境只记事件。
+- 测试基建：契约支持独立声明的 `seed`（邀请码 / 用户 / `system_config`）；修复 `testcase.Bind` 对 `map[string]any` / interface 值的替换。
+
+**代码**：`server/internal/domain/enum/enum.go`、`server/internal/jwt/jwt.go`、`server/internal/repository/{user,auth_extra}.go`、`server/internal/service/{service,auth,auth_extra,auth_password}.go`、`server/internal/controller/user/{auth,auth_extra}.go`、`server/internal/controller/{engine,router,base}.go`、`server/internal/dto/user.go`
+**测试**：`server/internal/service/auth_test.go`、`server/internal/jwt/jwt_test.go`、`server/internal/domain/enum/enum_test.go`、`server/internal/contracttest/*`、`server/testdata/contracts/rest/auth.*.json`（15 条 REST 契约；`go test ./... -count=1` 全绿）

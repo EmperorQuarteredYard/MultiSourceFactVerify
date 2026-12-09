@@ -1,0 +1,17 @@
+{
+  "id": "rest.auth.preferences.ok",
+  "doc": "修改默认档与低额度提醒阈值",
+  "seed": { "users": [{ "email": "pref@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "pref@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "PATCH", "path": "$BASE_URL$/api/v1/me/preferences",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "default_rigor": "norm", "low_credit_warn_absolute": 30 }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "default_rigor": "norm", "low_credit_warn_absolute": 30, "low_credit_alert_enabled": true } } }
+}

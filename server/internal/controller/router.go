@@ -1,0 +1,29 @@
+package controller
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"msfv/internal/controller/user"
+)
+
+// registerRoutes 是唯一路由表（02 §2.2）。
+func (e *Engine) registerRoutes(r *gin.Engine) {
+	r.GET("/healthz", e.healthz)
+
+	auth := user.NewAuthController(e.Base, e.Svc)
+	api := r.Group("/api/v1")
+	{
+		api.POST("/auth/register", auth.Register)
+		api.POST("/auth/login", auth.Login)
+		api.POST("/auth/refresh", auth.Refresh)
+		api.POST("/auth/logout", auth.Logout)
+		api.GET("/auth/signup-policy", auth.SignupPolicy)
+		api.POST("/auth/password/forgot", auth.ForgotPassword)
+		api.POST("/auth/password/reset", auth.ResetPassword)
+		api.POST("/auth/password/change", auth.ChangePassword)
+
+		api.GET("/me", auth.Me)
+		api.PATCH("/me/preferences", auth.Preferences)
+		api.POST("/me/invite-upgrade", auth.InviteUpgrade)
+	}
+}

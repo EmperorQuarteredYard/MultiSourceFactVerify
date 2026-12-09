@@ -23,7 +23,7 @@ func newTestEngine(h gin.HandlerFunc) *gin.Engine {
 func TestWriteErrFoldsInternalAndHidesDetail(t *testing.T) {
 	b := &Base{}
 	r := newTestEngine(func(c *gin.Context) {
-		b.writeErr(c, msvcErrors.New(msvcErrors.ETimeout))
+		b.WriteErr(c, msvcErrors.New(msvcErrors.ETimeout))
 	})
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/t", nil))
@@ -43,7 +43,7 @@ func TestWriteErrFoldsInternalAndHidesDetail(t *testing.T) {
 func TestWriteErrKeepsQuotaAndFields(t *testing.T) {
 	b := &Base{}
 	r := newTestEngine(func(c *gin.Context) {
-		b.writeErr(c, msvcErrors.New(msvcErrors.EValidation).WithField("email", "必填"))
+		b.WriteErr(c, msvcErrors.New(msvcErrors.EValidation).WithField("email", "必填"))
 	})
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/t", nil))
@@ -67,7 +67,7 @@ func TestAdminRouteCarriesDetail(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(middleware.Trace(), AdminScope())
-	r.GET("/t", func(c *gin.Context) { b.writeErr(c, msvcErrors.New(msvcErrors.ETimeout)) })
+	r.GET("/t", func(c *gin.Context) { b.WriteErr(c, msvcErrors.New(msvcErrors.ETimeout)) })
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/t", nil))
 	var body map[string]any

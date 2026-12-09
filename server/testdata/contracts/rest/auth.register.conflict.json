@@ -1,0 +1,11 @@
+{
+  "id": "rest.auth.register.conflict",
+  "doc": "邮箱已注册返回 409",
+  "seed": { "users": [{ "email": "conflict@example.com", "password": "Passw0rd!" }],
+            "invite_codes": [{ "code": "INV-DUP", "max_uses": 1 }] },
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/auth/register",
+    "body": { "email": "conflict@example.com", "password": "Passw0rd!", "invite_code": "INV-DUP" }
+  },
+  "expected": { "status": 409, "body": { "code": "E_CONFLICT", "message": "邮箱已注册", "data": null } }
+}

@@ -1,0 +1,17 @@
+{
+  "id": "rest.auth.refresh.replay",
+  "doc": "已撤销 refresh 被重放触发整族撤销",
+  "seed": { "users": [{ "email": "replay@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "replay@example.com", "password": "Passw0rd!" },
+      "store": { "REFRESH": "data.refresh_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/refresh",
+      "body": { "refresh_token": "$REFRESH$" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/auth/refresh",
+    "body": { "refresh_token": "$REFRESH$" }
+  },
+  "expected": { "status": 401, "body": { "code": "E_UNAUTHORIZED", "data": null } }
+}

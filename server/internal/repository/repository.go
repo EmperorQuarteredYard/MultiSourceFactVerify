@@ -24,7 +24,7 @@ type Repository struct {
 // Redis 是必需依赖：不可达时返回错误，由调用方 fail-fast（02 §4.4、D24）。
 func Open(ctx context.Context, dsn, redisURL string) (*Repository, error) {
 	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-		Logger:                 gormlogger.Default.LogMode(gormlogger.Warn),
+		Logger:                 gormlogger.Default.LogMode(gormlogger.Error),
 		SkipDefaultTransaction: true,
 	})
 	if err != nil {

@@ -1,0 +1,13 @@
+{
+  "id": "rest.auth.register.invite",
+  "doc": "凭邀请码注册得到 cobuilder 与三档权限",
+  "seed": { "invite_codes": [{ "code": "INV-7FG2", "max_uses": 5 }] },
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/auth/register",
+    "body": { "email": "invitee@example.com", "password": "Passw0rd!", "invite_code": "INV-7FG2" }
+  },
+  "expected": { "status": 201, "body": { "code": "OK", "message": "注册成功", "data": {
+    "user_id": "u_<string>", "email": "in***@example.com", "authority": "cobuilder",
+    "registered_via": "invite", "rigors": ["full", "norm", "lite"],
+    "access_token": "<string>", "refresh_token": "<string>", "expires_in": 900 } } }
+}

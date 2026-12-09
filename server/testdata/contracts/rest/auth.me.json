@@ -1,0 +1,18 @@
+{
+  "id": "rest.auth.me",
+  "doc": "GET /me 返回按等级过滤的档位与余额",
+  "seed": { "users": [{ "email": "me@example.com", "password": "Passw0rd!", "authority": "cobuilder", "credits": 128 }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "me@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "GET", "path": "$BASE_URL$/api/v1/me",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "user_id": "u_<string>", "email": "me***@example.com", "authority": "cobuilder",
+    "role": "user", "rigors": ["full", "norm", "lite"], "default_rigor": "full",
+    "credit_balance": 128, "created_at": "<iso8601>", "upgraded_at": null } } }
+}

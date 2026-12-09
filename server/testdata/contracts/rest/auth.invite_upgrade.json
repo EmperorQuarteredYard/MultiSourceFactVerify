@@ -1,0 +1,20 @@
+{
+  "id": "rest.auth.invite_upgrade",
+  "doc": "basic 用户凭邀请码升级为 cobuilder，registered_via 不变",
+  "seed": {
+    "users": [{ "email": "upgrade@example.com", "password": "Passw0rd!" }],
+    "invite_codes": [{ "code": "INV-UPGRADE", "max_uses": 1 }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "upgrade@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/me/invite-upgrade",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "invite_code": "INV-UPGRADE" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "message": "升级成功", "data": {
+    "authority": "cobuilder", "rigors": ["full", "norm", "lite"] } } }
+}

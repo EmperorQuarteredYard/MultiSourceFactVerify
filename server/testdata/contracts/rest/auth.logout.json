@@ -1,0 +1,15 @@
+{
+  "id": "rest.auth.logout",
+  "doc": "登出撤销当前刷新家族并返回撤销数",
+  "seed": { "users": [{ "email": "logout@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "logout@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/auth/logout",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": { "revoked": 1 } } }
+}

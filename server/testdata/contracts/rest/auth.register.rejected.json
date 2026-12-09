@@ -1,0 +1,10 @@
+{
+  "id": "rest.auth.register.rejected",
+  "doc": "临时邮箱域名被注册风控拒绝",
+  "seed": { "invite_codes": [{ "code": "INV-RISK", "max_uses": 1 }] },
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/auth/register",
+    "body": { "email": "someone@mailinator.com", "password": "Passw0rd!", "invite_code": "INV-RISK" }
+  },
+  "expected": { "status": 400, "body": { "code": "E_REGISTRATION_REJECTED", "data": null } }
+}

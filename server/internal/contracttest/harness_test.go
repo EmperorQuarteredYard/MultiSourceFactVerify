@@ -22,6 +22,7 @@ import (
 type env struct {
 	baseURL string
 	client  *http.Client
+	repo    *repository.Repository
 }
 
 type response struct {
@@ -57,7 +58,7 @@ func TestMain(m *testing.M) {
 		MaxManualRetry: 3, RetryQuotaRatio: 0.5, RetryQuotaBase: 10, RetryQuotaDays: 3,
 	}
 	srv := httptest.NewServer(controller.NewEngine(cfg, repo))
-	testEnv = &env{baseURL: srv.URL, client: srv.Client()}
+	testEnv = &env{baseURL: srv.URL, client: srv.Client(), repo: repo}
 	code := m.Run()
 	srv.Close()
 	_ = repo.Close()
@@ -89,6 +90,11 @@ func runContracts(t *testing.T, dir string) {
 			}
 			if c.ID == "" || c.Doc == "" {
 				t.Fatalf("契约 %s 缺少 id 或 doc", f)
+			}
+			if c.Seed != nil {
+				if err := applySeed(e.repo, c.Seed); err != nil {
+					t.Fatalf("种子数据失败: %v", err)
+				}
 			}
 			vars := map[string]string{"BASE_URL": e.baseURL}
 			for _, step := range c.Setup {

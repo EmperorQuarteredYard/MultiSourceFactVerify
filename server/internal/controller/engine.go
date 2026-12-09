@@ -10,23 +10,25 @@ import (
 	"msfv/internal/config"
 	"msfv/internal/controller/middleware"
 	"msfv/internal/repository"
+	"msfv/internal/service"
 )
 
-// Engine 组装全部路由（唯一路由表，02 §2.2）。
+// Engine 组装全部路由（唯一路由表见 router.go）。
 type Engine struct {
 	Base
+	Svc *service.Service
 }
 
 // NewEngine 构建 gin 引擎。中间件顺序固定：
 // recovery → trace → cors → credential（ratelimit / idempotency 在业务分组内再挂）。
 func NewEngine(cfg *config.Config, repo *repository.Repository) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
-	e := &Engine{Base: Base{Cfg: cfg, Repo: repo}}
+	e := &Engine{Base: Base{Cfg: cfg, Repo: repo}, Svc: service.New(cfg, repo)}
 	r := gin.New()
 	r.Use(middleware.Recovery(), middleware.Trace(), middleware.CORS(), middleware.CredentialExtractor())
 	r.NoRoute(e.noRoute)
 	r.NoMethod(e.noRoute)
-	r.GET("/healthz", e.healthz)
+	e.registerRoutes(r)
 	return r
 }
 
