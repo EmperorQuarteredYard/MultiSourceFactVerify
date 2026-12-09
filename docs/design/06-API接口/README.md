@@ -83,6 +83,7 @@
 | `E_INVITE_INVALID` | 400 | 邀请码不存在 / 已禁用 / 已过期 / 已用尽 | 是 |
 | `E_REGISTRATION_REJECTED` | 400 | 注册风控拒绝 | 是 |
 | `E_PAYMENT_UNAVAILABLE` | 409 | 充值通道未开放（占位接口） | 是 |
+| `E_RATE_LIMIT` | 429 | 平台自身限流（用户 / Key / IP）；响应头带 `Retry-After`。上游模型限流折叠为 `E_INTERNAL`（D22） | 是 |
 
 ### 3.3 业务层错误码
 
@@ -93,7 +94,6 @@
 | `E_CONCURRENCY_EXCEEDED` | 429 | `user_action` | 并发批次数超限 | 是 |
 | `E_RETRY_LIMIT` | 409 | `user_action` | 重试额度耗尽；`data.scope` 为 `task` / `user` | 是 |
 | `E_CONTENT_REJECTED` | 422 | `permanent` | 内容被上游拒绝 | 是（「结果不可用」） |
-| `E_RATE_LIMIT` | 429 | `transient` | 限流；响应头带 `Retry-After` | 是 |
 
 ### 3.4 折叠为 `E_INTERNAL` 的码（**不出现在对外响应里**）
 
@@ -124,7 +124,7 @@
 |---|---|
 | 适用方法 | `POST` / `PATCH` / `DELETE` |
 | 键格式 | 客户端生成的 UUID v4，或「业务标识 + 时间戳」的稳定串 |
-| 存储 | Redis `idem:{key}` → 首次响应的 byte-for-byte 副本，TTL 24h |
+| 存储 | Redis `idem:{key}` → 首次响应的 byte-for-byte 副本，TTL 24h；Redis 是必需依赖（D24） |
 | 重复请求 | 原样返回首次响应，附响应头 `Idempotent-Replay: true` |
 | 同键不同体 | `409 E_CONFLICT`（客户端复用了键） |
 | 必填范围 | `POST /batches`、`POST /batches/{batch}/tasks`、`POST /feedback`、`POST /tasks/{id}/retry`、`POST /tasks/{id}/recheck`、`POST /credits/recharge` |
@@ -149,8 +149,8 @@
 | 接口 | 定位字段组 | 优先级 | 说明 |
 |---|---|---|---|
 | 批次相关全部接口 | `batch_id` \| `batch_name` | **`batch_id` 优先** | 两者至少一个；同时存在看 `batch_id`。路径参数接受 `batch_id` 或 `batch_name` |
-| 标注任务相关全部接口 | `task_id` \| (`batch_id`, `fact_id`) | **`task_id` 优先** | 用后者时两者必须同时给；同时存在看 `task_id` |
-| `GET /tasks/{task}` 及其子资源 | `task_id` \| (`batch_id`, `fact_id`) | **`task_id` 优先** | `row_seq` 只用于在批次内定位单个标注任务，不参与组内优先级 |
+| 标注任务相关全部接口 | `task_id`（路径） | — | 路径参数只认 `task_id`；按 `(batch_id, fact_id)` 查询走 `GET /tasks?batch_id=&fact_id=`（D09） |
+| `GET /tasks/{task}` 及其子资源 | `task_id`（路径） | — | `row_seq` 只用于在批次内定位单个标注任务，不参与组内优先级；`(batch_id, fact_id)` 走查询接口 |
 | 证据反馈 | `content_id` | 无组 | 在 `task_id` 已确定的前提下定位证据项，必填 |
 | `GET /batches/{id}/tasks` | `state` \| `status` | **`state` 优先** | `state` 是用户态四值，`status` 是内部状态（多值逗号分隔，管理端与调试用）；同时出现看 `state` |
 
@@ -161,11 +161,11 @@
 | `batch_id` | string | 组内至少一 | 1–64 字符，`[A-Za-z0-9_\-]+` |
 | `batch_name` | string | 组内至少一 | 1–64 字符，用户内唯一 |
 | `fact_id` | string | 条件必填 | 1–64 字符，批次内唯一 |
-| `task_text` | string | 是 | 0–2000 字符；空串等价于 `no_need`（不调模型、不计费） |
+| `task_text` | string | 是 | 1–2000 字符；空陈述由客户端过滤，不入库（D13） |
 | `rigor` | string | 否 | `full` / `norm` / `lite`；缺省取账号默认档；`lite` 需 `cobuilder` |
 | `row_seq` | int | 否 | ≥ 1；提供了就必须从 1 开始连续、无重复（导出按它排序） |
 | `metadata` | object | 否 | 创建批次时由客户端透传，服务端原样存 `metadata_json` |
-| `adoption_status` | string | 否 | 五值之一；`rewrite` 时 `rewritten_text` 必填 |
+| `adoption_status` | string | 否 | 五值之一；`rewrite` 时 `rewritten_claim` 必填 |
 | `feedback` | string | 是 | `related` / `unrelated` |
 | `page_state` / `hit_result` | string | 否 | 见 00 §5.1；空串表示「本次没算出」，服务端保留原值 |
 | `limit` | int | 否 | 1–200；导出接口 1–2000 |

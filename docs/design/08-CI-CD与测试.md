@@ -67,7 +67,7 @@ go test ./... -count=1        # 默认并行即可全绿；没有任何 skip（D
 | 场景 | 断言 |
 |---|---|
 | 页面采集首次提交 | 隐式建批次、标注任务落库、状态到 `confirm_queued`、扣费 1 次；`model_call_logs` 有 `ttft_ms` |
-| 批量入库 100 行（含 3 行空陈述） | 97 条走模型、3 条 `no_need`、导出 100 行且 `seq_ok` |
+| 批量入库 100 行（含 3 行空陈述） | 客户端过滤 3 行空陈述 → 97 行入库、97 条走模型、导出 97 行且 `seq_ok` |
 | 积分不足 | 标注任务 `verify_blocked`、批次 `paused`、**不发起模型调用**、不计费 |
 | 预算触顶 | `budget_exhausted` 且**不计费** |
 | 并发幂等 | 同一 `(owner, task, fact_id)` 并发提交两次 → 只建一条、只扣一次 |
@@ -114,7 +114,7 @@ server/testdata/contracts/
 │   ├── auth.{login,refresh}.json
 │   ├── keys.{create,list}.json
 │   ├── batches.create.json
-│   ├── batches.tasks.{ok,partial,seq_gap,duplicate}.json
+│   ├── batches.tasks.{ok,rejected,seq_gap,duplicate}.json
 │   ├── tasks.{list,stats}.json
 │   ├── tasks.get.{ok,not_own}.json
 │   ├── tasks.retry.{task_limit,user_limit}.json
@@ -154,7 +154,7 @@ server/testdata/contracts/
 | 批次 | `created` 第一次 `true`、第二次 `false`；`batch_id` / `batch_name` 二选一定位；`resume` 只对 `paused` 生效 |
 | 标注任务 | 详情不含 `argument`；他人标注任务返回 `E_NOT_FOUND`（不是 403）；重试双层额度各一条；删除回退 |
 | 反馈 | 批量提交逐条结果；`copilot` 不覆盖 `human` |
-| 批量入库 | 全部接受 / 部分 `rejected_rows` / `row_seq` 不连续整请求 400 / 重复 `fact_id` 不重复计费 |
+| 批量入库 | 全部接受 / 任一行非法 → 整请求 400 + `rejected_rows` / `row_seq` 不连续整请求 400 / 重复 `fact_id` 整请求 400、不重复计费 |
 | 积分 | `low_level` 两档；充值占位返回 `E_PAYMENT_UNAVAILABLE` |
 | WS | 缺 `last_event_id` 首连不补发；超窗 `replay_truncated`；幂等不重复建；部分失败不整批回滚 |
 | 错误码 | `transient`/`model` → `E_INTERNAL`；`E_QUOTA_EXCEEDED` 原样；`E_RETRY_LIMIT` 带 `scope` |
@@ -294,12 +294,12 @@ services:
   server:           # MSFV-server：REST + WS + MCP + 静态站点托管；18080
   knowledge:        # MSFV-knowledge：证据清洗 / 向量化 / 检索
   postgres:         # pgvector/pgvector:pg17；业务表 + rag schema
-  redis:            # 可选：未配置时 server 用进程内缓存与队列
+  redis:            # 必需：缓存、幂等、事件重放与队列
 ```
 
 - **`MSFV-server` 单体镜像**：REST / WS / MCP 与核验协程池同进程；**客户层静态产物在构建阶段打进镜像或挂载只读卷**，不另起 web 容器。
-- **`redis` 为可选依赖**：`REDIS_URL` 为空时走进程内实现，功能等价；配置后启用跨重启的缓存与事件重放。
-- **内存配额固定写进 compose**：`postgres.mem_limit=768m`、`server.mem_limit=384m`（`GOMEMLIMIT=320MiB`）、`knowledge.mem_limit=256m`、`redis.mem_limit=128m`（启用时）。
+- **`redis` 为必需依赖**：`REDIS_URL` 缺失或不可达时服务 fail-fast；不再提供进程内内存降级（D24）。
+- **内存配额固定写进 compose**：`postgres.mem_limit=768m`、`server.mem_limit=384m`（`GOMEMLIMIT=320MiB`）、`knowledge.mem_limit=256m`、`redis.mem_limit=128m`。
 - **迁移用 `entrypoint` 而非启动时自动迁移**：`msfv-server migrate` 独立执行，失败即停止发布。
 - **镜像里不含密钥**：`.env` 由 `.dockerignore` 挡住，运行时 `env_file` 注入。
 - **连接串在容器内用服务名**（`postgres:5432` / `redis:6379` / `knowledge:8081`），不是宿主映射端口。

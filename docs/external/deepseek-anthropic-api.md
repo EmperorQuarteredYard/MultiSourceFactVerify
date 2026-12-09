@@ -1,6 +1,6 @@
 # DeepSeek Anthropic 兼容 API
 
-> 来源：DeepSeek 官方 API 文档摘要。本文只描述该接口本身，业务用法见 01 §5.1 与 04 §4。
+> 来源：DeepSeek 官方 API 文档摘要。本文只描述该接口本身，业务用法见 `docs/design/01` §5.1 与 `docs/design/02` §9.4。
 
 ## 1. 概述
 
@@ -74,4 +74,4 @@ print(message.content)
 - 认证头固定使用 `x-api-key`。
 - 不得透传未知模型名（会被 400 拒绝），模型名由配置映射表集中管理。
 - 不发送 `top_k`、`container`、`mcp_servers`、`service_tier`。
-- `thinking` 可用于调试，但**不得作为结果依据**（见 04 §4.2）。
+- `thinking` 可用于调试，但**不得作为结果依据**（见 `docs/design/07` §2.9）。

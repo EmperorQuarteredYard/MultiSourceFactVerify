@@ -1,6 +1,6 @@
 # DeepSeek 网页搜索 API
 
-> 来源：DeepSeek 官方 API 文档摘要。本系统的工具封装见 08 §2。
+> 来源：DeepSeek 官方 API 文档摘要。本系统的工具封装见 `docs/design/02` §8 与 `docs/design/07` §3。
 
 ## 1. 端点
 
@@ -55,6 +55,6 @@ curl -L -X POST 'https://api.deepseek.com/v1/tools/search' \
 
 ## 5. 对本系统的约束
 
-- `need_content` 恒为 `false`：正文统一由 fetch 接口获取并缓存，避免重复计费与两份正文不一致（见 08 §2.2）。
-- 字段映射与使用约定见 08 §2.2：`rerank_score → rank_score`、`authority → authority_score`。
+- `need_content` 恒为 `false`：正文统一由 fetch 接口获取并缓存，避免重复计费与两份正文不一致（见 `docs/design/07` §3.3）。
+- 字段映射与使用约定见 `docs/design/07` §3.3：`rerank_score → rank_score`、`authority → authority_score`。
 - 搜索与抓取接口的错误处理与计费以官方「网页搜索与抓取指南」为准。

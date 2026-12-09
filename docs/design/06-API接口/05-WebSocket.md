@@ -113,7 +113,7 @@
 | `annotation_tasks[].batch_id` | string | 条件必填 | 与 `batch_name` **至少一个** |
 | `annotation_tasks[].batch_name` | string | 条件必填 | 与 `batch_id` 至少一个；同时给时看 `batch_id` |
 | `annotation_tasks[].fact_id` | string | **是** | 批次内唯一 |
-| `annotation_tasks[].task_text` | string | **是** | 1–2000 字符 |
+| `annotation_tasks[].task_text` | string | **是** | 1–2000 字符；空陈述由客户端过滤，不上行（D13） |
 | `annotation_tasks[].rigor` | string | 否 | 缺省取账号默认档 |
 
 **响应语义（无 ack）**：
@@ -195,8 +195,7 @@
 ```
 
 - `progress = finish / total`；`total = 0` 时为 `0`。
-- **下发外部 `batch_id`（即 `batch_name` 与 `batch_id` 都是业务标识）**：拓展端按它归域。
-  内部主键**从不出现在 WS 事件里**。
+- **只下发外部 `batch_id`（业务标识，不是数据库主键）**：拓展端按它归域；内部主键**从不出现在 WS 事件里**（D16）。
 - `blocked` / `failed` 单独计数，不计入 `progress`。
 - 推送时机：批次阶段变化、标注任务进入终态、每累计 10 条变化后节流一次，避免高频刷屏。
 

@@ -151,7 +151,7 @@ curl https://opencode.ai/zen/go/v1/messages \
 - **LongCat**：LongCat-2.0、LongCat 2.5 Preview Free
 - **MiMo**：MiMo-V2.6-Flash、MiMo-V2.6-Pro、MiMo-V2.5、MiMo-V2.5-Pro
 - **MiniMax**：MiniMax M3、MiniMax M2.7
-- **Qwen**：Qwen3.8 Max、Qwen3.8 Flash、Qwen3.7 Plus
+- **Qwen**：Qwen3.8 Max、Qwen3.8 Flash、Qwen3.7 Plus、Qwen3 Embedding 8B（2026-12-10 用户确认，端点与维度待核实）
 - **DeepSeek**：DeepSeek V4.1 Flash、DeepSeek V4 Pro、DeepSeek V4 Flash、DeepSeek V4 Flash Vision Exp
 - **其他**：Step 5 Preview Free、Hy4 preview、Hy3、Space Bunny
 
@@ -165,7 +165,7 @@ OpenCode Go 明确要求客户端：
 2. 使用**自己的 User-Agent**（如 `my-coding-agent/1.0`），而非通用 SDK 或 HTTP 库默认名；
 3. 在每个对话中发送稳定的 **session ID**，放在 `x-opencode-session` header，便于优化路由与 prompt 缓存。
 
-此外，OpenCode Go **不提供 embedding 端点**，API 仅限 Chat Completions 场景。
+此外，截至 2026-10 的公开资料称 OpenCode Go **不提供 embedding 端点**。**2026-12-10 用户确认** `/zen/go/v1` 下有 **Qwen3 Embedding 8B**；端点路径、鉴权头与输出维度仍待用 `GET /v1/models` 与一次真实调用核实，核实后更新本节。
 
 ## 8. 对本系统的约束
 
