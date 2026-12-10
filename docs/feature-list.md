@@ -27,4 +27,4 @@
 | F19 | 用户端前端：React 19 + Vite，`web/shared/api/client.ts`、演示/真实模式、账户/Key/积分/批次/任务页面 | F16 | 未开始 | |
 | F20 | 管理端前端：数据驾驶舱与运营治理页面 | F17 F19 | 未开始 | |
 | F21 | 拓展端：Chrome MV3（background/content/sidepanel/copilot/xlsx），作业平台 DOM 适配与回填 | F14 | 未开始 | |
-| F22 | 部署：`compose/docker-compose.yml`、Dockerfile、migrate 一次性服务、静态产物托管 | F13 F19 F20 | 未开始 | |
+| F22 | 部署：`compose/docker-compose.yml`、Dockerfile、migrate 一次性服务、静态产物托管 | F13 F19 F20 | 部分 | `chore(deploy):新增镜像与 compose 编排`（静态托管与镜像联调未完成） |

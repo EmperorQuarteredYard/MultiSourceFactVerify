@@ -231,3 +231,13 @@
 
 **代码**：`knowledge/cmd/knowledge/main.go`、`knowledge/internal/rag/{validate,store}.go`、`knowledge/internal/embed/client.go`、`knowledge/go.mod`、`knowledge/Dockerfile`
 **测试**：`knowledge/internal/rag/validate_test.go`（入库校验 / TTL 钳制）、`knowledge/internal/embed/client_test.go`（向量解析 / 维度不符 / 未配置；`cd knowledge && go test ./... -count=1` 通过）
+
+## 2026-12-10 08:38 F22 部署骨架（compose / Dockerfile）
+
+- `server/Dockerfile`、`knowledge/Dockerfile`：多阶段构建（golang:1.26-alpine → alpine），二进制 + `migrations/` + `prompts/` 进镜像；`server/.dockerignore` 挡住 `.env`。
+- `compose/docker-compose.yml`：`postgres`(pgvector:pg17) / `redis`(7) / `migrate`(一次性，成功后 server 才启动) / `server`(18080) / `knowledge`(8081)；内存上限按 08 §8.1（768m / 128m / 384m / 256m），server 注入 `GOMEMLIMIT=320MiB`，密钥通过 `env_file: ../server/.env` 与 compose 变量注入。
+- 已验证：`docker compose -f compose/docker-compose.yml config -q` 通过。
+- 未实现：镜像未实际构建/启动验证；静态站点托管（用户端 / 管理端构建产物）与三端前端、拓展端均未实现；TLS 反代与备份策略未落地。
+
+**代码**：`server/Dockerfile`、`knowledge/Dockerfile`、`server/.dockerignore`、`knowledge/.dockerignore`、`compose/docker-compose.yml`
+**测试**：`docker compose config -q`（镜像构建与容器联调未验证，已在条目中标注）

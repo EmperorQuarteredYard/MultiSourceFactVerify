@@ -1,0 +1,72 @@
+name: msfv
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: msfv
+      POSTGRES_PASSWORD: msfv_pass
+      POSTGRES_DB: msfv
+    ports: ["15432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U msfv -d msfv"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 768m
+
+  redis:
+    image: redis:7
+    ports: ["16379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 128m
+
+  migrate:
+    build: ../server
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: postgres://msfv:msfv_pass@postgres:5432/msfv?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:-dev-insecure-secret-change-me}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  server:
+    build: ../server
+    env_file: ["../server/.env"]
+    environment:
+      ENV: dev
+      DATABASE_URL: postgres://msfv:msfv_pass@postgres:5432/msfv?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      KNOWLEDGE_URL: http://knowledge:8081
+      GOMEMLIMIT: 320MiB
+      MAX_VERIFY_CONCURRENCY: ${MAX_VERIFY_CONCURRENCY:-4}
+      JWT_SECRET: ${JWT_SECRET:-dev-insecure-secret-change-me}
+    ports: ["18080:18080"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      knowledge: { condition: service_started }
+    mem_limit: 384m
+
+  knowledge:
+    build: ../knowledge
+    environment:
+      KNOWLEDGE_ADDR: ":8081"
+      DATABASE_URL: postgres://msfv:msfv_pass@postgres:5432/msfv?sslmode=disable
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_API_KEY: ${OPENCODE_API_KEY:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-qwen3-embedding-8b}
+      EMBEDDING_DIM: "1024"
+    ports: ["18081:8081"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 256m
+
+volumes:
+  pgdata:
