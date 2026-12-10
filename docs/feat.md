@@ -153,3 +153,15 @@
 
 **代码**：`server/internal/repository/export.go`、`server/internal/service/export.go`、`server/internal/dto/export.go`、`server/internal/controller/user/export.go`、`server/internal/controller/router.go`
 **测试**：`server/testdata/contracts/rest/export.data.json`、`export.stats.json`（`go test ./... -count=1` 全绿）
+
+## 2026-12-10 08:04 F12 核验引擎：模型通道、工具层与解析
+
+- `internal/LLM`：OpenAI Chat Completions 与 Anthropic Messages 两条流式实现；OpenAI 用 `Authorization: Bearer` + `x-opencode-session`，Anthropic 用 `x-api-key`（按端点而非供应商选认证头）；逐块拼装 `content` / `reasoning_content` / `tool_calls` 参数与 Anthropic `tool_use` 输入；`Router` 连续 10 次 transient 失败熔断 60s 自动切备用（D07）。
+- 指标：TTFT（turn=0）/ TTAFT（turn≥1）、token/s = 输出 token ÷ 生成阶段耗时、总耗时与 token 统计，随 `model_call_logs` 落库（F13）。
+- `internal/domain/budget`：search ≤ 3 / fetch ≤ 12 / token ≤ 32768；触顶返回结构化提示而不是异常。
+- `internal/agentTool`：注册表统一施加预算、8000 字符截断与 `tool_call_logs` 审计；`web_search`（10 分钟 Redis 缓存、`need_content=false`、按 `rerank_score` 排序）、`web_fetch`（L1 Redis → MSFV-knowledge L2 → 上游，私有/元数据地址拒绝，TTL 至少到次日）、`RAG_search`（知识库不可达返回空参考，不阻断核验）；`get_stock_data` / `get_weather` 为「上游未确认」占位。
+- `service/verify`：提示词装配（head = role+workflow+budget+language+authority，按档位选 format，tail=constraints+动态黑名单）、输出解析（中文五值→英文、`illusion/content/verification_note` 映射、lite 扁平归一为单子事实点、`authority` 缺省按 false + 质量缺陷、full 缺 `raw_key_text` 记质量缺陷、黑名单丢弃 / 白名单覆盖权威性）、流式 Agent loop（工具回填、轮次与预算收敛）。
+- 部分未实现：抓取失效判定仍是「至少到次日」的规则式 TTL，未接入 07 §3.5 的判定 Agent；`get_stock_data` / `get_weather` 上游未确认；模型成本 `model_cost_micros` 暂记 0（供应商价格表未落地）。
+
+**代码**：`server/internal/LLM/{types,sse,openai,anthropic,router}.go`、`server/internal/agentTool/{tool,registry,web_search,web_fetch,rag_search,stubs,rediscache}.go`、`server/internal/domain/budget/budget.go`、`server/internal/service/verify/{prompt,parse,loop}.go`、`server/prompts/defaults.json`
+**测试**：`server/internal/LLM/llm_test.go`（SSE 拼装与 TTAFT）、`server/internal/agentTool/registry_test.go`（预算触顶 / 截断 / 缓存 / 内网拒绝）、`server/internal/domain/budget/budget_test.go`、`server/internal/service/verify/parse_test.go` + `server/testdata/contracts/parse/*.json`（合法 / 缺命中片段 / authority null / 非法枚举 / 改写缺文本 / lite 扁平 / 黑白名单）

@@ -1,0 +1,8 @@
+{
+  "id": "parse.invalid.bad_enum",
+  "doc": "未知中文采纳情况解析失败",
+  "rigor": "full",
+  "task_text": "任意陈述",
+  "input": { "adoption_status": "差不多", "rewritten_claim": "", "illusion": { "head": "", "content": [], "tail": "" } },
+  "expected": { "error": true }
+}

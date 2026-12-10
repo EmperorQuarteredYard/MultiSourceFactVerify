@@ -1,0 +1,30 @@
+{
+  "id": "parse.full.valid",
+  "doc": "严谨档完整输出：结论、证据、命中片段齐全",
+  "rigor": "full",
+  "task_text": "公司于 1999 年成立于深圳",
+  "input": {
+    "adoption_status": "改写",
+    "rewritten_claim": "公司于 2001 年成立于深圳",
+    "illusion": {
+      "head": "该陈述部分正确。",
+      "content": [{
+        "fact_point": "成立时间",
+        "verification_note": {
+          "head": "关于成立时间",
+          "content": [{ "link": "https://example.gov.cn/about", "argument": "该市政府网站明确记载成立于 2001 年", "raw_key_text": ["2001"], "authority": true }],
+          "tail": "故成立时间应为 2001 年。"
+        }
+      }],
+      "tail": "综上，成立时间需改写。"
+    }
+  },
+  "expected": {
+    "adoption_status": "rewrite",
+    "rewritten_claim": "公司于 2001 年成立于深圳",
+    "evidence_count": 1,
+    "content_ids": ["ct_1_01"],
+    "defects": [],
+    "explanation_contains": "该市政府网站明确记载成立于 2001 年"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "parse.lite.flat",
+  "doc": "lite 扁平结构归一化为单子事实点，豁免 raw_key_text 指标",
+  "rigor": "lite",
+  "task_text": "公司成立于 2001 年",
+  "input": {
+    "adoption_status": "采纳",
+    "rewritten_claim": "",
+    "head": "陈述正确。",
+    "content": [{ "link": "https://example.com/c", "argument": "工商登记显示 2001 年成立", "authority": true }],
+    "tail": ""
+  },
+  "expected": {
+    "adoption_status": "adopt",
+    "evidence_count": 1,
+    "sub_fact_count": 1,
+    "defects": []
+  }
+}

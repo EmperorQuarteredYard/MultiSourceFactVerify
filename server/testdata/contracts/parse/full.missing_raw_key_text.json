@@ -1,0 +1,21 @@
+{
+  "id": "parse.full.missing_raw_key_text",
+  "doc": "缺 raw_key_text 是质量缺陷而非结构非法",
+  "rigor": "full",
+  "task_text": "出货量 5000 余台",
+  "input": {
+    "adoption_status": "采纳",
+    "rewritten_claim": "",
+    "illusion": {
+      "head": "陈述正确。",
+      "content": [{ "fact_point": "出货量", "verification_note": { "head": "", "content": [{ "link": "https://example.com/a", "argument": "报告显示出货量超过 5000 台", "authority": true }], "tail": "" } }],
+      "tail": ""
+    }
+  },
+  "expected": {
+    "adoption_status": "adopt",
+    "evidence_count": 1,
+    "defects": ["missing_raw_key_text"],
+    "explanation_contains": "报告显示出货量超过 5000 台"
+  }
+}

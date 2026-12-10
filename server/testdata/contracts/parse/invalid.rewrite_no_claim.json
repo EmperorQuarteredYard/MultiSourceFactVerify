@@ -1,0 +1,8 @@
+{
+  "id": "parse.invalid.rewrite_no_claim",
+  "doc": "改写档缺少 rewritten_claim 属于结构非法",
+  "rigor": "full",
+  "task_text": "任意陈述",
+  "input": { "adoption_status": "改写", "rewritten_claim": "", "illusion": { "head": "", "content": [], "tail": "" } },
+  "expected": { "error": true }
+}

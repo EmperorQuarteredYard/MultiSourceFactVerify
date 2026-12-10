@@ -1,0 +1,21 @@
+{
+  "id": "parse.invalid.authority_null",
+  "doc": "authority 缺失按 false + 质量缺陷处理（B3）",
+  "rigor": "full",
+  "task_text": "市场份额约 12%",
+  "input": {
+    "adoption_status": "采纳",
+    "rewritten_claim": "",
+    "illusion": {
+      "head": "",
+      "content": [{ "fact_point": "份额", "verification_note": { "head": "", "content": [{ "link": "https://example.com/b", "argument": "份额约 12%", "raw_key_text": ["约12%"], "authority": null }], "tail": "" } }],
+      "tail": ""
+    }
+  },
+  "expected": {
+    "adoption_status": "adopt",
+    "evidence_count": 1,
+    "evidence_authority": false,
+    "defects": ["missing_authority"]
+  }
+}
