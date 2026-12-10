@@ -1,0 +1,40 @@
+# MSFV 反向代理示例（Caddy 2）。TLS 由宿主机终止（D08），应用不处理证书。
+# 用法：cp deploy/Caddyfile.example /etc/caddy/Caddyfile && systemctl reload caddy
+{
+	email ops@example.com
+}
+
+msfv.example.com {
+	encode zstd gzip
+
+	# 管理端：只允许办公网 / 固定出口 IP；命中即 403，不转发到应用。
+	@admin {
+		path /admin/*
+		not remote_ip 203.0.113.0/24 198.51.100.10
+	}
+	respond @admin "forbidden" 403
+
+	reverse_proxy 127.0.0.1:18080 {
+		header_up X-Forwarded-Proto {scheme}
+		transport http {
+			read_timeout 120s
+			write_timeout 120s
+			dial_timeout 5s
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	log {
+		output file /var/log/caddy/msfv.log {
+			roll_size 50MiB
+			roll_keep 10
+		}
+		format json
+	}
+}
