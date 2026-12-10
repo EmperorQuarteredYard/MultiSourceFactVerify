@@ -9,8 +9,9 @@
 - `compose/docker-compose.yml` 与两个 Dockerfile（F22）已就绪，`docker compose config` 通过，镜像尚未联调。
 - `web/`（F19）已落地用户端：根级 `package.json` + Vite/vitest，`tools/` 从契约生成 TS 类型与演示夹具，`web/user/` 覆盖账户、Key、积分、批次、标注任务、设置与手册；演示模式内置可推进的内存世界，`?api=live&apiBase=...` 打真实后端。
 - `web/admin/`（F20）已落地管理端：仪表盘、用户与治理、标注任务全量视图、批次、工具与成本、对账、注册治理、提示词、域名规则、预算与缓存、审计；`role=admin` 才放行。REST 契约 109 条，`npm test` 77 条通过，`npm run build:admin` 通过，并做了 Playwright 浏览器验收。
+- `extension/`（F21）已落地 Chrome MV3：content 适配器（batch/fact 读取、回填与提交判定）、background（broker/代理/证据组/探测缓存）、sidepanel（工作台+配置+日志、WS 重连与归域、REST 兜底）、copilot 判定与 xlsx 双 sheet 导出；`npm --prefix extension test` 38 条通过，构建产物在 `extension/dist` 与 `extension/sidepanel/dist`。
 - 进度与逐项「代码 / 测试」记录见 `docs/feat.md`；功能索引与状态见 `docs/feature-list.md`。
-- **尚未实现**：拓展端（F21）、静态站点托管；用户端与管理端未跑真实后端 E2E、未消费 `/ws` / `/admin/v1/stream` 实时事件；核验引擎的抓取失效判定 Agent、行情 / 天气上游仍为占位；管理端指标缺 `latency`/`alerts`/`group_by`、提示词预览不调模型、灰度放量未实现。
+- **尚未实现**：静态站点托管（F22）；拓展未在真实 Chrome `--load-extension` 装载验证；用户端与管理端未跑真实后端 E2E、未消费 `/ws` / `/admin/v1/stream`；核验引擎的抓取失效判定 Agent、行情 / 天气上游仍为占位；管理端指标缺 `latency`/`alerts`/`group_by`、提示词预览不调模型、灰度放量未实现。
 - 目标态：客户层（拓展端 / 用户端 / 管理端，不建容器）→ 服务层 `MSFV-server`（gin 单进程）→ 基础层（大模型、搜索、`MSFV-knowledge`、PostgreSQL 17 + pgvector、Redis）。
 - 拍板结果：`discuss/solution.md`（`discuss/` 被 `.gitignore` 排除）；设计决策摘要见 `docs/design/11-设计决策记录.md`。
 
@@ -29,9 +30,9 @@
 
 ## 3. 下一步（按依赖顺序）
 
-1. F21 拓展端（Chrome MV3，sidepanel 核心 loop、作业平台 DOM 适配与回填、xlsx）。
-2. F22 收尾：前端静态产物托管、镜像实际构建与 compose 联调。
-3. 两端遗留：补 `GET /me/preferences`；用真实后端跑 F19/F20 E2E；用户端与管理端接入实时事件。
+1. F22 收尾：三端静态产物托管、镜像实际构建与 compose 联调；拓展打包（zip / 商店清单）。
+2. 拓展真机联调：真实 Chrome `--load-extension` 装载，验证 content ↔ background ↔ sidepanel 与真实后端的 WS 链路、证据组与隐藏 tab 探测。
+3. 两端遗留：补 `GET /me/preferences`；用真实后端跑 F19/F20 E2E；用户端与管理端接入实时事件；拓展接选择器表在线下发、xlsx 筛选/列映射 UI。
 4. 管理端口径补齐：`metrics` 的 `latency`/`alerts`/`group_by`、`/admin/v1/stream`、提示词预览调模型与灰度放量、工具/模型明细的任务关联字段、对账 `notes`、域名规则排序与游标、缓存 TTL 分桶。
 5. 补齐已标「部分」的项：抓取失效判定 Agent、`get_stock_data` / `get_weather` 上游、WS `client_msg_id` 幂等、通道额度定时采集、knowledge 过期清理。
 6. 每完成一项，在 `docs/feat.md` 追加带时间戳的条目，并写清 **代码** / **测试** 两行；同步 `docs/feature-list.md` 状态。
@@ -44,6 +45,7 @@
 | 支付通道 | 未接入，`POST /credits/recharge` 返回 `E_PAYMENT_UNAVAILABLE` | 选定渠道后补 `docs/external/` |
 | `get_stock_data` / `get_weather` 上游 | 未确认 | 选定上游后再定 `Tool` 实现 |
 | 真实链路评估 | 未实现，依赖真实 key 与人工标注样本 | 不属于 CI 门禁，按批次手动跑 |
+| 拓展真机装载 | 只做了构建产物预览与 jsdom 单测，未在真实 Chrome 装载 | 用 `chrome://extensions` 加载 `extension/`（先 `npm --prefix extension run build`）后按 03 §4 样例页回归 |
 | `GET /me/preferences` | 契约与实现都没有，只有 `PATCH`；用户端设置页无法回显提醒阈值/开关 | 按「先写契约 JSON → 再改文档 → 再写实现」补 |
 
 ## 5. 环境提醒

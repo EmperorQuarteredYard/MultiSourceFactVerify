@@ -26,5 +26,5 @@
 | F18 | `MSFV-knowledge`：容器、`rag` schema、embedding、检索、入库校验与内部 HTTP 接口 | F12 | 部分 | `feat(knowledge):实现 rag 入库校验与向量检索服务`（embedding 端点待核实、清理任务未实现） |
 | F19 | 用户端前端：React 19 + Vite，`web/shared/api/client.ts`、演示/真实模式、账户/Key/积分/批次/任务页面 | F16 | 已完成 | `feat(web):实现用户端前端与契约生成器`（真实后端 E2E 未跑，偏好的读取接口待补） |
 | F20 | 管理端前端：数据驾驶舱与运营治理页面 | F17 F19 | 已完成 | `feat(web):实现管理端前端与演示数据`（`/admin/v1/stream` 与部分字段与 06/06 有差异，见 feat.md） |
-| F21 | 拓展端：Chrome MV3（background/content/sidepanel/copilot/xlsx），作业平台 DOM 适配与回填 | F14 | 未开始 | |
+| F21 | 拓展端：Chrome MV3（background/content/sidepanel/copilot/xlsx），作业平台 DOM 适配与回填 | F14 | 已完成 | `feat(extension):实现 MV3 拓展端与侧边栏核心 loop`（未在真实 Chrome 装载验证，见 feat.md） |
 | F22 | 部署：`compose/docker-compose.yml`、Dockerfile、migrate 一次性服务、静态产物托管 | F13 F19 F20 | 部分 | `chore(deploy):新增镜像与 compose 编排`（静态托管与镜像联调未完成） |

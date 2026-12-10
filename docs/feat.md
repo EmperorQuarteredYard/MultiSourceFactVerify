@@ -268,3 +268,19 @@
 
 **代码**：`web/admin/{main.tsx,App.tsx,vite.config.ts,index.html}`、`web/admin/pages/*.tsx`、`web/shared/mock/admin.ts`、`web/shared/mock/respond.ts`、`web/shared/mock/world.ts`、`web/shared/api/{endpoints,bootstrap,session}.ts`、`tools/api-routes.js`、`server/testdata/contracts/rest/admin.*.json`、`server/internal/contracttest/{contract,seed_test,harness_test}.go`、`server/internal/contracts/match.go`、`server/internal/{service,repository}/admin*.go`
 **测试**：`web/test/admin.test.tsx` 7 条 + 全量 `npm test` 77 条通过；`server/testdata/contracts/rest/` 109 条契约全绿、`go test ./... -count=1` 全 ok；`npm run build:admin` 产出 346 KB JS；Playwright 浏览器验收（截图在 `temp/`，不入库）
+
+## 2026-12-10 11:01 F21 拓展端（Chrome MV3）
+
+- `extension/manifest.json`：MV3，`side_panel` 常驻侧边栏、`background` service worker（module）、content script 注入 `<all_urls>`，权限按 03 §4.5（`storage/tabs/tabGroups/scripting/sidePanel/webNavigation/downloads`）。`extension/dist/` 与 `extension/sidepanel/dist/` 为构建产物，不入库。
+- `page-process`（`src/page-adapter.js` + `src/content.js`）：按卡片标题（`Fact_ID` / `待改写事实点` / `完整Query`）读正文；`batch_id` 从页面标题 `_batch<token>_` 提取（多值/无命中返回 null，不填默认值），兜底 h1–h3、`[data-msfv-task-id]`、`/task/<id>`；写入走原生 value setter + `input`/`change`（React 受控组件可用），采纳情况按中文 radio 的 `value` 点 label；证据链接按 URL 归一后去重、每行一条；逐字段比对（最多由调用方重试），`rewrite` 才写改写后事实点。
+- 提交判定：按文本全等找按钮，点击后 3 秒内轮询「按钮消失 / 变忙 / 文案变化 / 出现反馈元素 / 表单被清空」任一成立即视为平台已接收；否则保留证据并上报 `confirm_retry` 分支。
+- `background`（`src/background.js`）：broker 信封统一扇出（`__broker` 外的消息一律丢弃）、`/api` 跨域代理（附 `X-Api-Key`）、证据组 tab 创建与折叠、`webNavigation` / `downloads` 事件采集、探测缓存（5 分钟）、隐藏 tab 探测入口。长连接不在 background。
+- `copilot`（`src/judge.js` + `src/copilot.js`）：`raw_key_text` 子串匹配（原文优先、归一化兜底，不分词），`all/partial/none/n/a` 与命中率；页面状态 `ok/error/error_custom/redirect_home/download/login_required/n/a`；错误页与「正文全不命中」自动置无关（`source = copilot, reason = page_error|text_missing`），下载类/登录页/无 key 不自动置无关；`human` 不被 copilot 覆盖。
+- `sidepanel`（React 19 + Vite，`sidepanel/`）：工作台（状态呼吸点、今日提交走 `GET /stats`、进度与队列、当前任务卡片、证据前缀+正文双层染色与文案、人工反馈、人工编辑、预览队列）、配置（后端地址 / 应用 key / 数据源 / 档位 / queueLength / preloadSize / exportPageSize / copilot / 选择器版本只读）、日志（上限 800、清空/复制）。WS 客户端在 sidepanel：hello → 心跳 30s（连续 2 次无 pong 重连）→ 1/2/4/8/16/30s 退避；游标存 sessionStorage；按 `batch_id` 归域，其他窗口事件只计数；断线只读；`task.submit` / `task.review` / `feedback.submit` / `probe.report` 走 WS，长连接不可用时 REST 兜底提交。
+- `xlsx-process`（`src/xlsx.js`）：表头归一与自动列映射、AND 筛选（空串表示空值）、空陈述过滤、5000 行上限、`row_seq` 重排、作业流程映射与默认动作；导出为双 sheet（处理前/处理后）、证据列换行与 `wrapText`、按 `exportPageSize` 分页、`seq_ok=false` 拒绝生成、文件名 `YYYY-MM-DD-HH-mm-ss-AFCresult.xlsx`。sidepanel 提供导入/导出按钮。
+- 样例页 `extension/demo/platform.html` 复刻 03 §4 的 DOM（页头 `_batch38_`、三张卡片、radio/textarea、两个提交按钮），并模拟「提交后换下一题」，用于适配器回归与浏览器验收。
+- 浏览器验收：Playwright 打开 sidepanel 构建产物（预览模式，无 chrome runtime）→ 点开始 → 演示世界返回 `task.created` 与 `batch.state`，任务卡片/证据染色/编辑区渲染；回填并提交后自动进入下一题；配置页与样例页提交换题均正常，控制台除 favicon 404 外无错误。
+- 未验证 / 未实现：未在真实 Chrome 里 `--load-extension` 装载（当前工具只能预览构建产物，content script 与 background 的联调靠 jsdom 单测覆盖）；隐藏 tab 探测只留了入口，实际走 background `fetch` 代理；选择器表在线下发未接（版本只读展示）；自动提交间隔只保留开关；xlsx 的筛选/列映射/流程规则编辑 UI 未做（解析层已支持，导入时用自动匹配与默认动作）；sidepanel 打包 742 KB（SheetJS 未拆包）；`probe.report` 只上报命中结果、`page_state` 传空串表示不更新。
+
+**代码**：`extension/manifest.json`、`extension/src/{task-id,judge,page-selectors,page-adapter,broker,copilot,xlsx,loop-core,content,background}.js`、`extension/sidepanel/{main.tsx,App.tsx,config.ts,bridge.ts,ws.ts,vite.config.ts,sidepanel.css,index.html}`、`extension/demo/platform.html`、`extension/package.json`、`web/shared/api/client.ts`（新增 `X-Api-Key` 鉴权）
+**测试**：`extension/test/{task-id,judge,xlsx,adapter,broker-copilot,loop-core}.test.js` 38 条通过（`npm --prefix extension test`）；`npm --prefix extension run build` 通过（content/background 打包 + sidepanel 742 KB JS）；`npm test` 77 条、`go test ./... -count=1` 全 ok；Playwright 预览验收
