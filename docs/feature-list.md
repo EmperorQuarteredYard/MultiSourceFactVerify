@@ -20,7 +20,7 @@
 | F12 | 核验引擎：`LLM` 流式（TTFT/TTAFT/token/s）、`agentTool` 注册表与预算、`search/fetch/RAG`、解析与权威性 | F10 | 部分 | `feat(verify):实现模型流式通道、工具层与输出解析`（失效判定 Agent、行情/天气上游未实现） |
 | F13 | 核验调度：Redis 队列 + 进程内协程池、状态机流转、扣费事务、事件发布 | F12 | 部分 | `feat(server):实现核验协程池与扣费事务`（事件发布待 F14） |
 | F14 | WebSocket 网关：hello/鉴权、事件序号与重放、`task.submit`/`review`/`probe.report`/`batch.*` | F13 | 部分 | `feat(server):实现 WebSocket 网关与事件重放`（幂等表、选择器下发未实现） |
-| F15 | MCP Server：`initialize`、`tools/list`、`verify_fact`/`create_batch`/`get_batch`/`get_task`/`retry_task` | F13 | 未开始 | |
+| F15 | MCP Server：`initialize`、`tools/list`、`verify_fact`/`create_batch`/`get_batch`/`get_task`/`retry_task` | F13 | 部分 | `feat(mcp):实现 MCP Server 工具端点`（同步轮询，无流式模式） |
 | F16 | 导出与统计：`export-data` 有序分页与 `seq_ok`、`stats` | F09 | 已完成 | `feat(server):实现导出分页与当日统计` |
 | F17 | 管理端 API：metrics、通道额度、工具与成本、model-calls、用户、批次任务全量视图、邀请码、提示词、域名规则、缓存、预算配置、审计 | F13 | 未开始 | |
 | F18 | `MSFV-knowledge`：容器、`rag` schema、embedding、检索、入库校验与内部 HTTP 接口 | F12 | 未开始 | |

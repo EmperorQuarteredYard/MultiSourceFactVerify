@@ -1,0 +1,16 @@
+{
+  "id": "mcp.initialize",
+  "doc": "MCP initialize 返回协议版本与 tools 能力",
+  "seed": {
+    "users": [{ "email": "mcp1@example.com", "password": "Passw0rd!" }],
+    "api_keys": [{ "email": "mcp1@example.com", "key": "ak_live_mcptestkey000000000000000001" }]
+  },
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/mcp/v1",
+    "headers": { "X-Api-Key": "ak_live_mcptestkey000000000000000001" },
+    "body": { "jsonrpc": "2.0", "id": 1, "method": "initialize" }
+  },
+  "expected": { "status": 200, "body": {
+    "jsonrpc": "2.0", "id": 1,
+    "result": { "protocolVersion": "<string>", "capabilities": { "tools": {} } } } }
+}

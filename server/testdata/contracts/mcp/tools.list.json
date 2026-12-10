@@ -1,0 +1,22 @@
+{
+  "id": "mcp.tools.list",
+  "doc": "tools/list 暴露事实核验与批次任务工具",
+  "seed": {
+    "users": [{ "email": "mcp2@example.com", "password": "Passw0rd!" }],
+    "api_keys": [{ "email": "mcp2@example.com", "key": "ak_live_mcptestkey000000000000000002" }]
+  },
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/mcp/v1",
+    "headers": { "X-Api-Key": "ak_live_mcptestkey000000000000000002" },
+    "body": { "jsonrpc": "2.0", "id": 2, "method": "tools/list" }
+  },
+  "expected": { "status": 200, "body": {
+    "jsonrpc": "2.0", "id": 2,
+    "result": { "tools": [
+      { "name": "verify_fact" },
+      { "name": "create_batch" },
+      { "name": "get_batch" },
+      { "name": "get_task" },
+      { "name": "retry_task" }
+    ] } } }
+}

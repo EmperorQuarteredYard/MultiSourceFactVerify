@@ -2,6 +2,8 @@ package contracttest
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 
@@ -81,6 +83,20 @@ func applySeed(repo *repository.Repository, s *Seed) error {
 // applySeedResults 给已存在的标注任务挂一条当前版本结果与证据。
 func applySeedResults(repo *repository.Repository, s *Seed) error {
 	ctx := context.Background()
+	for _, ak := range s.APIKeys {
+		var user repository.User
+		if err := repo.DB.WithContext(ctx).Where("email = ?", ak.Email).First(&user).Error; err != nil {
+			return err
+		}
+		sum := sha256.Sum256([]byte(ak.Key))
+		row := &repository.APIKey{
+			UserID: user.ID, PublicID: utils.PublicID("k", 6), KeyPrefix: ak.Key[:12],
+			KeyHash: hex.EncodeToString(sum[:]), Status: "active", CreatedAt: utils.RealClock{}.Now(),
+		}
+		if err := repo.APIKeys().Create(ctx, row); err != nil {
+			return err
+		}
+	}
 	for _, ru := range s.RetryUsage {
 		var user repository.User
 		if err := repo.DB.WithContext(ctx).Where("email = ?", ru.Email).First(&user).Error; err != nil {

@@ -22,6 +22,13 @@ type Seed struct {
 	Users        []SeedUser     `json:"users,omitempty"`
 	Results      []SeedResult   `json:"results,omitempty"`
 	RetryUsage   []SeedRetry    `json:"retry_usage,omitempty"`
+	APIKeys      []SeedAPIKey   `json:"api_keys,omitempty"`
+}
+
+// SeedAPIKey 给已存在用户挂一把 API Key（明文直接写在契约里，仅测试用）。
+type SeedAPIKey struct {
+	Email string `json:"email"`
+	Key   string `json:"key"`
 }
 
 // SeedRetry 预设用户当日已用重试额度。

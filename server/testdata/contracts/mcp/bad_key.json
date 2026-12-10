@@ -1,0 +1,11 @@
+{
+  "id": "mcp.bad_key",
+  "doc": "无效 Key 返回 JSON-RPC 鉴权错误",
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/mcp/v1",
+    "headers": { "X-Api-Key": "ak_live_invalid" },
+    "body": { "jsonrpc": "2.0", "id": 3, "method": "tools/list" }
+  },
+  "expected": { "status": 200, "body": {
+    "jsonrpc": "2.0", "error": { "code": -32001, "message": "<string>" } } }
+}

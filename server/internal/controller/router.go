@@ -3,6 +3,7 @@ package controller
 import (
 	"github.com/gin-gonic/gin"
 
+	"msfv/internal/controller/mcp"
 	"msfv/internal/controller/user"
 	wshub "msfv/internal/controller/ws"
 	"msfv/internal/service"
@@ -15,6 +16,7 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 		hub = e.Hub
 	}
 	r.GET("/ws", wshub.NewGateway(e.Svc, hub).Handle)
+	r.POST("/mcp/v1", mcp.NewServer(e.Svc).Handle)
 
 	r.GET("/healthz", e.healthz)
 

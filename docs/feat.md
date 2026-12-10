@@ -190,3 +190,15 @@
 
 **代码**：`server/internal/service/{events,ws_service}.go`、`server/internal/controller/ws/{gateway,handlers}.go`、`server/internal/dto/ws.go`、`server/internal/controller/{router,engine}.go`、`server/cmd/server/main.go`
 **测试**：`server/internal/wstest/ws_test.go`（hello / ping / submit / review；`go test ./... -count=1` 全绿）
+
+## 2026-12-10 08:09 F15 MCP Server
+
+- `POST /mcp/v1`：JSON-RPC 2.0，鉴权复用 `X-Api-Key` / `Authorization: Bearer <api_key>`（必须是 Key，JWT 不可用），无效 Key 返回 `error.code=-32001`（HTTP 200，符合 MCP 传输习惯）。
+- 方法：`initialize`（协议版本与 tools 能力）、`tools/list`、`tools/call`、`ping` / `notifications/initialized`。
+- 工具：`verify_fact`（逐条提交并轮询到终态，最长 120s）、`create_batch`（可带 tasks 批量入库）、`get_batch`、`get_task`（task_id 或 batch_id+fact_id）、`retry_task`；业务错误以 `isError=true` 的 content 返回，不破坏 JSON-RPC 通道。
+- 输出遵守用户可见白名单（`argument` / 内部指标不出现）。
+- 测试基建：契约新增 `seed.api_keys`。
+- 未实现：MCP 流式 / 异步返回模式（当前同步轮询）；`tools/call` 的 verify_fact 未接假模型做端到端契约（引擎链路已由 F13 覆盖）。
+
+**代码**：`server/internal/controller/mcp/{server,tools}.go`、`server/internal/controller/router.go`、`server/internal/contracttest/{contract,seed_test}.go`
+**测试**：`server/testdata/contracts/mcp/{initialize,tools.list,bad_key}.json`（`go test ./... -count=1` 全绿）
