@@ -1,0 +1,94 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go（lint / 单测 / 契约）
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: gofmt
+        working-directory: server
+        run: test -z "$(gofmt -l .)"
+      - name: go vet
+        working-directory: server
+        run: go vet ./...
+      # contracttest / wstest / enginetest 用 teststack 起临时 PG + Redis，依赖 runner 自带 Docker。
+      - name: go test
+        working-directory: server
+        run: go test ./... -count=1
+      - name: 初始管理员与冒烟工具可构建
+        working-directory: server
+        run: go build ./cmd/server ./cmd/smoke
+
+  web:
+    name: 用户端 / 管理端（vitest / 构建 / 泄漏扫描）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 契约生成
+        run: npm run gen
+      - name: vitest
+        run: npm test
+      - name: 构建用户端
+        run: npm run build
+      - name: 构建管理端
+        run: npm run build:admin
+      - name: 提示词泄漏扫描
+        run: npm run leak:scan
+
+  extension:
+    name: 拓展端（node --test / 打包 / 泄漏扫描）
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: node --test
+        run: npm --prefix extension test
+      - name: 构建拓展
+        run: npm --prefix extension run build
+      - name: manifest / 权限 / 版本 / 泄漏检查
+        run: node tools/pack-extension.js --check
+      - name: 打包
+        run: node tools/pack-extension.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msfv-extension
+          path: dist-packages/*.zip
+          if-no-files-found: error
+
+  image:
+    name: 镜像（server / knowledge）
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 构建镜像并打 git sha
+        run: |
+          docker build -t msfv-server:${GITHUB_SHA::12} ./server
+          docker build -t msfv-knowledge:${GITHUB_SHA::12} ./knowledge
+          docker image inspect msfv-server:${GITHUB_SHA::12} --format '{{.Size}}'
