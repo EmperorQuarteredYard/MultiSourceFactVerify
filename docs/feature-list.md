@@ -27,4 +27,10 @@
 | F19 | 用户端前端：React 19 + Vite，`web/shared/api/client.ts`、演示/真实模式、账户/Key/积分/批次/任务页面 | F16 | 已完成 | `feat(web):实现用户端前端与契约生成器`（真实后端 E2E 未跑，偏好的读取接口待补） |
 | F20 | 管理端前端：数据驾驶舱与运营治理页面 | F17 F19 | 已完成 | `feat(web):实现管理端前端与演示数据`（`/admin/v1/stream` 与部分字段与 06/06 有差异，见 feat.md） |
 | F21 | 拓展端：Chrome MV3（background/content/sidepanel/copilot/xlsx），作业平台 DOM 适配与回填 | F14 | 已完成 | `feat(extension):实现 MV3 拓展端与侧边栏核心 loop`（未在真实 Chrome 装载验证，见 feat.md） |
-| F22 | 部署：`compose/docker-compose.yml`、Dockerfile、migrate 一次性服务、静态产物托管 | F13 F19 F20 | 部分 | `chore(deploy):新增镜像与 compose 编排`（静态托管与镜像联调未完成） |
+| F22 | 部署骨架：`compose/docker-compose.yml`、两个 Dockerfile、migrate 一次性服务、内存上限与环境注入 | F13 F19 F20 | 已完成 | `chore(deploy):新增镜像与 compose 编排`（只含骨架与 `compose config` 校验；其余部署工作拆为 F23–F28） |
+| F23 | 镜像构建与全栈联调：实际构建 server / knowledge 镜像，拉起 postgres / redis / migrate / server / knowledge，验证健康检查、迁移、REST / WS / MCP 冒烟与内存占用 | F22 | 未开始 | |
+| F24 | 静态站点托管：用户端 / 管理端构建产物进 server 镜像（或只读卷），`/` 与 `/admin` 的 SPA 回退、缓存头与构建期注入 | F20 F23 | 未开始 | |
+| F25 | 反向代理与访问控制：宿主机 Caddy / Nginx TLS 终止、域名与 WebSocket upgrade、管理端 IP 白名单、日志与超时配置 | F23 F24 | 未开始 | |
+| F26 | 备份与恢复：PostgreSQL 每日全量 + WAL、30 天分层保留、恢复脚本与季度演练；Redis 不备份的口径说明 | F23 | 未开始 | |
+| F27 | 拓展打包与发布：`tools/pack-extension.js` 产出 zip、版本号与 manifest 校验、权限说明与商店材料、包内提示词泄漏扫描 | F21 | 未开始 | |
+| F28 | CI 流水线与门禁：lint / 单测 / 契约 / `gen:check` / 三端构建 / 提示词泄漏扫描 / 镜像打 `git sha`，落到 PR 与合并门禁 | F19 F20 F21 | 未开始 | |

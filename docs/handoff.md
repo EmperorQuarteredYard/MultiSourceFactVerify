@@ -30,12 +30,17 @@
 
 ## 3. 下一步（按依赖顺序）
 
-1. F22 收尾：三端静态产物托管、镜像实际构建与 compose 联调；拓展打包（zip / 商店清单）。
-2. 拓展真机联调：真实 Chrome `--load-extension` 装载，验证 content ↔ background ↔ sidepanel 与真实后端的 WS 链路、证据组与隐藏 tab 探测。
-3. 两端遗留：补 `GET /me/preferences`；用真实后端跑 F19/F20 E2E；用户端与管理端接入实时事件；拓展接选择器表在线下发、xlsx 筛选/列映射 UI。
-4. 管理端口径补齐：`metrics` 的 `latency`/`alerts`/`group_by`、`/admin/v1/stream`、提示词预览调模型与灰度放量、工具/模型明细的任务关联字段、对账 `notes`、域名规则排序与游标、缓存 TTL 分桶。
-5. 补齐已标「部分」的项：抓取失效判定 Agent、`get_stock_data` / `get_weather` 上游、WS `client_msg_id` 幂等、通道额度定时采集、knowledge 过期清理。
-6. 每完成一项，在 `docs/feat.md` 追加带时间戳的条目，并写清 **代码** / **测试** 两行；同步 `docs/feature-list.md` 状态。
+1. F23 镜像构建与全栈联调（原 F22 拆分后的第一项）：`docker compose up -d --build` 起全栈，跑 migrate、健康检查与 REST/WS/MCP 冒烟。
+2. F24 静态站点托管（依赖 F23）：用户端 / 管理端产物进镜像或只读卷，`/` 与 `/admin` 的 SPA 回退与缓存头。
+3. F25 反向代理与访问控制（依赖 F23/F24）：Caddy/Nginx TLS、WS upgrade、管理端 IP 白名单。
+4. F26 备份与恢复（依赖 F23）：PostgreSQL 全量 + WAL、恢复脚本与演练口径。
+5. F27 拓展打包与发布（依赖 F21）：zip、版本与 manifest 校验、包内泄漏扫描、商店材料。
+6. F28 CI 流水线与门禁（依赖 F19/F20/F21）：lint / 单测 / 契约 / `gen:check` / 三端构建 / 泄漏扫描 / 镜像。
+7. 拓展真机联调：真实 Chrome `--load-extension` 装载，验证 content ↔ background ↔ sidepanel 与真实后端的 WS 链路、证据组与隐藏 tab 探测。
+8. 两端遗留：补 `GET /me/preferences`；用真实后端跑 F19/F20 E2E；用户端与管理端接入实时事件；拓展接选择器表在线下发、xlsx 筛选/列映射 UI。
+9. 管理端口径补齐：`metrics` 的 `latency`/`alerts`/`group_by`、`/admin/v1/stream`、提示词预览调模型与灰度放量、工具/模型明细的任务关联字段、对账 `notes`、域名规则排序与游标、缓存 TTL 分桶。
+10. 补齐已标「部分」的项：抓取失效判定 Agent、`get_stock_data` / `get_weather` 上游、WS `client_msg_id` 幂等、通道额度定时采集、knowledge 过期清理。
+11. 每完成一项，在 `docs/feat.md` 追加带时间戳的条目，并写清 **代码** / **测试** 两行；同步 `docs/feature-list.md` 状态。
 
 ## 4. 当前阻塞 / 未确认
 

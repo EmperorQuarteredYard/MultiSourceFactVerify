@@ -284,3 +284,13 @@
 
 **代码**：`extension/manifest.json`、`extension/src/{task-id,judge,page-selectors,page-adapter,broker,copilot,xlsx,loop-core,content,background}.js`、`extension/sidepanel/{main.tsx,App.tsx,config.ts,bridge.ts,ws.ts,vite.config.ts,sidepanel.css,index.html}`、`extension/demo/platform.html`、`extension/package.json`、`web/shared/api/client.ts`（新增 `X-Api-Key` 鉴权）
 **测试**：`extension/test/{task-id,judge,xlsx,adapter,broker-copilot,loop-core}.test.js` 38 条通过（`npm --prefix extension test`）；`npm --prefix extension run build` 通过（content/background 打包 + sidepanel 742 KB JS）；`npm test` 77 条、`go test ./... -count=1` 全 ok；Playwright 预览验收
+
+## 2026-12-10 11:35 F22 拆分为 F23–F28
+
+- 原 F22 同时包含镜像构建、静态托管、反向代理/TLS、备份、拓展打包与 CI，颗粒度过大；拆成六项，F22 收窄为「部署骨架」。
+- F22 保留 `compose/docker-compose.yml`、两个 Dockerfile、migrate 一次性服务与 `docker compose config` 校验（已完成，commit `chore(deploy):新增镜像与 compose 编排`）。
+- F23 镜像构建与全栈联调、F24 静态站点托管、F25 反向代理与访问控制、F26 备份与恢复、F27 拓展打包与发布、F28 CI 流水线与门禁；依赖与状态见 `docs/feature-list.md`，下一步顺序见 `docs/handoff.md` §3。
+- 只调整计划文档，未改代码。
+
+**代码**：无（仅 `docs/feature-list.md`、`docs/handoff.md`）
+**测试**：无（文档变更，不涉及可执行行为）
