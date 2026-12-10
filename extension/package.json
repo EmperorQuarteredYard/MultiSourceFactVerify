@@ -1,0 +1,14 @@
+{
+  "name": "msfv-extension",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "MSFV Chrome MV3 拓展端",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "build:content": "esbuild src/content.js --bundle --format=iife --outfile=dist/content.js",
+    "build:background": "esbuild src/background.js --bundle --format=esm --outfile=dist/background.js",
+    "build:sidepanel": "vite build --config sidepanel/vite.config.ts",
+    "build": "npm run build:content && npm run build:background && npm run build:sidepanel"
+  }
+}

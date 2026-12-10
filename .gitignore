@@ -52,3 +52,5 @@ discuss/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
 /.claude/
+/extension/dist/
+/extension/sidepanel/dist/

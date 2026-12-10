@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>快速模式自动化评测-事实校验主需_batch38_703_1113_万象</title>
+    <style>
+      body { margin: 0; font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f4f5f7; color: #1d2129; }
+      .ant-page-header-heading-title { display: block; padding: 16px 24px; font-size: 18px; font-weight: 600; background: #fff; border-bottom: 1px solid #e5e6eb; }
+      .wrap { max-width: 960px; margin: 20px auto; padding: 0 16px 64px; display: flex; flex-direction: column; gap: 12px; }
+      .ant-pro-card { background: #fff; border: 1px solid #e5e6eb; border-radius: 8px; }
+      .ant-pro-card-title { padding: 12px 16px; border-bottom: 1px solid #f0f1f2; font-weight: 600; font-size: 14px; }
+      .ant-pro-card-body .content { padding: 14px 16px; font-size: 14px; line-height: 1.6; }
+      .form-card { background: #fff; border: 1px solid #e5e6eb; border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+      .form-card label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+      textarea { width: 100%; min-height: 56px; box-sizing: border-box; padding: 8px; border: 1px solid #c9cdd4; border-radius: 4px; font: inherit; }
+      .buttons { display: flex; gap: 10px; }
+      button { padding: 8px 14px; border: 1px solid #165dff; background: #165dff; color: #fff; border-radius: 4px; cursor: pointer; }
+      button.submit-btn:not(.primary-submit) { background: #fff; color: #165dff; }
+      .ant-message { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #e8f3ff; color: #165dff; padding: 8px 16px; border-radius: 4px; }
+    </style>
+  </head>
+  <body>
+    <span class="ant-page-header-heading-title">快速模式自动化评测-事实校验主需_batch38_703_1113_万象</span>
+    <div class="wrap">
+      <div class="ant-pro-card">
+        <div class="ant-pro-card-title"><span style="margin-left: 10px">Fact_ID</span></div>
+        <div class="ant-pro-card-body"><div class="content"><div class="llm-mt-8 llm-mb-3" id="fact-id">N0021</div></div></div>
+      </div>
+      <div class="ant-pro-card">
+        <div class="ant-pro-card-title"><span style="margin-left: 10px">待改写事实点</span></div>
+        <div class="ant-pro-card-body"><div class="content"><div class="llm-mt-8 llm-mb-3" id="task-text">公司于 1999 年成立于深圳</div></div></div>
+      </div>
+      <div class="ant-pro-card">
+        <div class="ant-pro-card-title"><span style="margin-left: 10px">完整Query</span></div>
+        <div class="ant-pro-card-body"><div class="content"><div class="llm-mt-8 llm-mb-3">公司 成立 时间 深圳 企业信息</div></div></div>
+      </div>
+
+      <div class="form-card">
+        <div id="adoption_status">
+          <label><input type="radio" name="adoption" value="采纳" /> 采纳</label>
+          <label><input type="radio" name="adoption" value="改写" /> 改写</label>
+          <label><input type="radio" name="adoption" value="无法确定" /> 无法确定</label>
+          <label><input type="radio" name="adoption" value="无需查证" /> 无需查证</label>
+          <label><input type="radio" name="adoption" value="语义不明" /> 语义不明</label>
+        </div>
+        <label>改写后事实点<textarea id="rewritten_fact"></textarea></label>
+        <label>查证说明<textarea id="verification_explanation"></textarea></label>
+        <label>证据链接（每行一条）<textarea id="evidence_link"></textarea></label>
+        <div class="buttons">
+          <button class="submit-btn primary-submit">提交并继续抢单</button>
+          <button class="submit-btn">提交并停止抢单</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // 样例页：点击提交后给出平台反馈并换下一题，便于验证「提交是否生效」判据。
+      const queue = [
+        { id: 'N0022', text: '该市 2024 年 GDP 增速为 7.8%' },
+        { id: 'N0023', text: '公司总部位于南山区科技园' },
+      ];
+      document.querySelectorAll('button.submit-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const msg = document.createElement('div');
+          msg.className = 'ant-message';
+          msg.textContent = '提交成功，正在抢下一题…';
+          document.body.appendChild(msg);
+          setTimeout(() => {
+            msg.remove();
+            const next = queue.shift();
+            if (!next) return;
+            document.getElementById('fact-id').textContent = next.id;
+            document.getElementById('task-text').textContent = next.text;
+            document.getElementById('verification_explanation').value = '';
+            document.getElementById('evidence_link').value = '';
+            document.getElementById('rewritten_fact').value = '';
+          }, 700);
+        });
+      });
+    </script>
+  </body>
+</html>

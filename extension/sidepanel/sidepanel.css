@@ -1,0 +1,148 @@
+/* sidepanel 窄面板布局：复用 web/shared/ui/app.css 的设计令牌与组件类。 */
+:root {
+  --evidence-good: var(--good);
+  --evidence-warn: var(--warn);
+  --evidence-bad: var(--bad);
+  --evidence-muted: var(--muted);
+}
+
+body {
+  min-width: 300px;
+}
+
+.sp {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sp-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sp-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.sp-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sp-tab {
+  border: none;
+  background: transparent;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-faint);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+
+.sp-tab.active {
+  color: var(--signal-ink);
+  border-bottom-color: var(--signal);
+  font-weight: 600;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 6px;
+}
+
+.dot-online { background: var(--good); }
+.dot-connecting { background: var(--warn); }
+.dot-offline { background: var(--ink-faint); }
+.dot-unauthorized { background: var(--bad); }
+
+.evidence-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--evidence-muted);
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+.evidence-row.prefix-green { border-left-color: var(--evidence-good); }
+.evidence-row.prefix-yellow { border-left-color: var(--evidence-warn); }
+.evidence-row.prefix-red { border-left-color: var(--evidence-bad); }
+
+.evidence-link {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.evidence-body {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.evidence-body.body-green { color: var(--evidence-good); }
+.evidence-body.body-yellow { color: var(--evidence-warn); }
+.evidence-body.body-red { color: var(--evidence-bad); }
+.evidence-body.body-gray { color: var(--evidence-muted); }
+
+.sp-log {
+  max-height: 320px;
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 8px;
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sp-log .warn { color: var(--warn); }
+.sp-log .error { color: var(--bad); }
+.sp-log .info { color: var(--ink-soft); }
+
+.sp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sp-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sp-task-text {
+  font-size: 13.5px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.sp-small {
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+.sp textarea {
+  min-height: 48px;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+}
+
+.sp textarea.mono {
+  font-family: var(--font-mono);
+}
