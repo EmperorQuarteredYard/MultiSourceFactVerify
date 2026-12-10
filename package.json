@@ -13,7 +13,9 @@
     "build": "npm run gen && npm run typecheck && vite build --config web/user/vite.config.ts",
     "build:admin": "npm run gen && npm run typecheck && vite build --config web/admin/vite.config.ts",
     "build:extension": "npm --prefix extension run build",
-    "test:extension": "npm --prefix extension test"
+    "test:extension": "npm --prefix extension test",
+    "pack:extension": "node tools/pack-extension.js",
+    "leak:scan": "node tools/leak-scan.js web/user/dist web/admin/dist extension/dist extension/sidepanel/dist"
   },
   "dependencies": {
     "react": "^19.0.0",
@@ -29,6 +31,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "adm-zip": "^0.5.18",
     "esbuild": "^0.24.2",
     "jsdom": "^25.0.1",
     "typescript": "^5.7.2",

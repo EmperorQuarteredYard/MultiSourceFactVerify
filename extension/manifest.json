@@ -3,11 +3,58 @@
   "name": "多源事实核验",
   "version": "0.1.0",
   "description": "在作业平台上读取待查证陈述、回填结论，并把 xlsx 导入导出放在同一个侧边栏里。",
-  "permissions": ["storage", "tabs", "tabGroups", "scripting", "sidePanel", "webNavigation", "downloads"],
-  "host_permissions": ["<all_urls>"],
-  "background": { "service_worker": "dist/background.js", "type": "module" },
-  "side_panel": { "default_path": "sidepanel/dist/index.html" },
-  "action": { "default_title": "打开多源事实核验" },
-  "content_scripts": [{ "matches": ["http://*/*", "https://*/*"], "js": ["dist/content.js"], "run_at": "document_idle" }],
-  "web_accessible_resources": [{ "resources": ["demo/platform.html"], "matches": ["<all_urls>"] }]
+  "permissions": [
+    "storage",
+    "tabs",
+    "tabGroups",
+    "scripting",
+    "sidePanel",
+    "webNavigation",
+    "downloads"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "dist/background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/dist/index.html"
+  },
+  "action": {
+    "default_title": "打开多源事实核验",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "dist/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "demo/platform.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
 }
