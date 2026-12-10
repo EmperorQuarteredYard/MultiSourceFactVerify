@@ -254,3 +254,17 @@
 
 **代码**：`web/shared/api/{client,session,endpoints,errors,bootstrap}.ts`、`web/shared/domain/labels.ts`、`web/shared/mock/{world,adapter}.ts`、`web/shared/ui/{router,components,context,format}.tsx|ts`、`web/shared/ui/app.css`、`web/user/{main.tsx,App.tsx,vite.config.ts,index.html}`、`web/user/pages/*.tsx`、`tools/{api-routes,contracts,build-web-types,build-web-assets}.js`、`package.json`、`tsconfig.json`、`vitest.config.ts`、`server/internal/contracttest/{contract,seed_test,harness_test}.go`
 **测试**：`web/test/{client,mock,world,scope,pages,types}.test.ts(x)` 69 条通过（`npm test`）；`server/testdata/contracts/rest/` 77 条 REST 契约全绿、`go test ./... -count=1` 20 包全 ok；`npm run build` 通过（`web/user/dist/` 309 KB JS / 11.7 KB CSS）
+
+## 2026-12-10 10:37 F20 管理端前端
+
+- 契约补齐：新增 26 条管理端契约样本（metrics 全量 / provider-quota 空与有快照 / 工具用量与明细 / 模型调用 / 成本归集 / 对账 / 用户详情与三种 PATCH / 批次与任务列表 / 邀请码列表与禁用 / 注册策略 / 风控事件 / 提示词列表·创建·编辑·激活·回滚·预览 / 域名规则与修改 / 缓存汇总与删除 / 预算读取 / 审计）。`contracttest` 的 seed 新增 `provider_quotas`、`tool_calls`、`model_calls`、`cost_logs`、`domain_rules`、`risk_events`、`prompts`，`results` 增加 `ttft_ms`/`ttaft_ms`/`tokens_per_sec`/`duration_ms`/`raw_response`/资源计数。REST 契约从 77 条增至 109 条。
+- 契约匹配器支持 `<bool>` 占位符（actual 为布尔），此前只能校验字符串/数字。
+- 后端口径修正（与 06/06 对齐）：管理端列表与明细时间统一输出 UTC；`/admin/v1/batches` 的 `owner_id` 输出公开 id；任务详情当前版本 `task_id` 用任务 id；工具/模型调用的 `task_id` 过滤按公开 id 子查询（此前拿字符串比 bigint，恒为空）；RAG 层级补 `l1/l2/l3/miss` 零值；任务详情 `cost` 无成本记录时返回三项 0 而不是空对象。
+- 管理端前端 `web/admin/`：独立入口与 Vite 配置，复用 `web/shared/api/client.ts`、生成的类型与 UI 组件；`role=admin` 才放行，普通账号显示 403 提示；演示模式邮箱含 `admin` 即为管理员，会话里的角色会恢复演示世界。
+- 页面：仪表盘（窗口指标、流式 P50/P95、成本、通道三窗口水位与手动切备用）、用户列表与详情（等级/状态/角色治理 + 赠送积分）、标注任务列表与全量详情（argument、provider、prompt_version、资源、流式指标、成本拆分、版本）、批次、工具与成本（用量/调用/模型调用/成本归集四个标签）、计费与对账、注册治理（公开注册开关、邀请码、风控事件）、提示词（列表/新建/编辑/激活/回滚/预览）、域名规则、预算与缓存、审计。筛选与标签状态全走 URL。
+- 演示数据：`web/shared/mock/admin.ts` 提供与契约同形的管理端世界（指标、额度、用户、任务全量视图、提示词、规则、审计等），操作会推进状态并写演示审计。
+- 浏览器验收：Playwright 实测管理端登录 → 仪表盘 → 额度 → 工具 → 用户详情 → 任务详情（argument 可见）→ 提示词/注册/预算页面，控制台除 favicon 404 外无错误；用户端回归登录 → 概览正常。
+- 与 06/06 的已知差异（未实现，页面已标注）：`metrics` 缺 `latency`/`alerts`/`group_by`，`success` 两项都按「完成/(完成+失败)」近似；`provider-quota` 缺 `plan`/`estimated`/`checked_at`；`tool-calls` 明细缺 `task_id`/`fact_id`/`target_hash`/`page_id`；`model-calls` 缺 `trace_id`/`task_id`/`attempt`/`retry_count`；`cost-summary` 缺成功率与重试率；任务详情的 `model_calls`/`tool_calls` 是计数而非数组，缺 `server_version`/`errors`/逐轮 `turns`；`reconcile` 缺 `notes`；用户详情 `last_active_at` 恒为 null；域名规则不支持排序与游标；缓存只有条目数；提示词列表不返回 blocks、预览不调模型、无灰度放量；`WS /admin/v1/stream` 未实现，页面未消费实时事件。
+
+**代码**：`web/admin/{main.tsx,App.tsx,vite.config.ts,index.html}`、`web/admin/pages/*.tsx`、`web/shared/mock/admin.ts`、`web/shared/mock/respond.ts`、`web/shared/mock/world.ts`、`web/shared/api/{endpoints,bootstrap,session}.ts`、`tools/api-routes.js`、`server/testdata/contracts/rest/admin.*.json`、`server/internal/contracttest/{contract,seed_test,harness_test}.go`、`server/internal/contracts/match.go`、`server/internal/{service,repository}/admin*.go`
+**测试**：`web/test/admin.test.tsx` 7 条 + 全量 `npm test` 77 条通过；`server/testdata/contracts/rest/` 109 条契约全绿、`go test ./... -count=1` 全 ok；`npm run build:admin` 产出 346 KB JS；Playwright 浏览器验收（截图在 `temp/`，不入库）
