@@ -294,3 +294,60 @@
 
 **代码**：无（仅 `docs/feature-list.md`、`docs/handoff.md`）
 **测试**：无（文档变更，不涉及可执行行为）
+
+## 2026-12-10 12:05 F23 镜像构建与全栈联调
+
+- 两个 Dockerfile 修复构建网络：增加可覆盖的 `GOPROXY`（默认 `https://goproxy.cn,direct`），解决容器内无法访问 `proxy.golang.org` 的问题；server 镜像同时构建 `msfv-smoke`。
+- 新增 `create-admin` 子命令（`internal/ops.EnsureAdmin`）：创建或提升管理员、重设密码、幂等；全新部署不再依赖手写 SQL。
+- 新增 `cmd/smoke`：healthz → 登录 → 建 Key → 建批次 / 入库 / 任务列表 / 导出（`seq_ok`）→ WS hello/ping → MCP `initialize` / `tools/list`；失败非零退出。
+- compose 补齐 `server` / `knowledge` healthcheck（`wget /healthz`），`server` 等 `knowledge` healthy 再启动；四个常驻服务 `restart: unless-stopped`。
+- `scripts/smoke-stack.sh`：`up -d --build` → 等 healthz → 幂等 create-admin → 容器内跑 smoke。
+- 实测（Docker 29.9.3）：镜像 `msfv-server` 34.9MB、`msfv-knowledge` 30MB；五个服务全部 healthy，migrate 正常退出；`smoke-stack.sh` 全 PASS；`docker stats` 内存 server 10.4MiB / knowledge 6.8MiB / postgres 30.3MiB / redis 4.0MiB（限额 384/256/768/128MiB）。
+
+**代码**：`server/internal/ops/{admin,admin_test}.go`、`server/cmd/smoke/main.go`、`server/cmd/server/main.go`、`server/Dockerfile`、`knowledge/Dockerfile`、`compose/docker-compose.yml`、`scripts/smoke-stack.sh`
+**测试**：`go test ./internal/ops` 通过；`go test ./... -count=1` 全 ok；`scripts/smoke-stack.sh` 在真实容器栈上 8 项 PASS
+
+## 2026-12-10 12:06 F25 反向代理与访问控制
+
+- 新增宿主机反向代理示例：`deploy/Caddyfile.example` 与 `deploy/nginx.conf.example`，覆盖 TLS 终止（D08）、`/ws` 的 Upgrade、120s 读写超时、8m 正文上限、HSTS / nosniff / Referrer-Policy。
+- 管理端访问控制在代理层：`/admin/`（页面与 `/admin/v1/*`）按来源 IP 白名单放行，其余 403；应用内 `role=admin` 校验保持不变，两层不互相替代。
+- `docs/deploy/proxy.md`：拓扑、部署命令、验证清单（TLS、WS、白名单、普通用户 403、大请求）。
+- 状态为「部分」：示例只做了花括号与关键指令的静态校验；当前环境无法拉取 Caddy/Nginx 镜像（Docker Hub 不可达），**未执行 `caddy validate` / `nginx -t`**，上线前必须在目标机校验；静态页面路由依赖 F24。
+
+**代码**：`deploy/Caddyfile.example`、`deploy/nginx.conf.example`、`docs/deploy/proxy.md`
+**测试**：Node 静态检查（花括号配对、关键指令存在）通过；真实代理二进制校验未执行（见上）
+
+## 2026-12-10 12:07 F26 备份与恢复
+
+- `scripts/pg-backup.sh`：`pg_dump -Fc --no-owner --no-privileges` 输出到 `backups/msfv-<时间戳>.dump`，校验文件头必须为 `PGDMP`，按 30 天删除过期全量。
+- `scripts/pg-restore.sh`：还原到 `msfv_restore_<时间戳>` 临时库，打印 `users / annotation_tasks / verify_results / credit_ledger` 行数；默认演练后删除，`--keep` 保留。
+- `compose/docker-compose.backup.yml`：`archive_mode=on`、`archive_timeout=300`、归档命令写入 `backups/wal`；`docker compose -f ... -f ... config -q` 通过。
+- `docs/deploy/backup.md`：策略表（PG 全量 + WAL、Redis 不备份）、每日 cron、恢复演练步骤、生产切换顺序、RPO ≤5 分钟 / RTO ≤30 分钟。
+- 实测：备份文件 75,670 字节；恢复演练创建 → 还原 → 行数校验（users 1 / annotation_tasks 6）→ 删除临时库全程通过；`pg_switch_wal()` 后 `backups/wal` 出现 `000000010000000000000002`。
+
+**代码**：`scripts/pg-backup.sh`、`scripts/pg-restore.sh`、`compose/docker-compose.backup.yml`、`docs/deploy/backup.md`
+**测试**：备份 + 恢复演练 + WAL 归档实测通过；`docker compose config -q` 通过
+
+## 2026-12-10 12:08 F27 拓展打包与发布
+
+- `tools/pack-extension.js`：校验 manifest_version=3、manifest 与 `extension/package.json` 版本一致、权限集合与 03 §4.5 完全相同、`<all_urls>`、manifest 引用文件与 `dist/content.js` / `dist/background.js` / `sidepanel/dist/index.html` 存在；扫描包内文本后产出 `dist-packages/msfv-extension-<version>.zip`，支持 `--check` 只校验不写盘。
+- `tools/leak-scan.js`：从 `server/prompts/defaults.json` 的 blocks 提取句子级关键词（≥12 字），扫描构建产物与拓展包；另检测 `OPENCODE_API_KEY` / `DEEPSEEK_API_KEY` / `DS_WEBSEARCH_KEY` / `sk-*` / `ak_live_*`；命中即失败。根脚本 `npm run leak:scan`。
+- `tools/gen-extension-icons.js`：纯 Node 生成 16/48/128 PNG 图标（无 canvas 依赖），写入 manifest 的 `icons` 与 `action.default_icon`。
+- `extension/STORE.md`：商店文案、逐项权限用途、隐私说明、发布前检查清单、版本与产物规则。
+- 实测：拓展测试 41 条通过（含打包/泄漏）；`node tools/pack-extension.js` 产出 252.3KB / 10 个文件；`npm run leak:scan` 扫描三端构建产物 11 个文本文件通过。
+
+**代码**：`tools/pack-extension.js`、`tools/leak-scan.js`、`tools/gen-extension-icons.js`、`extension/icons/*`、`extension/manifest.json`、`extension/STORE.md`、`extension/test/pack.test.js`
+**测试**：`npm --prefix extension test` 41 条通过；打包与 `--check`、`npm run leak:scan` 实测通过
+
+## 2026-12-10 12:09 F28 CI 流水线与门禁
+
+- 新增 `.github/workflows/ci.yml`，四个并行 job：
+  - `go`：gofmt 空输出、`go vet`、`go test ./... -count=1`（teststack 用 runner 自带 Docker 起临时 PG+Redis）、构建 `cmd/server` 与 `cmd/smoke`；
+  - `web`：`npm ci` → 契约生成 → vitest → 用户端构建 → 管理端构建 → 泄漏扫描；
+  - `extension`：`node --test` → 构建 → `pack-extension --check` → 打包并上传 zip 产物；
+  - `image`：构建 server / knowledge 镜像并打 `git sha`。
+- 触发：`push main` 与 PR；`concurrency` 按 ref 取消旧任务。
+- 状态为「部分」：工作流已通过 YAML 解析校验，本地逐项执行了等价命令（go fmt/vet/test、`npm ci` 之外的同序列、拓展测试与打包、镜像构建），但**尚未在 GitHub 上实际运行过**。
+
+**代码**：`.github/workflows/ci.yml`
+**测试**：YAML 解析通过；本地等价步骤全绿（`go test ./...`、`npm test`、`npm --prefix extension test`、三端构建、`leak:scan`、`pack-extension`、`docker compose build`）

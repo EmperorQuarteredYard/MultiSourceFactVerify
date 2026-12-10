@@ -9,7 +9,8 @@
 - `compose/docker-compose.yml` 与两个 Dockerfile（F22）已就绪，`docker compose config` 通过，镜像尚未联调。
 - `web/`（F19）已落地用户端：根级 `package.json` + Vite/vitest，`tools/` 从契约生成 TS 类型与演示夹具，`web/user/` 覆盖账户、Key、积分、批次、标注任务、设置与手册；演示模式内置可推进的内存世界，`?api=live&apiBase=...` 打真实后端。
 - `web/admin/`（F20）已落地管理端：仪表盘、用户与治理、标注任务全量视图、批次、工具与成本、对账、注册治理、提示词、域名规则、预算与缓存、审计；`role=admin` 才放行。REST 契约 109 条，`npm test` 77 条通过，`npm run build:admin` 通过，并做了 Playwright 浏览器验收。
-- `extension/`（F21）已落地 Chrome MV3：content 适配器（batch/fact 读取、回填与提交判定）、background（broker/代理/证据组/探测缓存）、sidepanel（工作台+配置+日志、WS 重连与归域、REST 兜底）、copilot 判定与 xlsx 双 sheet 导出；`npm --prefix extension test` 38 条通过，构建产物在 `extension/dist` 与 `extension/sidepanel/dist`。
+- `extension/`（F21）已落地 Chrome MV3：content 适配器（batch/fact 读取、回填与提交判定）、background（broker/代理/证据组/探测缓存）、sidepanel（工作台+配置+日志、WS 重连与归域、REST 兜底）、copilot 判定与 xlsx 双 sheet 导出；`npm --prefix extension test` 41 条通过，构建产物在 `extension/dist` 与 `extension/sidepanel/dist`。
+- 部署侧（F23/F25/F26/F27/F28）：镜像已实际构建（server 34.9MB / knowledge 30MB），五服务栈全部 healthy，`scripts/smoke-stack.sh` 的 REST/WS/MCP 冒烟全 PASS；`create-admin` 引导初始管理员；备份/恢复演练与 WAL 归档实测通过；拓展 zip 与泄漏扫描可用；CI 工作流已入库。静态站点托管（F24）仍未做。
 - 进度与逐项「代码 / 测试」记录见 `docs/feat.md`；功能索引与状态见 `docs/feature-list.md`。
 - **尚未实现**：静态站点托管（F22）；拓展未在真实 Chrome `--load-extension` 装载验证；用户端与管理端未跑真实后端 E2E、未消费 `/ws` / `/admin/v1/stream`；核验引擎的抓取失效判定 Agent、行情 / 天气上游仍为占位；管理端指标缺 `latency`/`alerts`/`group_by`、提示词预览不调模型、灰度放量未实现。
 - 目标态：客户层（拓展端 / 用户端 / 管理端，不建容器）→ 服务层 `MSFV-server`（gin 单进程）→ 基础层（大模型、搜索、`MSFV-knowledge`、PostgreSQL 17 + pgvector、Redis）。
@@ -30,17 +31,13 @@
 
 ## 3. 下一步（按依赖顺序）
 
-1. F23 镜像构建与全栈联调（原 F22 拆分后的第一项）：`docker compose up -d --build` 起全栈，跑 migrate、健康检查与 REST/WS/MCP 冒烟。
-2. F24 静态站点托管（依赖 F23）：用户端 / 管理端产物进镜像或只读卷，`/` 与 `/admin` 的 SPA 回退与缓存头。
-3. F25 反向代理与访问控制（依赖 F23/F24）：Caddy/Nginx TLS、WS upgrade、管理端 IP 白名单。
-4. F26 备份与恢复（依赖 F23）：PostgreSQL 全量 + WAL、恢复脚本与演练口径。
-5. F27 拓展打包与发布（依赖 F21）：zip、版本与 manifest 校验、包内泄漏扫描、商店材料。
-6. F28 CI 流水线与门禁（依赖 F19/F20/F21）：lint / 单测 / 契约 / `gen:check` / 三端构建 / 泄漏扫描 / 镜像。
-7. 拓展真机联调：真实 Chrome `--load-extension` 装载，验证 content ↔ background ↔ sidepanel 与真实后端的 WS 链路、证据组与隐藏 tab 探测。
-8. 两端遗留：补 `GET /me/preferences`；用真实后端跑 F19/F20 E2E；用户端与管理端接入实时事件；拓展接选择器表在线下发、xlsx 筛选/列映射 UI。
-9. 管理端口径补齐：`metrics` 的 `latency`/`alerts`/`group_by`、`/admin/v1/stream`、提示词预览调模型与灰度放量、工具/模型明细的任务关联字段、对账 `notes`、域名规则排序与游标、缓存 TTL 分桶。
-10. 补齐已标「部分」的项：抓取失效判定 Agent、`get_stock_data` / `get_weather` 上游、WS `client_msg_id` 幂等、通道额度定时采集、knowledge 过期清理。
-11. 每完成一项，在 `docs/feat.md` 追加带时间戳的条目，并写清 **代码** / **测试** 两行；同步 `docs/feature-list.md` 状态。
+1. F24 静态站点托管（唯一未做的部署项）：用户端 / 管理端产物进镜像或只读卷，`/` 与 `/admin` 的 SPA 回退与缓存头；完成后 F25 的静态路由才算闭环。
+2. 真实环境验证：目标机跑 `caddy validate` / `nginx -t` 与白名单回归（F25）；GitHub 上首跑 CI（F28）；真实 Chrome `--load-extension` 装载拓展，验证 content ↔ background ↔ sidepanel 与真实后端的 WS 链路、证据组与隐藏 tab 探测。
+3. 拓展遗留：选择器表在线下发、xlsx 筛选/列映射编辑 UI。
+4. 两端遗留：补 `GET /me/preferences`；用真实后端跑 F19/F20 E2E；用户端与管理端接入实时事件。
+5. 管理端口径补齐：`metrics` 的 `latency`/`alerts`/`group_by`、`/admin/v1/stream`、提示词预览调模型与灰度放量、工具/模型明细的任务关联字段、对账 `notes`、域名规则排序与游标、缓存 TTL 分桶。
+6. 补齐已标「部分」的项：抓取失效判定 Agent、`get_stock_data` / `get_weather` 上游、WS `client_msg_id` 幂等、通道额度定时采集、knowledge 过期清理。
+7. 每完成一项，在 `docs/feat.md` 追加带时间戳的条目，并写清 **代码** / **测试** 两行；同步 `docs/feature-list.md` 状态。
 
 ## 4. 当前阻塞 / 未确认
 
@@ -51,6 +48,8 @@
 | `get_stock_data` / `get_weather` 上游 | 未确认 | 选定上游后再定 `Tool` 实现 |
 | 真实链路评估 | 未实现，依赖真实 key 与人工标注样本 | 不属于 CI 门禁，按批次手动跑 |
 | 拓展真机装载 | 只做了构建产物预览与 jsdom 单测，未在真实 Chrome 装载 | 用 `chrome://extensions` 加载 `extension/`（先 `npm --prefix extension run build`）后按 03 §4 样例页回归 |
+| 反向代理示例 | 当前环境 Docker Hub 不可达，无法拉取 Caddy/Nginx 镜像 `validate`；仅做静态检查 | 目标机执行 `caddy validate --config /etc/caddy/Caddyfile` 与 `nginx -t` |
+| CI 首跑 | 工作流已入库但未在 GitHub 实际执行 | push 后看 Actions 四个 job；契约测试依赖 runner 自带 Docker 起临时 PG/Redis |
 | `GET /me/preferences` | 契约与实现都没有，只有 `PATCH`；用户端设置页无法回显提醒阈值/开关 | 按「先写契约 JSON → 再改文档 → 再写实现」补 |
 
 ## 5. 环境提醒

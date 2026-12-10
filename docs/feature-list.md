@@ -28,9 +28,9 @@
 | F20 | 管理端前端：数据驾驶舱与运营治理页面 | F17 F19 | 已完成 | `feat(web):实现管理端前端与演示数据`（`/admin/v1/stream` 与部分字段与 06/06 有差异，见 feat.md） |
 | F21 | 拓展端：Chrome MV3（background/content/sidepanel/copilot/xlsx），作业平台 DOM 适配与回填 | F14 | 已完成 | `feat(extension):实现 MV3 拓展端与侧边栏核心 loop`（未在真实 Chrome 装载验证，见 feat.md） |
 | F22 | 部署骨架：`compose/docker-compose.yml`、两个 Dockerfile、migrate 一次性服务、内存上限与环境注入 | F13 F19 F20 | 已完成 | `chore(deploy):新增镜像与 compose 编排`（只含骨架与 `compose config` 校验；其余部署工作拆为 F23–F28） |
-| F23 | 镜像构建与全栈联调：实际构建 server / knowledge 镜像，拉起 postgres / redis / migrate / server / knowledge，验证健康检查、迁移、REST / WS / MCP 冒烟与内存占用 | F22 | 未开始 | |
+| F23 | 镜像构建与全栈联调：实际构建 server / knowledge 镜像，拉起 postgres / redis / migrate / server / knowledge，验证健康检查、迁移、REST / WS / MCP 冒烟与内存占用 | F22 | 已完成 | `feat(server):新增初始管理员命令与冒烟工具`、`chore(deploy):补齐镜像健康检查与全栈冒烟脚本`（全栈 healthy、smoke 全 PASS） |
 | F24 | 静态站点托管：用户端 / 管理端构建产物进 server 镜像（或只读卷），`/` 与 `/admin` 的 SPA 回退、缓存头与构建期注入 | F20 F23 | 未开始 | |
-| F25 | 反向代理与访问控制：宿主机 Caddy / Nginx TLS 终止、域名与 WebSocket upgrade、管理端 IP 白名单、日志与超时配置 | F23 F24 | 未开始 | |
-| F26 | 备份与恢复：PostgreSQL 每日全量 + WAL、30 天分层保留、恢复脚本与季度演练；Redis 不备份的口径说明 | F23 | 未开始 | |
-| F27 | 拓展打包与发布：`tools/pack-extension.js` 产出 zip、版本号与 manifest 校验、权限说明与商店材料、包内提示词泄漏扫描 | F21 | 未开始 | |
-| F28 | CI 流水线与门禁：lint / 单测 / 契约 / `gen:check` / 三端构建 / 提示词泄漏扫描 / 镜像打 `git sha`，落到 PR 与合并门禁 | F19 F20 F21 | 未开始 | |
+| F25 | 反向代理与访问控制：宿主机 Caddy / Nginx TLS 终止、域名与 WebSocket upgrade、管理端 IP 白名单、日志与超时配置 | F23 F24 | 部分 | `feat(deploy):新增反向代理示例与访问控制说明`（示例只做静态校验，未跑 `caddy validate` / `nginx -t`；静态路由待 F24） |
+| F26 | 备份与恢复：PostgreSQL 每日全量 + WAL、30 天分层保留、恢复脚本与季度演练；Redis 不备份的口径说明 | F23 | 已完成 | `feat(deploy):新增备份恢复脚本与 WAL 归档`（备份 / 恢复演练 / WAL 归档实测通过） |
+| F27 | 拓展打包与发布：`tools/pack-extension.js` 产出 zip、版本号与 manifest 校验、权限说明与商店材料、包内提示词泄漏扫描 | F21 | 已完成 | `feat(tools):新增拓展打包、图标与提示词泄漏扫描`（zip 252KB / 10 文件；真机装载仍属联调项） |
+| F28 | CI 流水线与门禁：lint / 单测 / 契约 / `gen:check` / 三端构建 / 提示词泄漏扫描 / 镜像打 `git sha`，落到 PR 与合并门禁 | F19 F20 F21 | 部分 | `ci(*):新增 lint、测试、构建与镜像流水线`（YAML 已校验，尚未在 GitHub 实际运行） |
