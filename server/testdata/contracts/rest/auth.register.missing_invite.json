@@ -2,9 +2,30 @@
   "id": "rest.auth.register.missing_invite",
   "doc": "公开注册关闭且未填邀请码时返回字段级校验错误",
   "request": {
-    "method": "POST", "path": "$BASE_URL$/api/v1/auth/register",
-    "body": { "email": "noinvite@example.com", "password": "Passw0rd!" }
+    "method": "POST",
+    "path": "$BASE_URL$/api/v1/auth/register",
+    "body": {
+      "email": "noinvite@example.com",
+      "password": "Passw0rd!"
+    }
   },
-  "expected": { "status": 400, "body": { "code": "E_VALIDATION", "message": "参数错误", "data": {
-    "fields": { "invite_code": "<string>" } }, "trace_id": "<string>" } }
+  "expected": {
+    "status": 400,
+    "body": {
+      "code": "E_VALIDATION",
+      "message": "参数错误",
+      "data": {
+        "fields": {
+          "invite_code": "<string>"
+        }
+      },
+      "trace_id": "<string>"
+    }
+  },
+  "seed": {
+    "system_config": {
+      "public_signup_enabled": false,
+      "require_invite_code": true
+    }
+  }
 }

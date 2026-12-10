@@ -22,7 +22,7 @@
 | F14 | WebSocket 网关：hello/鉴权、事件序号与重放、`task.submit`/`review`/`probe.report`/`batch.*` | F13 | 部分 | `feat(server):实现 WebSocket 网关与事件重放`（幂等表、选择器下发未实现） |
 | F15 | MCP Server：`initialize`、`tools/list`、`verify_fact`/`create_batch`/`get_batch`/`get_task`/`retry_task` | F13 | 部分 | `feat(mcp):实现 MCP Server 工具端点`（同步轮询，无流式模式） |
 | F16 | 导出与统计：`export-data` 有序分页与 `seq_ok`、`stats` | F09 | 已完成 | `feat(server):实现导出分页与当日统计` |
-| F17 | 管理端 API：metrics、通道额度、工具与成本、model-calls、用户、批次任务全量视图、邀请码、提示词、域名规则、缓存、预算配置、审计 | F13 | 未开始 | |
+| F17 | 管理端 API：metrics、通道额度、工具与成本、model-calls、用户、批次任务全量视图、邀请码、提示词、域名规则、缓存、预算配置、审计 | F13 | 部分 | `feat(admin):实现管理端驾驶舱与运营治理接口`（实时指标 WS、group_by、预览调模型未实现） |
 | F18 | `MSFV-knowledge`：容器、`rag` schema、embedding、检索、入库校验与内部 HTTP 接口 | F12 | 未开始 | |
 | F19 | 用户端前端：React 19 + Vite，`web/shared/api/client.ts`、演示/真实模式、账户/Key/积分/批次/任务页面 | F16 | 未开始 | |
 | F20 | 管理端前端：数据驾驶舱与运营治理页面 | F17 F19 | 未开始 | |

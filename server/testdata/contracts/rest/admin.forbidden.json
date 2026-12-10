@@ -1,0 +1,15 @@
+{
+  "id": "rest.admin.forbidden",
+  "doc": "非管理员访问 /admin/v1 返回 403",
+  "seed": { "users": [{ "email": "noadmin@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "noadmin@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "GET", "path": "$BASE_URL$/admin/v1/metrics",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 403, "body": { "code": "E_FORBIDDEN", "data": null } }
+}

@@ -77,3 +77,8 @@ func (a *APIKeys) ByID(ctx context.Context, id int64) (*APIKey, error) {
 	}
 	return &m, nil
 }
+
+// DisableAllForUser 封禁用户时禁用全部 Key。
+func (a *APIKeys) DisableAllForUser(ctx context.Context, userID int64) error {
+	return a.db.WithContext(ctx).Model(&APIKey{}).Where("user_id = ?", userID).Update("status", "disabled").Error
+}

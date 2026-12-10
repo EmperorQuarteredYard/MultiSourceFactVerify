@@ -1,0 +1,17 @@
+{
+  "id": "rest.admin.signup_policy.patch",
+  "doc": "切换公开注册开关并写审计",
+  "seed": { "users": [{ "email": "admin4@example.com", "password": "Passw0rd!", "role": "admin" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "admin4@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "PATCH", "path": "$BASE_URL$/admin/v1/signup-policy",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "public_signup_enabled": true, "reason": "冷启动结束" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "public_signup_enabled": true, "require_invite_code": false, "invite_code_optional": true } } }
+}

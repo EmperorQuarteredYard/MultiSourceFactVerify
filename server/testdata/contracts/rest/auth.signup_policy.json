@@ -1,12 +1,25 @@
 {
   "id": "rest.auth.signup_policy",
   "doc": "公开注册关闭时要求邀请码",
-  "request": { "method": "GET", "path": "$BASE_URL$/api/v1/auth/signup-policy" },
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/api/v1/auth/signup-policy"
+  },
   "expected": {
     "status": 200,
-    "body": { "code": "OK", "data": {
+    "body": {
+      "code": "OK",
+      "data": {
+        "public_signup_enabled": false,
+        "require_invite_code": true,
+        "invite_code_optional": false
+      }
+    }
+  },
+  "seed": {
+    "system_config": {
       "public_signup_enabled": false,
-      "require_invite_code": true,
-      "invite_code_optional": false } }
+      "require_invite_code": true
+    }
   }
 }

@@ -3,6 +3,7 @@ package controller
 import (
 	"github.com/gin-gonic/gin"
 
+	"msfv/internal/controller/admin"
 	"msfv/internal/controller/mcp"
 	"msfv/internal/controller/user"
 	wshub "msfv/internal/controller/ws"
@@ -27,6 +28,45 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 	task := user.NewTaskController(e.Base, e.Svc)
 	fb := user.NewFeedbackController(e.Base, e.Svc)
 	exp := user.NewExportController(e.Base, e.Svc)
+	adminCtl := admin.New(e.Base, e.Svc)
+	ag := r.Group("/admin/v1", AdminScope())
+	{
+		ag.GET("/metrics", adminCtl.Metrics)
+		ag.GET("/provider-quota", adminCtl.ProviderQuota)
+		ag.POST("/provider-quota/fallback", adminCtl.Fallback)
+		ag.GET("/tool-usage", adminCtl.ToolUsage)
+		ag.GET("/tool-calls", adminCtl.ToolCalls)
+		ag.GET("/model-calls", adminCtl.ModelCalls)
+		ag.GET("/cost-summary", adminCtl.CostSummary)
+		ag.POST("/credits/grant", adminCtl.GrantCredits)
+		ag.GET("/reconcile", adminCtl.Reconcile)
+		ag.GET("/users", adminCtl.Users)
+		ag.GET("/users/:user_id", adminCtl.UserDetail)
+		ag.PATCH("/users/:user_id", adminCtl.PatchUser)
+		ag.GET("/batches", adminCtl.Batches)
+		ag.GET("/tasks", adminCtl.Tasks)
+		ag.GET("/tasks/:task_id", adminCtl.TaskDetail)
+		ag.GET("/invite-codes", adminCtl.InviteCodes)
+		ag.POST("/invite-codes", adminCtl.CreateInvites)
+		ag.PATCH("/invite-codes/:id", adminCtl.DisableInvite)
+		ag.GET("/signup-policy", adminCtl.SignupPolicy)
+		ag.PATCH("/signup-policy", adminCtl.PatchSignupPolicy)
+		ag.GET("/signup-risk-events", adminCtl.RiskEvents)
+		ag.GET("/prompt-versions", adminCtl.PromptVersions)
+		ag.POST("/prompt-versions", adminCtl.CreatePrompt)
+		ag.PATCH("/prompt-versions/:id", adminCtl.UpdatePrompt)
+		ag.POST("/prompt-versions/:id/activate", adminCtl.ActivatePrompt)
+		ag.POST("/prompt-versions/:id/rollback", adminCtl.RollbackPrompt)
+		ag.POST("/prompt-versions/:id/preview", adminCtl.PreviewPrompt)
+		ag.GET("/domain-rules", adminCtl.DomainRules)
+		ag.PATCH("/domain-rules/:id", adminCtl.PatchDomainRule)
+		ag.GET("/fetch-cache", adminCtl.FetchCache)
+		ag.DELETE("/fetch-cache/:url_hash", adminCtl.DeleteFetchCache)
+		ag.GET("/task-budget", adminCtl.TaskBudget)
+		ag.PATCH("/task-budget", adminCtl.PatchTaskBudget)
+		ag.GET("/audit", adminCtl.Audit)
+	}
+
 	api := r.Group("/api/v1")
 	{
 		api.POST("/auth/register", auth.Register)

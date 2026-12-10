@@ -202,3 +202,18 @@
 
 **代码**：`server/internal/controller/mcp/{server,tools}.go`、`server/internal/controller/router.go`、`server/internal/contracttest/{contract,seed_test}.go`
 **测试**：`server/testdata/contracts/mcp/{initialize,tools.list,bad_key}.json`（`go test ./... -count=1` 全绿）
+
+## 2026-12-10 08:36 F17 管理端 API
+
+- 路由组 `/admin/v1/*`：JWT + `role=admin`（非管理员 403）；错误响应带 `detail`。
+- 驾驶舱：`GET /metrics`（吞吐、TTFT/TTAFT/token-s 分位数、成功/预算触顶率、工具与模型成本分列）、`GET /provider-quota`（读最近快照，无数据 stale）、`POST /provider-quota/fallback`（写 `system_config` + 审计）。
+- 工具与成本：`GET /tool-usage`（按 kind 聚合、缓存命中率、Top 域名、RAG 层级、成本合计 = 工具 + 模型）、`/tool-calls`、`/model-calls`、`/cost-summary`（按 provider/model/prompt_version 聚合 P50/P90/P99）。
+- 计费：`POST /credits/grant`（1–10000、写流水与审计）、`GET /reconcile`（流水和 vs 余额和、消费条数、`missing_charge`）。
+- 用户：`GET /users`（邮箱掩码、Key 计数）、`GET /users/{id}`（近 30 天消费 + 最近批次）、`PATCH /users/{id}`（封禁时撤销全部 refresh 家族并禁用 Key）。
+- 批次 / 任务：`GET /batches`、`GET /tasks`（batch/status/adoption/budget_exhausted/domain 筛选）、`GET /tasks/{id}` 全量视图（`argument`、`provider`、`prompt_version`、流式指标、成本、证据、版本）。
+- 治理：邀请码列表 / 批量生成 / 禁用、注册策略读写、风控事件、提示词版本列表 / 草稿编辑 / 激活 / 回滚 / 预览（仅装配摘要）、域名规则列表与修改、L1 缓存统计与按 `url_hash` 删除、单任务预算读写、审计查询。
+- 契约隔离修复：注册策略用例显式声明 `system_config`，避免管理端切换开关污染后续用例；用户列表用例按邮箱过滤。
+- 未实现：`/admin/v1/stream` 实时指标 WS；`metrics` 的 `group_by` 拆分；提示词预览未真实调用模型；上游通道额度定时采集（只有读取快照）。
+
+**代码**：`server/internal/repository/{admin,admin_ops}.go`、`server/internal/service/{admin,admin_users,admin_invites,admin_prompts,admin_rules,admin_tasks}.go`、`server/internal/dto/admin.go`、`server/internal/controller/admin/{admin,batches,invites,prompts,rules}.go`、`server/internal/controller/router.go`
+**测试**：`server/testdata/contracts/rest/admin.*.json`（非管理员 403 / 指标 / 用户掩码 / 赠送积分 / 注册策略 / 预算 / 邀请码 / 任务全量视图 / 审计；`go test ./... -count=1` 全绿，69 条 REST 契约）

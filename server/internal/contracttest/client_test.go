@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -54,11 +55,18 @@ func (e *env) do(t *testing.T, step *Step, vars map[string]string) (*response, e
 func lookup(body map[string]any, path string) (string, error) {
 	var cur any = body
 	for _, seg := range strings.Split(path, ".") {
-		m, ok := cur.(map[string]any)
-		if !ok {
-			return "", fmt.Errorf("路径 %s 不是对象", path)
+		switch node := cur.(type) {
+		case map[string]any:
+			cur = node[seg]
+		case []any:
+			idx, err := strconv.Atoi(seg)
+			if err != nil || idx < 0 || idx >= len(node) {
+				return "", fmt.Errorf("路径 %s 数组下标非法", path)
+			}
+			cur = node[idx]
+		default:
+			return "", fmt.Errorf("路径 %s 不是对象或数组", path)
 		}
-		cur = m[seg]
 	}
 	switch v := cur.(type) {
 	case string:
