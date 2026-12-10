@@ -68,10 +68,13 @@ export function createSessionStore(storage: StorageLike | null = safeStorage()):
   return {
     get: () => state,
     setAuth(patch) {
+      // me 未提供时保持原值；显式传 null 才清空（登录后由 GET /me 填充）。
+      const nextMe =
+        patch.me === undefined ? state.me : patch.me === null ? null : ({ ...(state.me ?? {}), ...patch.me } as MeData);
       state = {
         accessToken: patch.accessToken !== undefined ? patch.accessToken : state.accessToken,
         refreshToken: patch.refreshToken !== undefined ? patch.refreshToken : state.refreshToken,
-        me: patch.me === null ? null : ({ ...(state.me ?? {}), ...(patch.me ?? {}) } as MeData),
+        me: nextMe,
       };
       persist();
       emit();

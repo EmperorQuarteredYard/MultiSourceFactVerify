@@ -49,3 +49,6 @@ discuss/
 
 # 扩展打包产物（tools/pack-extension.js）
 /dist-packages/
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+/.claude/

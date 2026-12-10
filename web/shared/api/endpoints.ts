@@ -6,6 +6,11 @@ import type { SessionStore } from './session';
 export type Rigor = 'full' | 'norm' | 'lite';
 export type UserState = 'processing' | 'pending' | 'done' | 'archived';
 
+export interface AdminPaging {
+  cursor?: number;
+  limit?: number;
+}
+
 export interface Paging {
   cursor?: string | number;
   limit?: number;
@@ -129,10 +134,108 @@ export function createApi(client: Client) {
       submit: (items: NonNullable<ApiBody['POST /api/v1/feedback']>['items']) =>
         call('POST /api/v1/feedback', { body: { items }, idempotent: true }),
     },
+    admin: {
+      metrics: (window: '1h' | '24h' | '7d' | '30d' = '24h') =>
+        call('GET /admin/v1/metrics', { query: { window } }),
+      providerQuota: () => call('GET /admin/v1/provider-quota'),
+      setFallback: (body: ApiBody['POST /admin/v1/provider-quota/fallback']) =>
+        call('POST /admin/v1/provider-quota/fallback', { body }),
+      toolUsage: (since?: string) => call('GET /admin/v1/tool-usage', { query: { since } }),
+      toolCalls: (p: AdminPaging & { task_id?: string; kind?: string; domain?: string } = {}) =>
+        call('GET /admin/v1/tool-calls', {
+          query: { ...adminPaging(p), task_id: p.task_id, kind: p.kind, domain: p.domain },
+        }),
+      modelCalls: (
+        p: AdminPaging & { task_id?: string; provider?: string; model?: string; prompt_version?: string; turn_index?: number } = {},
+      ) =>
+        call('GET /admin/v1/model-calls', {
+          query: {
+            ...adminPaging(p),
+            task_id: p.task_id,
+            provider: p.provider,
+            model: p.model,
+            prompt_version: p.prompt_version,
+            turn_index: p.turn_index,
+          },
+        }),
+      costSummary: (window: '1h' | '24h' | '7d' | '30d' = '7d') =>
+        call('GET /admin/v1/cost-summary', { query: { window } }),
+      grantCredits: (body: ApiBody['POST /admin/v1/credits/grant']) =>
+        call('POST /admin/v1/credits/grant', { body, idempotent: true }),
+      reconcile: (date?: string) => call('GET /admin/v1/reconcile', { query: { date } }),
+      users: (p: AdminPaging & { q?: string; authority?: string; role?: string; status?: string } = {}) =>
+        call('GET /admin/v1/users', {
+          query: { ...adminPaging(p), q: p.q, authority: p.authority, role: p.role, status: p.status },
+        }),
+      user: (user_id: string) => call('GET /admin/v1/users/:user_id', { params: { user_id } }),
+      patchUser: (user_id: string, body: ApiBody['PATCH /admin/v1/users/:user_id']) =>
+        call('PATCH /admin/v1/users/:user_id', { params: { user_id }, body }),
+      batches: (p: AdminPaging & { user_id?: number; stage?: string } = {}) =>
+        call('GET /admin/v1/batches', { query: { ...adminPaging(p), user_id: p.user_id, stage: p.stage } }),
+      tasks: (
+        p: AdminPaging & {
+          batch_id?: string;
+          status?: string;
+          adoption_status?: string;
+          domain?: string;
+          budget_exhausted?: boolean;
+        } = {},
+      ) =>
+        call('GET /admin/v1/tasks', {
+          query: {
+            ...adminPaging(p),
+            batch_id: p.batch_id,
+            status: p.status,
+            adoption_status: p.adoption_status,
+            domain: p.domain,
+            budget_exhausted: p.budget_exhausted,
+          },
+        }),
+      task: (task_id: string) => call('GET /admin/v1/tasks/:task_id', { params: { task_id } }),
+      inviteCodes: (p: AdminPaging & { status?: string } = {}) =>
+        call('GET /admin/v1/invite-codes', { query: { ...adminPaging(p), status: p.status } }),
+      createInvites: (body: ApiBody['POST /admin/v1/invite-codes']) =>
+        call('POST /admin/v1/invite-codes', { body }),
+      disableInvite: (id: number) =>
+        call('PATCH /admin/v1/invite-codes/:id', { params: { id: String(id) }, body: { status: 'disabled' } }),
+      signupPolicy: () => call('GET /admin/v1/signup-policy'),
+      patchSignupPolicy: (body: ApiBody['PATCH /admin/v1/signup-policy']) =>
+        call('PATCH /admin/v1/signup-policy', { body }),
+      riskEvents: (p: { result?: string; email_domain?: string; limit?: number } = {}) =>
+        call('GET /admin/v1/signup-risk-events', { query: p }),
+      promptVersions: (p: AdminPaging & { status?: string } = {}) =>
+        call('GET /admin/v1/prompt-versions', { query: { ...adminPaging(p), status: p.status } }),
+      createPrompt: (body: ApiBody['POST /admin/v1/prompt-versions']) =>
+        call('POST /admin/v1/prompt-versions', { body }),
+      updatePrompt: (id: number, body: ApiBody['PATCH /admin/v1/prompt-versions/:id']) =>
+        call('PATCH /admin/v1/prompt-versions/:id', { params: { id: String(id) }, body }),
+      activatePrompt: (id: number) =>
+        call('POST /admin/v1/prompt-versions/:id/activate', { params: { id: String(id) } }),
+      rollbackPrompt: (id: number) =>
+        call('POST /admin/v1/prompt-versions/:id/rollback', { params: { id: String(id) } }),
+      previewPrompt: (id: number, body: ApiBody['POST /admin/v1/prompt-versions/:id/preview']) =>
+        call('POST /admin/v1/prompt-versions/:id/preview', { params: { id: String(id) }, body }),
+      domainRules: (p: AdminPaging & { kind?: string; status?: string } = {}) =>
+        call('GET /admin/v1/domain-rules', { query: { ...adminPaging(p), kind: p.kind, status: p.status } }),
+      patchDomainRule: (id: number, body: ApiBody['PATCH /admin/v1/domain-rules/:id']) =>
+        call('PATCH /admin/v1/domain-rules/:id', { params: { id: String(id) }, body }),
+      fetchCache: () => call('GET /admin/v1/fetch-cache'),
+      deleteFetchCache: (url_hash: string) =>
+        call('DELETE /admin/v1/fetch-cache/:url_hash', { params: { url_hash } }),
+      taskBudget: () => call('GET /admin/v1/task-budget'),
+      patchTaskBudget: (body: ApiBody['PATCH /admin/v1/task-budget']) =>
+        call('PATCH /admin/v1/task-budget', { body }),
+      audit: (p: AdminPaging & { action?: string; actor_id?: string } = {}) =>
+        call('GET /admin/v1/audit', { query: { ...adminPaging(p), action: p.action, actor_id: p.actor_id } }),
+    },
   };
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+function adminPaging(p: AdminPaging): Record<string, QueryValue> {
+  return { cursor: p.cursor, limit: p.limit };
+}
 
 function pagingQuery(paging: Paging): Record<string, QueryValue> {
   return { cursor: paging.cursor, limit: paging.limit };

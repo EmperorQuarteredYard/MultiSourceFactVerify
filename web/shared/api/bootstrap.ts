@@ -2,7 +2,7 @@
 import { createClient, resolveClientConfig } from './client';
 import { createApi } from './endpoints';
 import { createSessionStore } from './session';
-import { createDemoAdapter } from '../mock/adapter';
+import { createDemoAdapter, DemoWorld } from '../mock/adapter';
 import type { AppRuntime } from '../ui/context';
 
 export function bootstrapRuntime(search: string, origin: string): AppRuntime {
@@ -12,7 +12,8 @@ export function bootstrapRuntime(search: string, origin: string): AppRuntime {
     mode: cfg.mode,
     baseUrl: cfg.baseUrl,
     session,
-    demo: cfg.mode === 'demo' ? createDemoAdapter() : undefined,
+    // 演示模式没有服务端：用本地会话里的角色恢复演示世界，避免多标签页权限漂移。
+    demo: cfg.mode === 'demo' ? createDemoAdapter(new DemoWorld({ role: session.get().me?.role })) : undefined,
     onSessionExpired: () => session.clear(),
   });
   return {

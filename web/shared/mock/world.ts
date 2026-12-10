@@ -2,10 +2,14 @@
 // 只服务演示与页面测试，不追求与后端逐字节一致；形状以 contracts 为准（由 web/test/mock.test.ts 守护）。
 import type { DemoRequest, DemoResponse } from '../api/client';
 import { adoptionLabel, stateForStatus } from '../domain/labels';
+import { DemoAdmin, type AdminDeps, type AdminTaskDetailInput } from './admin';
+import { fail, iso, ok, paginate, validation } from './respond';
 
 interface Evidence {
   content_id: string;
   link: string;
+  /** argument 只在管理端可见（B5 只约束用户可见标注任务）。 */
+  argument?: string;
   raw_key_text: string[];
   authority: boolean;
   feedback: string;
@@ -83,33 +87,6 @@ const DEFAULT_QUEUE = 20;
 const DEFAULT_PRELOAD = 3;
 const ADOPTION_VALUES = ['adopt', 'rewrite', 'undetermined', 'no_need', 'ambiguous'];
 
-function ok(data: unknown, status = 200, message = '成功'): DemoResponse {
-  return { status, body: { code: 'OK', message, data } };
-}
-
-function fail(status: number, code: string, message: string, data: unknown = null): DemoResponse {
-  return {
-    status,
-    body: { code, message, data, trace_id: `tr_demo_${Math.random().toString(36).slice(2, 8)}` },
-  };
-}
-
-function validation(fields: Record<string, string>): DemoResponse {
-  return fail(400, 'E_VALIDATION', '参数错误', { fields });
-}
-
-function paginate<T>(rows: T[], query: Record<string, string>, defaultLimit = 50, maxLimit = 200) {
-  const limit = Math.min(Math.max(Number(query.limit) || defaultLimit, 1), maxLimit);
-  const offset = Math.max(Number(query.cursor) || 0, 0);
-  const slice = rows.slice(offset, offset + limit);
-  const next = offset + limit < rows.length ? String(offset + limit) : null;
-  return { items: slice, next_cursor: next, total: null };
-}
-
-function iso(ms: number): string {
-  return new Date(ms).toISOString();
-}
-
 export class DemoWorld {
   private user: UserRec;
   private keys: KeyRec[] = [];
@@ -122,14 +99,15 @@ export class DemoWorld {
   private taskSeq = 1;
   private readonly now: () => Date;
   private readonly base: number;
+  private readonly admin: DemoAdmin;
 
-  constructor(options: { now?: () => Date } = {}) {
+  constructor(options: { now?: () => Date; role?: string } = {}) {
     this.now = options.now ?? (() => new Date());
     this.base = this.now().getTime();
     this.user = {
       email: 'demo@example.com',
       authority: 'cobuilder',
-      role: 'user',
+      role: options.role === 'admin' ? 'admin' : 'user',
       registered_via: 'invite',
       default_rigor: 'full',
       low_credit_warn_absolute: null,
@@ -139,11 +117,16 @@ export class DemoWorld {
       upgraded_at: null,
     };
     this.seed();
+    this.admin = new DemoAdmin(this.adminDeps(), { now: this.now });
   }
 
   handle(req: DemoRequest): DemoResponse {
     const { method, path, query, body } = req;
     const b = (body ?? {}) as Record<string, any>;
+    if (path.startsWith('/admin/v1')) {
+      const res = this.admin.handle(req);
+      if (res) return res;
+    }
     let m: RegExpExecArray | null;
 
     // ---- 账号
@@ -153,6 +136,7 @@ export class DemoWorld {
     if (method === 'POST' && path === '/api/v1/auth/login') {
       if (!b.email || !b.password) return validation({ email: '必填', password: '必填' });
       if (b.password === 'wrong') return fail(401, 'E_UNAUTHORIZED', '邮箱或密码错误');
+      this.user.role = String(b.email).includes('admin') ? 'admin' : 'user';
       return ok(this.authPayload(), 200);
     }
     if (method === 'POST' && path === '/api/v1/auth/register') {
@@ -432,6 +416,95 @@ export class DemoWorld {
 
     if (method === 'GET' && path === '/healthz') return ok({ status: 'ok' });
     return fail(404, 'E_NOT_FOUND', '资源不存在');
+  }
+
+  // ------------------------------------------------------------ 管理端依赖
+
+  private adminDeps(): AdminDeps {
+    const owner = 'u_demo0001';
+    return {
+      user: () => ({
+        user_id: owner,
+        email: this.maskEmail(this.user.email),
+        authority: this.user.authority,
+        role: this.user.role,
+        status: 'active',
+        credit_balance: this.user.balance,
+        registered_via: this.user.registered_via,
+        default_rigor: this.user.default_rigor,
+        created_at: this.user.created_at,
+        upgraded_at: this.user.upgraded_at,
+        keys: this.keys.length,
+      }),
+      batches: () =>
+        this.batches.map((b) => ({
+          batch_id: b.batch_id,
+          batch_name: b.batch_name,
+          stage: b.stage,
+          rigor: b.rigor,
+          total_tasks: this.liveTasks(b.batch_id).length,
+          created_at: b.created_at,
+          owner_id: owner,
+        })),
+      tasks: () =>
+        this.tasks
+          .filter((t) => !t.deleted)
+          .map((t) => ({
+            task_id: t.task_id,
+            batch_id: t.batch_id,
+            fact_id: t.fact_id,
+            owner_id: owner,
+            status: t.status,
+            stage: this.stageFor(t.status),
+            adoption_status: t.adoption_status,
+            updated_at: t.updated_at,
+          })),
+      task: (id) => this.adminTask(id),
+      balance: () => this.user.balance,
+      addBalance: (delta) => {
+        this.user.balance += delta;
+      },
+    };
+  }
+
+  private adminTask(id: string): AdminTaskDetailInput | null {
+    const t = this.tasks.find((x) => !x.deleted && x.task_id === id);
+    if (!t) return null;
+    const hasResult = t.adoption_status !== null;
+    return {
+      task_id: t.task_id,
+      batch_id: t.batch_id,
+      fact_id: t.fact_id,
+      owner_id: 'u_demo0001',
+      status: t.status,
+      stage: this.stageFor(t.status),
+      adoption_status: t.adoption_status,
+      updated_at: t.updated_at,
+      task_text: t.task_text,
+      row_seq: t.row_seq,
+      rigor: this.findBatch(t.batch_id)?.rigor ?? this.user.default_rigor,
+      explanation: t.explanation,
+      rewritten_claim: t.rewritten_claim,
+      provider: hasResult ? 'opencode-go' : null,
+      model: hasResult ? 'deepseek-v4.1-flash' : null,
+      prompt_version: hasResult ? 'pv_20261210_1' : null,
+      evidence_links: t.evidence.map((e) => ({
+        content_id: e.content_id,
+        link: e.link,
+        argument: e.argument ?? '',
+        raw_key_text: e.raw_key_text,
+        authority: e.authority,
+        authority_basis: 'model',
+        feedback: e.feedback.replace(/^human:/, ''),
+        feedback_source: e.feedback.startsWith('human:') ? 'human' : 'model',
+        page_state: 'ok',
+        hit_result: 'all',
+      })),
+      versions: [
+        { task_id: t.task_id, attempt: 0, current: true },
+        ...t.history.map((_, i) => ({ task_id: `av_demo${String(i + 1).padStart(4, '0')}`, attempt: i + 1, current: false })),
+      ],
+    };
   }
 
   // ------------------------------------------------------------ 视图
@@ -1003,6 +1076,7 @@ export class DemoWorld {
           {
             content_id: 'ct_demo1_01',
             link: 'https://example.gov.cn/about',
+            argument: '市政府网站明确记载设立于 1999 年，与陈述中的 2001 年不一致。',
             raw_key_text: ['1999 年设立'],
             authority: true,
             feedback: 'unreviewed',
@@ -1010,6 +1084,7 @@ export class DemoWorld {
           {
             content_id: 'ct_demo1_02',
             link: 'https://news.example.com/a',
+            argument: '该报道只提到 2001 年开放，未提设立年份。',
             raw_key_text: ['2001 年开放'],
             authority: false,
             feedback: 'unreviewed',
@@ -1025,6 +1100,7 @@ export class DemoWorld {
           {
             content_id: 'ct_demo1_03',
             link: 'https://example.com/contact',
+            argument: '公司官网联系页写着总部位于高新区。',
             raw_key_text: ['高新区'],
             authority: true,
             feedback: 'unreviewed',
@@ -1040,6 +1116,7 @@ export class DemoWorld {
           {
             content_id: 'ct_demo2_01',
             link: 'https://awards.example.com/2023',
+            argument: '奖项官网 2023 年获奖名单中有该产品。',
             raw_key_text: ['获奖名单'],
             authority: true,
             feedback: 'unreviewed',

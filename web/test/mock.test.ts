@@ -104,6 +104,42 @@ describe('演示适配器与契约形状一致', () => {
     expectShape('POST /api/v1/keys', dataOf(call('POST', '/api/v1/keys', { note: '形状校验' })));
   });
 
+  it('管理端接口与契约形状一致', () => {
+    const adminWorld = new DemoWorld({ now: NOW });
+    const callAdmin = (method: string, rawPath: string, body: unknown = null): DemoResponse => {
+      const [path, qs] = rawPath.split('?');
+      const query = Object.fromEntries(new URLSearchParams(qs ?? ''));
+      return adminWorld.handle({ method, path, query, headers: {}, body });
+    };
+    const adminData = (res: DemoResponse) => {
+      expect(res.body.code, JSON.stringify(res.body)).toBe('OK');
+      return res.body.data;
+    };
+    adminData(callAdmin('POST', '/api/v1/auth/login', { email: 'admin@example.com', password: 'Passw0rd!' }));
+    expectShape('GET /admin/v1/metrics', adminData(callAdmin('GET', '/admin/v1/metrics?window=24h')));
+    expectShape('GET /admin/v1/provider-quota', adminData(callAdmin('GET', '/admin/v1/provider-quota')));
+    expectShape('POST /admin/v1/provider-quota/fallback', adminData(callAdmin('POST', '/admin/v1/provider-quota/fallback', { enable: true, reason: '测试' })));
+    expectShape('GET /admin/v1/tool-usage', adminData(callAdmin('GET', '/admin/v1/tool-usage')));
+    expectShape('GET /admin/v1/tool-calls', adminData(callAdmin('GET', '/admin/v1/tool-calls?limit=10')));
+    expectShape('GET /admin/v1/model-calls', adminData(callAdmin('GET', '/admin/v1/model-calls?limit=10')));
+    expectShape('GET /admin/v1/cost-summary', adminData(callAdmin('GET', '/admin/v1/cost-summary?window=7d')));
+    expectShape('GET /admin/v1/reconcile', adminData(callAdmin('GET', '/admin/v1/reconcile')));
+    expectShape('GET /admin/v1/users', adminData(callAdmin('GET', '/admin/v1/users')));
+    expectShape('GET /admin/v1/batches', adminData(callAdmin('GET', '/admin/v1/batches')));
+    expectShape('GET /admin/v1/tasks', adminData(callAdmin('GET', '/admin/v1/tasks')));
+    expectShape('GET /admin/v1/invite-codes', adminData(callAdmin('GET', '/admin/v1/invite-codes')));
+    expectShape('GET /admin/v1/signup-policy', adminData(callAdmin('GET', '/admin/v1/signup-policy')));
+    expectShape('GET /admin/v1/signup-risk-events', adminData(callAdmin('GET', '/admin/v1/signup-risk-events')));
+    expectShape('GET /admin/v1/prompt-versions', adminData(callAdmin('GET', '/admin/v1/prompt-versions')));
+    expectShape('GET /admin/v1/domain-rules', adminData(callAdmin('GET', '/admin/v1/domain-rules')));
+    expectShape('GET /admin/v1/fetch-cache', adminData(callAdmin('GET', '/admin/v1/fetch-cache')));
+    expectShape('GET /admin/v1/task-budget', adminData(callAdmin('GET', '/admin/v1/task-budget')));
+    expectShape('GET /admin/v1/audit', adminData(callAdmin('GET', '/admin/v1/audit')));
+    expectShape('GET /admin/v1/tasks/:task_id', adminData(callAdmin('GET', '/admin/v1/tasks/at_demo0001')));
+    expectShape('GET /admin/v1/users/:user_id', adminData(callAdmin('GET', '/admin/v1/users/u_demo0002')));
+    expectShape('POST /admin/v1/credits/grant', adminData(callAdmin('POST', '/admin/v1/credits/grant', { user_id: 'u_demo0002', credits: 10, reason: '测试' })));
+  });
+
   it('错误包络与契约一致（code + data=null + trace_id）', () => {
     const res = call('GET', '/api/v1/tasks/at_nope');
     expect(res.body.code).toBe('E_NOT_FOUND');

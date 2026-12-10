@@ -18,6 +18,11 @@ function renderApp(hash: string, opts: { loggedIn?: boolean } = {}) {
 
 beforeEach(() => {
   window.location.hash = '';
+  try {
+    localStorage.clear();
+  } catch {
+    /* ignore */
+  }
 });
 
 afterEach(() => {
