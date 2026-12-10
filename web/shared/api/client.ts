@@ -37,6 +37,8 @@ export interface ClientConfig {
   session?: SessionStore;
   fetchImpl?: FetchLike;
   demo?: DemoAdapter;
+  /** 拓展端用：每次请求取当前 API Key（X-Api-Key）。 */
+  apiKey?: () => string | null;
   onSessionExpired?: () => void;
 }
 
@@ -50,7 +52,7 @@ export type CallOptions<K extends keyof ApiData> = {
   body?: K extends keyof ApiBody ? ApiBody[K] : unknown;
   /** 文档 §4 列出的必填幂等接口传 true。 */
   idempotent?: boolean;
-  auth?: 'jwt' | 'none';
+  auth?: 'jwt' | 'key' | 'none';
   signal?: AbortSignal;
 };
 
@@ -123,7 +125,7 @@ export function createClient(config: ClientConfig): Client {
   async function send(
     method: string,
     template: string,
-    opts: { params?: Record<string, string>; query?: Record<string, QueryValue>; body?: unknown; idempotent?: boolean; auth?: 'jwt' | 'none'; signal?: AbortSignal },
+    opts: { params?: Record<string, string>; query?: Record<string, QueryValue>; body?: unknown; idempotent?: boolean; auth?: 'jwt' | 'key' | 'none'; signal?: AbortSignal },
   ): Promise<Sent> {
     const path = fillParams(template, opts.params);
     if (config.mode === 'demo') {
@@ -144,6 +146,11 @@ export function createClient(config: ClientConfig): Client {
     const auth = opts.auth ?? 'jwt';
     if (auth === 'jwt' && session.get().accessToken) {
       headers.Authorization = `Bearer ${session.get().accessToken}`;
+    }
+    if (auth === 'key') {
+      const key = config.apiKey?.() ?? null;
+      if (!key) throw new ApiError({ code: 'E_KEY_INVALID', message: '请先填入应用 key', status: 401 });
+      headers['X-Api-Key'] = key;
     }
     if (opts.idempotent) headers['Idempotency-Key'] = newIdempotencyKey();
 
@@ -194,7 +201,7 @@ export function createClient(config: ClientConfig): Client {
   async function execute(
     method: string,
     template: string,
-    opts: { params?: Record<string, string>; query?: Record<string, QueryValue>; body?: unknown; idempotent?: boolean; auth?: 'jwt' | 'none'; signal?: AbortSignal },
+    opts: { params?: Record<string, string>; query?: Record<string, QueryValue>; body?: unknown; idempotent?: boolean; auth?: 'jwt' | 'key' | 'none'; signal?: AbortSignal },
   ): Promise<unknown> {
     const auth = opts.auth ?? 'jwt';
     let sent = await send(method, template, opts);
