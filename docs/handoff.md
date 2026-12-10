@@ -4,9 +4,11 @@
 
 ## 1. 当前状态（2026-12-10）
 
-- `server/` 已按 F01–F15 重建：配置 / 错误码 / 迁移 / 契约测试基建 / 账号与 Key / 积分 / 批次与任务 / 重试 / 反馈 / 导出 / 核验引擎与协程池 / WS / MCP 均已有可运行实现，`go test ./... -count=1` 全绿（含 `contracttest`、`enginetest`、`wstest` 真起临时 PG + Redis）。
+- `server/` 已按 F01–F17 重建：配置 / 错误码 / 迁移 / 契约测试基建 / 账号与 Key / 积分 / 批次与任务 / 重试 / 反馈 / 导出 / 核验引擎与协程池 / WS / MCP / 管理端 API 均已有可运行实现，`go test ./... -count=1` 全绿（20 个包，含 `contracttest` 69 条 REST 契约、`enginetest`、`wstest` 真起临时 PG + Redis）。
+- `knowledge/`（F18）已实现 `rag` 独占的入库校验、页面查询与向量检索，单元测试通过；embedding 端点仍待用真实 Key 核实。
+- `compose/docker-compose.yml` 与两个 Dockerfile（F22）已就绪，`docker compose config` 通过，镜像尚未联调。
 - 进度与逐项「代码 / 测试」记录见 `docs/feat.md`；功能索引与状态见 `docs/feature-list.md`。
-- **尚未实现**：管理端 API（F17）、`MSFV-knowledge` 服务（F18）、用户端 / 管理端前端（F19/F20）、拓展端（F21）、`compose/` 与 Dockerfile（F22）；核验引擎的抓取失效判定 Agent、行情 / 天气上游仍为占位。
+- **尚未实现**：用户端 / 管理端前端（F19/F20）、拓展端（F21）、静态站点托管；核验引擎的抓取失效判定 Agent、行情 / 天气上游仍为占位；管理端实时指标 WS 与提示词预览调模型未实现。
 - 目标态：客户层（拓展端 / 用户端 / 管理端，不建容器）→ 服务层 `MSFV-server`（gin 单进程）→ 基础层（大模型、搜索、`MSFV-knowledge`、PostgreSQL 17 + pgvector、Redis）。
 - 拍板结果：`discuss/solution.md`（`discuss/` 被 `.gitignore` 排除）；设计决策摘要见 `docs/design/11-设计决策记录.md`。
 
@@ -25,12 +27,11 @@
 
 ## 3. 下一步（按依赖顺序）
 
-1. F17 管理端 API：`/admin/v1/*`（metrics、通道额度、工具与成本、model-calls、用户、批次任务全量视图、邀请码、提示词版本、域名规则、缓存、预算配置、审计与 `detail` 下发）。
-2. F18 `MSFV-knowledge`：容器、`rag` schema 读写、embedding（Qwen3 Embedding 8B，端点与维度待核实）、检索与入库校验、内部 HTTP 接口（`web_fetch` L2/L3 与 `RAG_search` 已预留调用）。
-3. F19/F20 用户端与管理端前端（React 19 + Vite，统一 `web/shared/api/client.ts`，契约生成 TS 类型）。
-4. F21 拓展端（Chrome MV3，侧边栏核心 loop 与作业平台 DOM 适配）。
-5. F22 `compose/docker-compose.yml` + Dockerfile + `migrate` 一次性服务 + 静态产物托管。
-6. 每完成一项，在 `docs/feat.md` 追加带时间戳的条目，并写清 **代码** / **测试** 两行；同步 `docs/feature-list.md` 状态。
+1. F19/F20 用户端与管理端前端（React 19 + Vite，统一 `web/shared/api/client.ts`，从契约生成 TS 类型与 mock）。
+2. F21 拓展端（Chrome MV3，sidepanel 核心 loop、作业平台 DOM 适配与回填）。
+3. F22 收尾：前端静态产物托管、镜像实际构建与 compose 联调。
+4. 补齐已标「部分」的项：抓取失效判定 Agent、`get_stock_data` / `get_weather` 上游、WS `client_msg_id` 幂等、管理端 `/admin/v1/stream` 与 `group_by`、提示词预览真实调模型、通道额度定时采集、knowledge 过期清理。
+5. 每完成一项，在 `docs/feat.md` 追加带时间戳的条目，并写清 **代码** / **测试** 两行；同步 `docs/feature-list.md` 状态。
 
 ## 4. 当前阻塞 / 未确认
 
