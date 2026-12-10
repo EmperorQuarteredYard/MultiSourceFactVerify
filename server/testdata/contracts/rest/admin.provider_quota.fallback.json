@@ -1,0 +1,58 @@
+{
+  "id": "rest.admin.provider_quota.fallback",
+  "doc": "手动切备用通道后额度面板标记 fallback.active",
+  "seed": {
+    "users": [
+      {
+        "email": "admin11@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      }
+    ],
+    "system_config": {
+      "fallback_active": false
+    }
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin11@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    }
+  ],
+  "request": {
+    "method": "POST",
+    "path": "$BASE_URL$/admin/v1/provider-quota/fallback",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    },
+    "body": {
+      "enable": true,
+      "reason": "主通道 502 持续 5 分钟"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "provider": "opencode-go",
+        "model": "<string>",
+        "worst_percent": "<number>",
+        "source": "api",
+        "stale": true,
+        "fallback": {
+          "active": true,
+          "manual_override": true
+        }
+      }
+    }
+  }
+}

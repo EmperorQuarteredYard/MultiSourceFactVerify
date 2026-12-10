@@ -1,18 +1,79 @@
 {
   "id": "rest.admin.metrics",
   "doc": "管理员可读取驾驶舱指标",
-  "seed": { "users": [{ "email": "admin1@example.com", "password": "Passw0rd!", "role": "admin" }] },
+  "seed": {
+    "users": [
+      {
+        "email": "admin1@example.com",
+        "password": "Passw0rd!",
+        "role": "admin"
+      }
+    ]
+  },
   "setup": [
-    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
-      "body": { "email": "admin1@example.com", "password": "Passw0rd!" },
-      "store": { "ACCESS": "data.access_token" } }
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin1@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    }
   ],
   "request": {
-    "method": "GET", "path": "$BASE_URL$/admin/v1/metrics?window=24h",
-    "headers": { "Authorization": "Bearer $ACCESS$" }
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/metrics?window=24h",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
   },
-  "expected": { "status": 200, "body": { "code": "OK", "data": {
-    "window": "24h",
-    "throughput": { "tasks_total": "<number>" },
-    "cost": { "tool_micros": "<number>", "model_micros": "<number>", "currency": "CNY" } } } }
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "window": "24h",
+        "throughput": {
+          "tasks_total": "<number>",
+          "tasks_finished": "<number>",
+          "tasks_failed": "<number>",
+          "tasks_blocked": "<number>",
+          "retry_manual": "<number>",
+          "retry_auto": "<number>"
+        },
+        "streaming": {
+          "ttft_ms": {
+            "p50": "<number>",
+            "p95": "<number>"
+          },
+          "ttaft_ms": {
+            "p50": "<number>",
+            "p95": "<number>",
+            "samples": "<number>"
+          },
+          "tokens_per_sec": {
+            "p50": "<number>",
+            "p95": "<number>"
+          },
+          "sample_ratio": "<number>"
+        },
+        "success": {
+          "model_response_rate": "<number>",
+          "parse_rate": "<number>"
+        },
+        "budget": {
+          "exhausted_ratio": "<number>"
+        },
+        "cost": {
+          "tool_micros": "<number>",
+          "model_micros": "<number>",
+          "currency": "CNY"
+        },
+        "since": "<iso8601>"
+      }
+    }
+  }
 }

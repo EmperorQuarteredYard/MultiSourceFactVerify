@@ -1,0 +1,99 @@
+{
+  "id": "rest.admin.tasks.list",
+  "doc": "管理端标注任务列表带 owner 与预算触顶标记",
+  "seed": {
+    "users": [
+      {
+        "email": "admin20@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      },
+      {
+        "email": "owner_at1@example.com",
+        "password": "Passw0rd!"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin20@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "owner_at1@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "OWNER": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "batch_id": "at1",
+        "batch_name": "任务管理批次"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches/at1/tasks",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "tasks": [
+          {
+            "row_seq": 1,
+            "fact_id": "N0001",
+            "task_text": "陈述"
+          }
+        ]
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/tasks?batch_id=at1",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "items": [
+          {
+            "task_id": "at_<string>",
+            "batch_id": "at1",
+            "fact_id": "N0001",
+            "owner_id": "u_<string>",
+            "status": "verify_queued",
+            "stage": "verify",
+            "adoption_status": null,
+            "budget_exhausted": false,
+            "updated_at": "<iso8601>"
+          }
+        ],
+        "next_cursor": null,
+        "total": null
+      }
+    }
+  }
+}

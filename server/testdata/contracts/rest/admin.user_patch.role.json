@@ -1,0 +1,61 @@
+{
+  "id": "rest.admin.user_patch.role",
+  "doc": "授予管理员角色后返回 role=admin",
+  "seed": {
+    "users": [
+      {
+        "email": "admin38@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      },
+      {
+        "email": "promote@example.com",
+        "password": "Passw0rd!"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin38@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "$BASE_URL$/admin/v1/users?q=promote@example.com",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "store": {
+        "UID": "data.items.0.user_id"
+      }
+    }
+  ],
+  "request": {
+    "method": "PATCH",
+    "path": "$BASE_URL$/admin/v1/users/$UID$",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    },
+    "body": {
+      "role": "admin"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "user_id": "u_<string>",
+        "role": "admin"
+      }
+    }
+  }
+}

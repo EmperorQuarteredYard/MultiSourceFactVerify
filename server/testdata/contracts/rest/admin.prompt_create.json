@@ -1,0 +1,62 @@
+{
+  "id": "rest.admin.prompt_create",
+  "doc": "新建提示词版本为 draft，版本号按日期递增",
+  "seed": {
+    "users": [
+      {
+        "email": "admin36@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin36@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    }
+  ],
+  "request": {
+    "method": "POST",
+    "path": "$BASE_URL$/admin/v1/prompt-versions",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    },
+    "body": {
+      "blocks": {
+        "role": "核验员",
+        "workflow": "检索",
+        "budget": "3 次",
+        "format.full": "JSON",
+        "format.norm": "JSON",
+        "format.lite": "JSON",
+        "constraints": "不得编造",
+        "blacklist": [],
+        "language": "中文",
+        "authority": "辅助"
+      },
+      "note": "新建草稿"
+    }
+  },
+  "expected": {
+    "status": 201,
+    "body": {
+      "code": "OK",
+      "data": {
+        "id": "<number>",
+        "version": "pv_<string>",
+        "status": "draft",
+        "note": "新建草稿",
+        "created_at": "<iso8601>"
+      }
+    }
+  }
+}

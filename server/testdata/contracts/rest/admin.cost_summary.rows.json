@@ -1,0 +1,112 @@
+{
+  "id": "rest.admin.cost_summary.rows",
+  "doc": "成本按 provider / model / prompt_version 归集，工具与模型分列",
+  "seed": {
+    "users": [
+      {
+        "email": "admin15@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      },
+      {
+        "email": "owner_cs1@example.com",
+        "password": "Passw0rd!"
+      }
+    ],
+    "cost_logs": [
+      {
+        "batch_id": "cs1",
+        "fact_id": "N0001",
+        "provider": "opencode-go",
+        "model": "deepseek-v4.1-flash",
+        "prompt_version": "pv_test_1",
+        "tool_cost_micros": 10000,
+        "model_cost_micros": 21800,
+        "tokens_in": 11820,
+        "tokens_out": 380
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin15@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "owner_cs1@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "OWNER": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "batch_id": "cs1",
+        "batch_name": "成本批次"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches/cs1/tasks",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "tasks": [
+          {
+            "row_seq": 1,
+            "fact_id": "N0001",
+            "task_text": "陈述"
+          }
+        ]
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/cost-summary?window=7d",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "window": "7d",
+        "groups": [
+          {
+            "provider": "opencode-go",
+            "model": "deepseek-v4.1-flash",
+            "prompt_version": "pv_test_1",
+            "server_version": "",
+            "annotation_tasks": 1,
+            "tool_micros": 10000,
+            "model_micros": 21800,
+            "p50_cost_micros": 31800,
+            "p90_cost_micros": 31800,
+            "p99_cost_micros": 31800
+          }
+        ]
+      }
+    }
+  }
+}

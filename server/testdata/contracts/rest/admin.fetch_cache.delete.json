@@ -1,0 +1,44 @@
+{
+  "id": "rest.admin.fetch_cache.delete",
+  "doc": "按 url_hash 删除 L1 缓存",
+  "seed": {
+    "users": [
+      {
+        "email": "admin33@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin33@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    }
+  ],
+  "request": {
+    "method": "DELETE",
+    "path": "$BASE_URL$/admin/v1/fetch-cache/9f3c",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "url_hash": "9f3c",
+        "deleted": true
+      }
+    }
+  }
+}

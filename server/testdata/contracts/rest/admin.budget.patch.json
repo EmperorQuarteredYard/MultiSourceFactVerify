@@ -1,20 +1,54 @@
 {
   "id": "rest.admin.budget.patch",
   "doc": "预算修订返回生效值",
-  "seed": { "users": [{ "email": "admin5@example.com", "password": "Passw0rd!", "role": "admin" }] },
+  "seed": {
+    "users": [
+      {
+        "email": "admin5@example.com",
+        "password": "Passw0rd!",
+        "role": "admin"
+      }
+    ]
+  },
   "setup": [
-    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
-      "body": { "email": "admin5@example.com", "password": "Passw0rd!" },
-      "store": { "ACCESS": "data.access_token" } }
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin5@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    }
   ],
   "request": {
-    "method": "PATCH", "path": "$BASE_URL$/admin/v1/task-budget",
-    "headers": { "Authorization": "Bearer $ACCESS$" },
-    "body": { "max_search_per_task": 2, "max_fetch_per_task": 8,
-              "fetch_text_max_chars": 4000, "max_tokens_per_task": 32768,
-              "reason": "实验配置" }
+    "method": "PATCH",
+    "path": "$BASE_URL$/admin/v1/task-budget",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    },
+    "body": {
+      "max_search_per_task": 2,
+      "max_fetch_per_task": 8,
+      "fetch_text_max_chars": 4000,
+      "max_tokens_per_task": 32768,
+      "reason": "实验配置",
+      "rigor": "full"
+    }
   },
-  "expected": { "status": 200, "body": { "code": "OK", "data": {
-    "max_search_per_task": 2, "max_fetch_per_task": 8,
-    "fetch_text_max_chars": 4000, "max_tokens_per_task": 32768 } } }
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "max_search_per_task": 2,
+        "max_fetch_per_task": 8,
+        "fetch_text_max_chars": 4000,
+        "max_tokens_per_task": 32768,
+        "rigor": "full"
+      }
+    }
+  }
 }

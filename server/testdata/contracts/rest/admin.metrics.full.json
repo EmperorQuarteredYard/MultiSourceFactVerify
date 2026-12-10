@@ -1,0 +1,147 @@
+{
+  "id": "rest.admin.metrics.full",
+  "doc": "有数据时指标包含吞吐、流式、成功率、预算与成本全量字段",
+  "seed": {
+    "users": [
+      {
+        "email": "admin40@example.com",
+        "password": "Passw0rd!",
+        "role": "admin"
+      },
+      {
+        "email": "owner_mf1@example.com",
+        "password": "Passw0rd!"
+      }
+    ],
+    "model_calls": [
+      {
+        "batch_id": "mf1",
+        "fact_id": "N0001",
+        "turn_index": 0,
+        "provider": "opencode-go",
+        "model": "deepseek-v4.1-flash",
+        "prompt_version": "pv_test_1",
+        "ttft_ms": 640,
+        "tokens_per_sec": 40.0,
+        "tokens_out": 120,
+        "latency_ms": 3000
+      },
+      {
+        "batch_id": "mf1",
+        "fact_id": "N0001",
+        "turn_index": 1,
+        "provider": "opencode-go",
+        "model": "deepseek-v4.1-flash",
+        "prompt_version": "pv_test_1",
+        "ttaft_ms": 1240,
+        "tokens_per_sec": 46.2,
+        "tokens_out": 260,
+        "latency_ms": 8400
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin40@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "owner_mf1@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "OWNER": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "batch_id": "mf1",
+        "batch_name": "指标批次"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches/mf1/tasks",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "tasks": [
+          {
+            "row_seq": 1,
+            "fact_id": "N0001",
+            "task_text": "陈述"
+          }
+        ]
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/metrics?window=24h",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "window": "24h",
+        "since": "<iso8601>",
+        "throughput": {
+          "tasks_total": "<number>",
+          "tasks_finished": "<number>",
+          "tasks_failed": "<number>",
+          "tasks_blocked": "<number>",
+          "retry_manual": "<number>",
+          "retry_auto": "<number>"
+        },
+        "streaming": {
+          "ttft_ms": {
+            "p50": "<number>",
+            "p95": "<number>"
+          },
+          "ttaft_ms": {
+            "p50": "<number>",
+            "p95": "<number>",
+            "samples": "<number>"
+          },
+          "tokens_per_sec": {
+            "p50": "<number>",
+            "p95": "<number>"
+          },
+          "sample_ratio": "<number>"
+        },
+        "success": {
+          "model_response_rate": "<number>",
+          "parse_rate": "<number>"
+        },
+        "budget": {
+          "exhausted_ratio": "<number>"
+        },
+        "cost": {
+          "tool_micros": "<number>",
+          "model_micros": "<number>",
+          "currency": "CNY"
+        }
+      }
+    }
+  }
+}

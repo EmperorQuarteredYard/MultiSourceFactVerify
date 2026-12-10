@@ -1,0 +1,63 @@
+{
+  "id": "rest.admin.invite_codes.list",
+  "doc": "邀请码列表带已用次数与上限",
+  "seed": {
+    "users": [
+      {
+        "email": "admin21@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      }
+    ],
+    "invite_codes": [
+      {
+        "code": "INV-ADMT01",
+        "max_uses": 2,
+        "status": "disabled"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin21@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/invite-codes?status=disabled&limit=1",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "items": [
+          {
+            "id": "<number>",
+            "code": "INV-ADMT01",
+            "status": "disabled",
+            "max_uses": 2,
+            "used_count": 0,
+            "expires_at": null,
+            "note": "",
+            "created_at": "<iso8601>"
+          }
+        ],
+        "next_cursor": null,
+        "total": null
+      }
+    }
+  }
+}

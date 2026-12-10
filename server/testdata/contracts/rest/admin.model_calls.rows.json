@@ -1,0 +1,148 @@
+{
+  "id": "rest.admin.model_calls.rows",
+  "doc": "模型调用明细按 turn 区分 TTFT / TTAFT",
+  "seed": {
+    "users": [
+      {
+        "email": "admin14@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      },
+      {
+        "email": "owner_mc1@example.com",
+        "password": "Passw0rd!"
+      }
+    ],
+    "model_calls": [
+      {
+        "batch_id": "mc1",
+        "fact_id": "N0001",
+        "turn_index": 0,
+        "provider": "opencode-go",
+        "model": "deepseek-v4.1-flash",
+        "prompt_version": "pv_mc_1",
+        "server_version": "v0.1.0-test",
+        "ttft_ms": 640,
+        "latency_ms": 3000,
+        "tokens_in": 9000,
+        "tokens_out": 120,
+        "tokens_per_sec": 40.0,
+        "response_digest": "摘要一"
+      },
+      {
+        "batch_id": "mc1",
+        "fact_id": "N0001",
+        "turn_index": 1,
+        "provider": "opencode-go",
+        "model": "deepseek-v4.1-flash",
+        "prompt_version": "pv_mc_1",
+        "server_version": "v0.1.0-test",
+        "ttaft_ms": 1240,
+        "latency_ms": 8400,
+        "tokens_in": 11820,
+        "tokens_cached": 9600,
+        "tokens_out": 260,
+        "tokens_per_sec": 46.2,
+        "response_digest": "摘要二"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin14@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "owner_mc1@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "OWNER": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "batch_id": "mc1",
+        "batch_name": "模型调用批次"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches/mc1/tasks",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "tasks": [
+          {
+            "row_seq": 1,
+            "fact_id": "N0001",
+            "task_text": "陈述"
+          }
+        ]
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/model-calls?prompt_version=pv_mc_1&limit=10",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "items": [
+          {
+            "id": "<number>",
+            "turn_index": 1,
+            "provider": "opencode-go",
+            "model": "deepseek-v4.1-flash",
+            "protocol": "anthropic",
+            "prompt_version": "pv_mc_1",
+            "server_version": "v0.1.0-test",
+            "status_code": 200,
+            "ttft_ms": null,
+            "ttaft_ms": 1240,
+            "tokens_per_sec": 46.2,
+            "latency_ms": 8400,
+            "tokens_in": 11820,
+            "tokens_cached": 9600,
+            "tokens_out": 260,
+            "error_code": null,
+            "response_digest": "摘要二",
+            "created_at": "<iso8601>"
+          },
+          {
+            "id": "<number>",
+            "turn_index": 0,
+            "ttft_ms": 640,
+            "ttaft_ms": null,
+            "tokens_out": 120
+          }
+        ],
+        "next_cursor": null,
+        "total": null
+      }
+    }
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "id": "rest.admin.audit.rows",
+  "doc": "赠送积分写审计，可检索到操作人与对象",
+  "seed": {
+    "users": [
+      {
+        "email": "admin35@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      },
+      {
+        "email": "audit_target@example.com",
+        "password": "Passw0rd!"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin35@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "$BASE_URL$/admin/v1/users?q=audit_target@example.com",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "store": {
+        "UID": "data.items.0.user_id"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/admin/v1/credits/grant",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "body": {
+        "user_id": "$UID$",
+        "credits": 10,
+        "reason": "审计用例"
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/audit?action=credits_grant",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "items": [
+          {
+            "id": "<number>",
+            "actor_type": "admin",
+            "actor_id": "u_<string>",
+            "action": "credits_grant",
+            "target": "user:<string>",
+            "ip_hash": null,
+            "created_at": "<iso8601>"
+          }
+        ],
+        "next_cursor": null,
+        "total": null
+      }
+    }
+  }
+}

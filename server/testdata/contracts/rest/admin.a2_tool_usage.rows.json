@@ -1,0 +1,136 @@
+{
+  "id": "rest.admin.tool_usage.rows",
+  "doc": "工具用量按 kind 聚合，缓存命中与 RAG 层级可查",
+  "seed": {
+    "users": [
+      {
+        "email": "admin42@example.com",
+        "password": "Passw0rd!",
+        "role": "admin"
+      },
+      {
+        "email": "owner_tu1@example.com",
+        "password": "Passw0rd!"
+      }
+    ],
+    "tool_calls": [
+      {
+        "batch_id": "tu1",
+        "fact_id": "N0001",
+        "kind": "web_fetch",
+        "target": "https://example.gov.cn/about",
+        "domain": "example.gov.cn",
+        "from_cache": false,
+        "result_count": 1,
+        "chars_out": 6120,
+        "latency_ms": 1640,
+        "rag_level": "l2"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin42@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "owner_tu1@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "OWNER": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "batch_id": "tu1",
+        "batch_name": "工具用量批次"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches/tu1/tasks",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "tasks": [
+          {
+            "row_seq": 1,
+            "fact_id": "N0001",
+            "task_text": "陈述"
+          }
+        ]
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/tool-usage",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "since": "<iso8601>",
+        "totals": {
+          "calls": 1,
+          "cache_hits": 0,
+          "cache_hit_rate": 0,
+          "failures": 0,
+          "chars_out": 6120
+        },
+        "by_kind": [
+          {
+            "kind": "web_fetch",
+            "calls": 1,
+            "cache_hits": 0,
+            "failures": 0
+          }
+        ],
+        "cost": {
+          "tool_micros": "<number>",
+          "model_micros": "<number>",
+          "total_micros": "<number>",
+          "currency": "CNY"
+        },
+        "rates": {
+          "web_search_per_call": "<number>",
+          "web_fetch_per_call": "<number>"
+        },
+        "top_domains": [
+          {
+            "domain": "example.gov.cn",
+            "calls": 1,
+            "cache_hits": 0
+          }
+        ],
+        "rag": {
+          "l1": 0,
+          "l2": 1,
+          "l3": 0,
+          "miss": 0
+        }
+      }
+    }
+  }
+}

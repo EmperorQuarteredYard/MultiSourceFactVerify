@@ -1,0 +1,125 @@
+{
+  "id": "rest.admin.tool_calls.rows",
+  "doc": "工具调用明细返回缓存、结果数与耗时",
+  "seed": {
+    "users": [
+      {
+        "email": "admin13@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      },
+      {
+        "email": "owner_tc1@example.com",
+        "password": "Passw0rd!"
+      }
+    ],
+    "tool_calls": [
+      {
+        "batch_id": "tc1",
+        "fact_id": "N0001",
+        "kind": "web_fetch",
+        "target": "https://example.gov.cn/about",
+        "domain": "example.gov.cn",
+        "from_cache": false,
+        "result_count": 1,
+        "chars_out": 6120,
+        "latency_ms": 1640,
+        "rag_level": "l2"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin13@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "owner_tc1@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "OWNER": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "batch_id": "tc1",
+        "batch_name": "工具调用批次"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches/tc1/tasks",
+      "headers": {
+        "Authorization": "Bearer $OWNER$"
+      },
+      "body": {
+        "tasks": [
+          {
+            "row_seq": 1,
+            "fact_id": "N0001",
+            "task_text": "陈述"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "$BASE_URL$/admin/v1/tasks?batch_id=tc1",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "store": {
+        "TASK": "data.items.0.task_id"
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/tool-calls?task_id=$TASK$&limit=10",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "items": [
+          {
+            "id": "<number>",
+            "kind": "web_fetch",
+            "target": "https://example.gov.cn/about",
+            "domain": "example.gov.cn",
+            "from_cache": false,
+            "result_count": 1,
+            "chars_out": 6120,
+            "latency_ms": 1640,
+            "rag_level": "l2",
+            "error_code": null,
+            "created_at": "<iso8601>"
+          }
+        ],
+        "next_cursor": null,
+        "total": null
+      }
+    }
+  }
+}

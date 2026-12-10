@@ -1,0 +1,60 @@
+{
+  "id": "rest.admin.provider_quota.empty",
+  "doc": "无快照时通道额度为空状态并标 stale",
+  "seed": {
+    "users": [
+      {
+        "email": "admin10@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      }
+    ],
+    "system_config": {
+      "fallback_active": false
+    }
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin10@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/provider-quota",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "provider": "opencode-go",
+        "model": "<string>",
+        "worst_percent": 0,
+        "windows": {
+          "rolling": null,
+          "weekly": null,
+          "monthly": null
+        },
+        "source": "api",
+        "stale": true,
+        "concurrency_policy": "normal",
+        "fallback": {
+          "active": false,
+          "manual_override": false
+        }
+      }
+    }
+  }
+}

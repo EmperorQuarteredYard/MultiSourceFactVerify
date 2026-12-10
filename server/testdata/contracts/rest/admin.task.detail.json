@@ -2,30 +2,158 @@
   "id": "rest.admin.task.detail",
   "doc": "管理端任务详情含 argument / provider / prompt_version",
   "seed": {
-    "users": [{ "email": "admin7@example.com", "password": "Passw0rd!", "role": "admin" }],
-    "results": [{ "email": "admin7@example.com", "batch_id": "ad1", "fact_id": "N0001",
-                  "adoption_status": "rewrite", "rewritten_claim": "新陈述", "explanation": "说明",
-                  "evidences": [{ "link": "https://example.gov.cn/a", "argument": "官网论证", "authority": true }] }]
+    "users": [
+      {
+        "email": "admin7@example.com",
+        "password": "Passw0rd!",
+        "role": "admin"
+      }
+    ],
+    "results": [
+      {
+        "email": "admin7@example.com",
+        "batch_id": "ad1",
+        "fact_id": "N0001",
+        "adoption_status": "rewrite",
+        "rewritten_claim": "新陈述",
+        "explanation": "说明",
+        "evidences": [
+          {
+            "link": "https://example.gov.cn/a",
+            "argument": "官网论证",
+            "authority": true
+          }
+        ],
+        "ttft_ms": 640,
+        "ttaft_ms": 1240,
+        "tokens_per_sec": 46.2,
+        "duration_ms": 8400,
+        "raw_response": "截断摘要",
+        "search_calls": 2,
+        "fetch_calls": 1,
+        "tokens_total": 13194
+      }
+    ]
   },
   "setup": [
-    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
-      "body": { "email": "admin7@example.com", "password": "Passw0rd!" },
-      "store": { "ACCESS": "data.access_token" } },
-    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
-      "headers": { "Authorization": "Bearer $ACCESS$" },
-      "body": { "batch_id": "ad1", "batch_name": "管理批次一" } },
-    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/ad1/tasks",
-      "headers": { "Authorization": "Bearer $ACCESS$" },
-      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } },
-    { "method": "GET", "path": "$BASE_URL$/admin/v1/tasks?batch_id=ad1",
-      "headers": { "Authorization": "Bearer $ACCESS$" },
-      "store": { "TASK": "data.items.0.task_id" } }
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin7@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "body": {
+        "batch_id": "ad1",
+        "batch_name": "管理批次一"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/batches/ad1/tasks",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "body": {
+        "tasks": [
+          {
+            "row_seq": 1,
+            "fact_id": "N0001",
+            "task_text": "陈述"
+          }
+        ]
+      }
+    },
+    {
+      "method": "GET",
+      "path": "$BASE_URL$/admin/v1/tasks?batch_id=ad1",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "store": {
+        "TASK": "data.items.0.task_id"
+      }
+    }
   ],
   "request": {
-    "method": "GET", "path": "$BASE_URL$/admin/v1/tasks/$TASK$",
-    "headers": { "Authorization": "Bearer $ACCESS$" }
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/tasks/$TASK$",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
   },
-  "expected": { "status": 200, "body": { "code": "OK", "data": {
-    "provider": "test", "prompt_version": "pv_test", "rigor": "full",
-    "evidence_links": [{ "content_id": "ct_1_01", "link": "https://example.gov.cn/a", "argument": "官网论证" }] } } }
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "task_id": "at_<string>",
+        "batch_id": "ad1",
+        "fact_id": "N0001",
+        "row_seq": 1,
+        "task_text": "陈述",
+        "stage": "confirm",
+        "status": "confirm_queued",
+        "attempt": 0,
+        "version": 1,
+        "adoption_status": "rewrite",
+        "rewritten_claim": "新陈述",
+        "explanation": "说明",
+        "provider": "test",
+        "model": "test",
+        "prompt_version": "pv_test",
+        "rigor": "full",
+        "raw_response": "截断摘要",
+        "resources": {
+          "search_calls": 2,
+          "fetch_calls": 1,
+          "tokens_total": 13194,
+          "budget_exhausted": false
+        },
+        "stream_metrics": {
+          "ttft_ms": 640,
+          "ttaft_ms": 1240,
+          "tokens_per_sec": 46.2,
+          "duration_ms": 8400
+        },
+        "evidence_links": [
+          {
+            "content_id": "ct_1_01",
+            "link": "https://example.gov.cn/a",
+            "argument": "官网论证",
+            "authority": true,
+            "authority_basis": "model",
+            "feedback": "unreviewed",
+            "feedback_source": "model",
+            "page_state": "unchecked",
+            "hit_result": "n/a"
+          }
+        ],
+        "model_calls": 0,
+        "tool_calls": 0,
+        "cost": {
+          "tool_cost_micros": 0,
+          "model_cost_micros": 0,
+          "total_micros": 0
+        },
+        "versions": [
+          {
+            "task_id": "at_<string>",
+            "attempt": 0,
+            "current": true
+          }
+        ]
+      }
+    }
+  }
 }

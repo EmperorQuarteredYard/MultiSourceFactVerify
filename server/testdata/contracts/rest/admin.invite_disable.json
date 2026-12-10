@@ -1,0 +1,64 @@
+{
+  "id": "rest.admin.invite_disable",
+  "doc": "禁用邀请码返回 id 与 disabled",
+  "seed": {
+    "users": [
+      {
+        "email": "admin22@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      }
+    ],
+    "invite_codes": [
+      {
+        "code": "INV-ADMT02",
+        "max_uses": 1,
+        "status": "active"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin22@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "$BASE_URL$/admin/v1/invite-codes?status=active",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "store": {
+        "INV": "data.items.0.id"
+      }
+    }
+  ],
+  "request": {
+    "method": "PATCH",
+    "path": "$BASE_URL$/admin/v1/invite-codes/$INV$",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    },
+    "body": {
+      "status": "disabled"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "id": "<number>",
+        "status": "disabled"
+      }
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "id": "rest.admin.prompt_versions.list",
+  "doc": "提示词版本列表带状态与灰度比例",
+  "seed": {
+    "users": [
+      {
+        "email": "admin25@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      }
+    ],
+    "prompts": [
+      {
+        "version": "pv_seed_list",
+        "status": "gray",
+        "note": "收紧 raw_key_text",
+        "blocks": {
+          "role": "核验员",
+          "workflow": "检索证据后判断",
+          "budget": "最多 3 次检索",
+          "format.full": "输出 JSON",
+          "format.norm": "输出 JSON",
+          "format.lite": "输出 JSON",
+          "constraints": "不得编造链接",
+          "blacklist": [],
+          "language": "中文",
+          "authority": "仅辅助判断"
+        },
+        "gray_ratio": 0.5
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin25@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/prompt-versions?status=gray&limit=1",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "items": [
+          {
+            "id": "<number>",
+            "version": "pv_seed_list",
+            "status": "gray",
+            "gray_ratio": 0.5,
+            "note": "收紧 raw_key_text",
+            "created_at": "<iso8601>"
+          }
+        ],
+        "next_cursor": null,
+        "total": null
+      }
+    }
+  }
+}

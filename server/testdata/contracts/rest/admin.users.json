@@ -37,11 +37,19 @@
       "data": {
         "items": [
           {
+            "user_id": "u_<string>",
             "email": "ad***@example.com",
+            "authority": "basic",
             "role": "admin",
-            "authority": "basic"
+            "status": "active",
+            "credit_balance": 0,
+            "registered_via": "public",
+            "keys": 0,
+            "created_at": "<iso8601>"
           }
-        ]
+        ],
+        "next_cursor": null,
+        "total": null
       }
     }
   }

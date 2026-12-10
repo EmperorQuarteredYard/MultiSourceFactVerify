@@ -1,0 +1,87 @@
+{
+  "id": "rest.admin.prompt_update.blocks",
+  "doc": "草稿可整体替换 blocks",
+  "seed": {
+    "users": [
+      {
+        "email": "admin39@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      }
+    ],
+    "prompts": [
+      {
+        "version": "pv_seed_blocks",
+        "status": "draft",
+        "note": "旧草稿",
+        "blocks": {
+          "role": "核验员",
+          "workflow": "检索",
+          "budget": "3 次",
+          "format.full": "JSON",
+          "format.norm": "JSON",
+          "format.lite": "JSON",
+          "constraints": "不得编造",
+          "blacklist": [],
+          "language": "中文",
+          "authority": "辅助"
+        }
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin39@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    },
+    {
+      "method": "GET",
+      "path": "$BASE_URL$/admin/v1/prompt-versions?status=draft&limit=1",
+      "headers": {
+        "Authorization": "Bearer $ACCESS$"
+      },
+      "store": {
+        "PV": "data.items.0.id"
+      }
+    }
+  ],
+  "request": {
+    "method": "PATCH",
+    "path": "$BASE_URL$/admin/v1/prompt-versions/$PV$",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    },
+    "body": {
+      "blocks": {
+        "role": "核验员",
+        "workflow": "检索",
+        "budget": "3 次",
+        "format.full": "JSON",
+        "format.norm": "JSON",
+        "format.lite": "JSON",
+        "constraints": "收紧：必须给原文",
+        "blacklist": [],
+        "language": "中文",
+        "authority": "辅助"
+      },
+      "note": "收紧约束"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "id": "<number>"
+      }
+    }
+  }
+}

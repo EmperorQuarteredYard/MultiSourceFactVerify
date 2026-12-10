@@ -1,0 +1,61 @@
+{
+  "id": "rest.admin.risk_events.rows",
+  "doc": "风控事件保留被拒记录",
+  "seed": {
+    "users": [
+      {
+        "email": "admin24@example.com",
+        "password": "Passw0rd!",
+        "role": "admin",
+        "authority": "cobuilder"
+      }
+    ],
+    "risk_events": [
+      {
+        "email_domain": "mailinator.com",
+        "result": "reject",
+        "reason": "disposable"
+      }
+    ]
+  },
+  "setup": [
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "admin24@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    }
+  ],
+  "request": {
+    "method": "GET",
+    "path": "$BASE_URL$/admin/v1/signup-risk-events?result=reject",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    }
+  },
+  "expected": {
+    "status": 200,
+    "body": {
+      "code": "OK",
+      "data": {
+        "items": [
+          {
+            "id": "<number>",
+            "email_domain": "mailinator.com",
+            "ip_hash": null,
+            "result": "reject",
+            "reason": "disposable",
+            "created_at": "<iso8601>"
+          }
+        ],
+        "next_cursor": null,
+        "total": null
+      }
+    }
+  }
+}
