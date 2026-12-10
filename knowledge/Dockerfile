@@ -1,4 +1,7 @@
 FROM golang:1.26-alpine AS build
+# 默认走 goproxy.cn（国内可达）；CI / 海外构建可用 --build-arg GOPROXY=https://proxy.golang.org,direct 覆盖。
+ARG GOPROXY=https://goproxy.cn,direct
+ENV GOPROXY=${GOPROXY}
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
