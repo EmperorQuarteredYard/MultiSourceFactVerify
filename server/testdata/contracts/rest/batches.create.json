@@ -1,18 +1,54 @@
 {
   "id": "rest.batches.create",
   "doc": "创建批次返回 created=true",
-  "seed": { "users": [{ "email": "batch1@example.com", "password": "Passw0rd!" }] },
+  "seed": {
+    "users": [
+      {
+        "email": "batch1@example.com",
+        "password": "Passw0rd!"
+      }
+    ]
+  },
   "setup": [
-    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
-      "body": { "email": "batch1@example.com", "password": "Passw0rd!" },
-      "store": { "ACCESS": "data.access_token" } }
+    {
+      "method": "POST",
+      "path": "$BASE_URL$/api/v1/auth/login",
+      "body": {
+        "email": "batch1@example.com",
+        "password": "Passw0rd!"
+      },
+      "store": {
+        "ACCESS": "data.access_token"
+      }
+    }
   ],
   "request": {
-    "method": "POST", "path": "$BASE_URL$/api/v1/batches",
-    "headers": { "Authorization": "Bearer $ACCESS$" },
-    "body": { "batch_id": "batch38", "batch_name": "万象批次 38", "rigor": "full" }
+    "method": "POST",
+    "path": "$BASE_URL$/api/v1/batches",
+    "headers": {
+      "Authorization": "Bearer $ACCESS$"
+    },
+    "body": {
+      "batch_id": "batch38",
+      "batch_name": "万象批次 38",
+      "rigor": "full",
+      "queue_length": 20,
+      "preload_size": 3
+    }
   },
-  "expected": { "status": 201, "body": { "code": "OK", "data": {
-    "batch_id": "batch38", "batch_name": "万象批次 38", "stage": "running",
-    "rigor": "full", "created": true, "total_tasks": 0, "created_at": "<iso8601>" } } }
+  "expected": {
+    "status": 201,
+    "body": {
+      "code": "OK",
+      "data": {
+        "batch_id": "batch38",
+        "batch_name": "万象批次 38",
+        "stage": "running",
+        "rigor": "full",
+        "created": true,
+        "total_tasks": 0,
+        "created_at": "<iso8601>"
+      }
+    }
+  }
 }
