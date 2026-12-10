@@ -54,7 +54,7 @@ func (a *Admin) RAGLevels(ctx context.Context, since time.Time) (map[string]int6
 	err := a.db.WithContext(ctx).Raw(`
 SELECT COALESCE(rag_level,'miss') AS level, COUNT(*) AS n FROM tool_call_logs
 WHERE created_at >= ? GROUP BY level`, since).Scan(&rows).Error
-	out := map[string]int64{}
+	out := map[string]int64{"l1": 0, "l2": 0, "l3": 0, "miss": 0}
 	for _, r := range rows {
 		out[r.Level] = r.N
 	}
@@ -68,7 +68,7 @@ func (a *Admin) ToolCalls(ctx context.Context, taskID, kind, domain string, curs
 		db = db.Where("id < ?", cursor)
 	}
 	if taskID != "" {
-		db = db.Where("annotation_task_id = ?", taskID)
+		db = db.Where("annotation_task_id IN (SELECT id FROM annotation_tasks WHERE public_id = ?)", taskID)
 	}
 	if kind != "" {
 		db = db.Where("kind = ?", kind)
@@ -87,7 +87,7 @@ func (a *Admin) ModelCalls(ctx context.Context, taskID, provider, model, promptV
 		db = db.Where("id < ?", cursor)
 	}
 	if taskID != "" {
-		db = db.Where("annotation_task_id = ?", taskID)
+		db = db.Where("annotation_task_id IN (SELECT id FROM annotation_tasks WHERE public_id = ?)", taskID)
 	}
 	if provider != "" {
 		db = db.Where("provider = ?", provider)

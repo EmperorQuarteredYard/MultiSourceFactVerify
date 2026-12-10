@@ -21,8 +21,12 @@ func (s *Service) AdminProviderQuota(ctx context.Context, actor Actor) (map[stri
 	windows := map[string]any{"rolling": nil, "weekly": nil, "monthly": nil}
 	worst := 0.0
 	for _, snap := range snaps {
+		var resetsAt any
+		if snap.ResetsAt != nil {
+			resetsAt = snap.ResetsAt.UTC()
+		}
 		windows[snap.WindowKind] = map[string]any{
-			"kind": snap.WindowKind, "percent": snap.Percent, "status": snap.Status, "resets_at": snap.ResetsAt,
+			"kind": snap.WindowKind, "percent": snap.Percent, "status": snap.Status, "resets_at": resetsAt,
 		}
 		if snap.Percent > worst {
 			worst = snap.Percent
@@ -72,9 +76,13 @@ func (s *Service) AdminBatches(ctx context.Context, actor Actor, userID int64, s
 	}
 	items := make([]map[string]any, 0, len(rows))
 	for _, b := range rows {
+		ownerID := fmt.Sprint(b.OwnerID)
+		if u, err := s.Repo.Users().ByID(ctx, b.OwnerID); err == nil {
+			ownerID = u.PublicID
+		}
 		items = append(items, map[string]any{
 			"batch_id": b.BatchID, "batch_name": b.BatchName, "stage": b.Stage, "rigor": b.Rigor,
-			"owner_id": b.OwnerID, "total_tasks": b.TotalTasks, "created_at": b.CreatedAt,
+			"owner_id": ownerID, "total_tasks": b.TotalTasks, "created_at": b.CreatedAt.UTC(),
 		})
 	}
 	return map[string]any{"items": items, "next_cursor": cursorOrNil(next), "total": nil}, nil
@@ -102,7 +110,7 @@ func (s *Service) AdminTasks(ctx context.Context, actor Actor, batchID, status, 
 		items = append(items, map[string]any{
 			"task_id": r.PublicID, "batch_id": r.BatchID, "fact_id": r.FactID, "owner_id": r.OwnerPublicID,
 			"status": r.Status, "stage": r.Stage, "adoption_status": r.AdoptionStatus,
-			"budget_exhausted": r.BudgetExhausted, "updated_at": r.UpdatedAt,
+			"budget_exhausted": r.BudgetExhausted, "updated_at": r.UpdatedAt.UTC(),
 		})
 	}
 	return map[string]any{"items": items, "next_cursor": cursorOrNil(next), "total": nil}, nil
@@ -134,12 +142,16 @@ func (s *Service) AdminTaskDetail(ctx context.Context, actor Actor, taskID strin
 	versions, _ := s.Repo.Results().ListByTask(ctx, task.ID)
 	verItems := make([]map[string]any, 0, len(versions))
 	for _, v := range versions {
-		verItems = append(verItems, map[string]any{"task_id": v.PublicID, "attempt": v.Attempt, "current": v.Attempt == 0})
+		pid := v.PublicID
+		if v.Attempt == 0 {
+			pid = task.PublicID // 当前版本对外用任务 id（与用户端版本列表一致）
+		}
+		verItems = append(verItems, map[string]any{"task_id": pid, "attempt": v.Attempt, "current": v.Attempt == 0})
 	}
 	calls, _ := s.Repo.Admin().ModelCalls(ctx, task.PublicID, "", "", "", nil, 0, 50)
 	toolCalls, _ := s.Repo.Admin().ToolCalls(ctx, fmt.Sprint(task.ID), "", "", 0, 50)
 	cost, _ := s.Repo.Admin().CostForTask(ctx, task.ID)
-	costView := map[string]any{}
+	costView := map[string]any{"tool_cost_micros": int64(0), "model_cost_micros": int64(0), "total_micros": int64(0)}
 	if cost != nil {
 		costView = map[string]any{
 			"tool_cost_micros": cost.ToolCostMicros, "model_cost_micros": cost.ModelCostMicros,

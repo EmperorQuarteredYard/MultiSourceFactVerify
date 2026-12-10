@@ -35,7 +35,7 @@ func (s *Service) AdminInviteCodes(ctx context.Context, actor Actor, status stri
 	for _, r := range rows {
 		items = append(items, map[string]any{
 			"id": r.ID, "code": r.Code, "status": r.Status, "max_uses": r.MaxUses,
-			"used_count": r.UsedCount, "expires_at": r.ExpiresAt, "note": r.Note, "created_at": r.CreatedAt,
+			"used_count": r.UsedCount, "expires_at": r.ExpiresAt, "note": r.Note, "created_at": r.CreatedAt.UTC(),
 		})
 	}
 	return map[string]any{"items": items, "next_cursor": cursorOrNil(next), "total": nil}, nil
@@ -134,7 +134,7 @@ func (s *Service) AdminRiskEvents(ctx context.Context, actor Actor, result, doma
 	for _, r := range rows {
 		items = append(items, map[string]any{
 			"id": r.ID, "email_domain": r.EmailDomain, "ip_hash": maskHash(r.IPHash),
-			"result": r.Result, "reason": r.Reason, "created_at": r.CreatedAt,
+			"result": r.Result, "reason": r.Reason, "created_at": r.CreatedAt.UTC(),
 		})
 	}
 	return map[string]any{"items": items, "next_cursor": nil, "total": nil}, nil

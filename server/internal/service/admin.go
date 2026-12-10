@@ -136,7 +136,7 @@ func (s *Service) AdminToolCalls(ctx context.Context, actor Actor, taskID, kind,
 			"id": r.ID, "kind": r.Kind, "target": r.Target, "domain": r.Domain,
 			"from_cache": r.FromCache, "result_count": r.ResultCount, "chars_out": r.CharsOut,
 			"latency_ms": r.LatencyMs, "rag_level": r.RAGLevel, "error_code": r.ErrorCode,
-			"created_at": r.CreatedAt,
+			"created_at": r.CreatedAt.UTC(),
 		})
 	}
 	return map[string]any{"items": items, "next_cursor": cursorOrNil(next), "total": nil}, nil
@@ -167,7 +167,7 @@ func (s *Service) AdminModelCalls(ctx context.Context, actor Actor, taskID, prov
 			"status_code": r.StatusCode, "ttft_ms": r.TTFTMs, "ttaft_ms": r.TTAFTMs,
 			"tokens_per_sec": r.TokensPerSec, "latency_ms": r.LatencyMs, "tokens_in": r.TokensIn,
 			"tokens_cached": r.TokensCached, "tokens_out": r.TokensOut, "error_code": r.ErrorCode,
-			"response_digest": r.ResponseDigest, "created_at": r.CreatedAt,
+			"response_digest": r.ResponseDigest, "created_at": r.CreatedAt.UTC(),
 		})
 	}
 	return map[string]any{"items": items, "next_cursor": cursorOrNil(next), "total": nil}, nil

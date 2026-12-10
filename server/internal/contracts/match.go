@@ -92,6 +92,12 @@ func Match(path string, expected, actual any) error {
 type jsonNumber string
 
 func matchString(path, exp string, actual any) error {
+	// 纯占位符且 actual 为布尔时，允许 <bool> 匹配。
+	if exp == "<bool>" {
+		if _, ok := actual.(bool); ok {
+			return nil
+		}
+	}
 	// 纯占位符且 actual 为数字时，允许 <number> / <int> 匹配。
 	if exp == "<number>" || exp == "<int>" {
 		if _, err := toFloat(actual); err == nil {

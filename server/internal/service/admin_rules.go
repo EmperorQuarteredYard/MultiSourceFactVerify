@@ -32,7 +32,7 @@ func (s *Service) AdminDomainRules(ctx context.Context, actor Actor, kind, statu
 		items = append(items, map[string]any{
 			"id": r.ID, "domain": r.Domain, "kind": r.Kind, "source": r.Source,
 			"sample_count": r.SampleCount, "unrelated_ratio": r.UnrelatedRatio,
-			"status": r.Status, "updated_at": r.UpdatedAt,
+			"status": r.Status, "updated_at": r.UpdatedAt.UTC(),
 		})
 	}
 	return map[string]any{"items": items, "next_cursor": nil, "total": nil}, nil
@@ -180,7 +180,7 @@ func (s *Service) AdminAudit(ctx context.Context, actor Actor, action, actorID s
 	for _, r := range rows {
 		items = append(items, map[string]any{
 			"id": r.ID, "actor_type": r.ActorType, "actor_id": r.ActorID, "action": r.Action,
-			"target": r.Target, "detail": r.DetailJSON, "ip_hash": maskHash(r.IPHash), "created_at": r.CreatedAt,
+			"target": r.Target, "detail": r.DetailJSON, "ip_hash": maskHash(r.IPHash), "created_at": r.CreatedAt.UTC(),
 		})
 	}
 	return map[string]any{"items": items, "next_cursor": cursorOrNil(next), "total": nil}, nil
