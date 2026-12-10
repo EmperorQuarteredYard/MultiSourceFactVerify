@@ -4,11 +4,12 @@
 
 ## 1. 当前状态（2026-12-10）
 
-- `server/` 已按 F01–F17 重建：配置 / 错误码 / 迁移 / 契约测试基建 / 账号与 Key / 积分 / 批次与任务 / 重试 / 反馈 / 导出 / 核验引擎与协程池 / WS / MCP / 管理端 API 均已有可运行实现，`go test ./... -count=1` 全绿（20 个包，含 `contracttest` 69 条 REST 契约、`enginetest`、`wstest` 真起临时 PG + Redis）。
+- `server/` 已按 F01–F17 重建：配置 / 错误码 / 迁移 / 契约测试基建 / 账号与 Key / 积分 / 批次与任务 / 重试 / 反馈 / 导出 / 核验引擎与协程池 / WS / MCP / 管理端 API 均已有可运行实现，`go test ./... -count=1` 全绿（20 个包，含 `contracttest` 77 条 REST 契约、`enginetest`、`wstest` 真起临时 PG + Redis）。
 - `knowledge/`（F18）已实现 `rag` 独占的入库校验、页面查询与向量检索，单元测试通过；embedding 端点仍待用真实 Key 核实。
 - `compose/docker-compose.yml` 与两个 Dockerfile（F22）已就绪，`docker compose config` 通过，镜像尚未联调。
+- `web/`（F19）已落地用户端：根级 `package.json` + Vite/vitest，`tools/` 从契约生成 TS 类型与演示夹具，`web/user/` 覆盖账户、Key、积分、批次、标注任务、设置与手册；演示模式内置可推进的内存世界，`?api=live&apiBase=...` 打真实后端。`npm test` 69 条通过，`npm run build` 通过。
 - 进度与逐项「代码 / 测试」记录见 `docs/feat.md`；功能索引与状态见 `docs/feature-list.md`。
-- **尚未实现**：用户端 / 管理端前端（F19/F20）、拓展端（F21）、静态站点托管；核验引擎的抓取失效判定 Agent、行情 / 天气上游仍为占位；管理端实时指标 WS 与提示词预览调模型未实现。
+- **尚未实现**：管理端前端（F20）、拓展端（F21）、静态站点托管；用户端未跑真实后端 E2E、未消费 `/ws` 实时事件；核验引擎的抓取失效判定 Agent、行情 / 天气上游仍为占位；管理端实时指标 WS 与提示词预览调模型未实现。
 - 目标态：客户层（拓展端 / 用户端 / 管理端，不建容器）→ 服务层 `MSFV-server`（gin 单进程）→ 基础层（大模型、搜索、`MSFV-knowledge`、PostgreSQL 17 + pgvector、Redis）。
 - 拍板结果：`discuss/solution.md`（`discuss/` 被 `.gitignore` 排除）；设计决策摘要见 `docs/design/11-设计决策记录.md`。
 
@@ -27,11 +28,12 @@
 
 ## 3. 下一步（按依赖顺序）
 
-1. F19/F20 用户端与管理端前端（React 19 + Vite，统一 `web/shared/api/client.ts`，从契约生成 TS 类型与 mock）。
+1. F20 管理端前端（复用 `web/shared/api/client.ts` 与生成的类型；先补 `/admin/v1/*` 的成功契约样本，当前 14 条管理端路由没有可推导类型）。
 2. F21 拓展端（Chrome MV3，sidepanel 核心 loop、作业平台 DOM 适配与回填）。
 3. F22 收尾：前端静态产物托管、镜像实际构建与 compose 联调。
-4. 补齐已标「部分」的项：抓取失效判定 Agent、`get_stock_data` / `get_weather` 上游、WS `client_msg_id` 幂等、管理端 `/admin/v1/stream` 与 `group_by`、提示词预览真实调模型、通道额度定时采集、knowledge 过期清理。
-5. 每完成一项，在 `docs/feat.md` 追加带时间戳的条目，并写清 **代码** / **测试** 两行；同步 `docs/feature-list.md` 状态。
+4. 用户端遗留：补 `GET /me/preferences` 契约与实现（设置页目前无法回显阈值/开关）；用真实后端跑 F19 E2E；用户端接入 `/ws` 事件或在页面上做轮询。
+5. 补齐已标「部分」的项：抓取失效判定 Agent、`get_stock_data` / `get_weather` 上游、WS `client_msg_id` 幂等、管理端 `/admin/v1/stream` 与 `group_by`、提示词预览真实调模型、通道额度定时采集、knowledge 过期清理。
+6. 每完成一项，在 `docs/feat.md` 追加带时间戳的条目，并写清 **代码** / **测试** 两行；同步 `docs/feature-list.md` 状态。
 
 ## 4. 当前阻塞 / 未确认
 
@@ -41,6 +43,7 @@
 | 支付通道 | 未接入，`POST /credits/recharge` 返回 `E_PAYMENT_UNAVAILABLE` | 选定渠道后补 `docs/external/` |
 | `get_stock_data` / `get_weather` 上游 | 未确认 | 选定上游后再定 `Tool` 实现 |
 | 真实链路评估 | 未实现，依赖真实 key 与人工标注样本 | 不属于 CI 门禁，按批次手动跑 |
+| `GET /me/preferences` | 契约与实现都没有，只有 `PATCH`；用户端设置页无法回显提醒阈值/开关 | 按「先写契约 JSON → 再改文档 → 再写实现」补 |
 
 ## 5. 环境提醒
 

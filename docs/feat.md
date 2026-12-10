@@ -241,3 +241,16 @@
 
 **代码**：`server/Dockerfile`、`knowledge/Dockerfile`、`server/.dockerignore`、`knowledge/.dockerignore`、`compose/docker-compose.yml`
 **测试**：`docker compose config -q`（镜像构建与容器联调未验证，已在条目中标注）
+
+## 2026-12-10 09:20 F19 用户端前端与契约生成器
+
+- 仓库首次落地 `web/` 与根级前端工程：`package.json`（React 19 / Vite 6 / vitest 3 / TS 5.7）、`tsconfig.json`、`vitest.config.ts`。`npm run gen` 由契约生成 TS 类型与演示夹具，`npm run build` 产出 `web/user/dist/`（产物不入库）。
+- 契约生成器：`tools/api-routes.js` 是与 `router.go` 对齐的 74 条路由表；`tools/build-web-types.js` 把 `server/testdata/contracts/` 的样本按「METHOD 路径模板」推导成 `web/shared/types/contracts.ts`（`ApiData` / `ApiBody` / `ApiCode` + `coveredRoutes` / `uncoveredRoutes`），请求体字段统一按可选处理（样本不证明必填）；无法匹配路由的样本、非 REST 样本与故意 404 样本（`rest/errors.not_found.json`）显式排除。`tools/build-web-assets.js` 生成 `web/shared/mock/contracts.js`（76 条样本）。两者都支持 `--check`，`npm run gen:check` 与 `web/test/types.test.ts` 守护漂移。
+- 请求层 `web/shared/api/client.ts`：`?api=live&apiBase=...` 切真实后端、缺省演示模式；统一解包 `{code,message,data,trace_id}`，失败抛 `ApiError`（保留 `code` / `fields` / `retryScope` / `trace_id`）；access 只在内存，401 单飞 refresh 后重试一次；`Idempotency-Key` 覆盖文档 §4 列出的写接口；路径参数替换、查询串拼接、WS 工厂（演示模式返回内存桩）。会话持久化只写 refresh 与用户摘要，localStorage 不可用时降级为内存。
+- 演示模式：`web/shared/mock/world.ts` 是可推进的内存世界，覆盖登录 / 注册 / 偏好 / Key / 积分 / 批次 / 标注任务 / 反馈 / 导出，含游标分页、用户态筛选、人工编辑（新版本、旧版转历史）、删除回退、重试双层额度、重新核查扣费、`human` 反馈不被 `copilot` 覆盖。
+- 页面（`web/user/`）：登录/注册、概览（余额、可完成任务数、额度级别、最近批次）、批次列表与新建、批次详情（改名/切档、暂停/恢复/停止、粘贴批量入库、用户态筛选、导出预览）、标注任务详情（结论戳、证据反馈、人工编辑、删除/重试/重新核查、历史版本）、API Key（完整 Key 只展示一次）、积分与流水（类型/日期筛选、消费明细）、设置（默认档位、提醒阈值、邀请码升级、改密）、使用手册（04 §8 的用户承诺）。筛选条件全部走 URL；低额度横幅由服务端 `low_level` 驱动。
+- 契约与测试夹具补齐：新增 `rest/{batches.patch,batches.stop,keys.disable.ok,tasks.get,tasks.edit.finish,credits.ledger.rows,credits.consume.rows,auth.preferences.reset}.json`，并给 `auth.me`、`batches.list/detail`、`tasks.list.state_pending`、`tasks.versions`、`tasks.edit`、`credits.balance.warn` 补全字段断言。`internal/contracttest` 的 seed 新增 `credit_ledger` 与 `consume_records` 两组种子。
+- 部分 / 未实现：后端没有读取偏好的接口（只有 `PATCH /me/preferences`），设置页无法回显已保存的提醒阈值与开关，初始值取默认（需补 `GET /me/preferences` 契约后再回填）；`POST /credits/recharge`、`GET /orders/{id}` 无成功样本，类型手写在 `endpoints.ts`；用户端页面未消费 `/ws` 实时事件（`/ws` 的 `hello.app_key` 是拓展端凭据）；未跑真实后端 E2E（F19 的验证止于 vitest 与演示模式），未做浏览器截图验收；管理端 F20 未开始。
+
+**代码**：`web/shared/api/{client,session,endpoints,errors,bootstrap}.ts`、`web/shared/domain/labels.ts`、`web/shared/mock/{world,adapter}.ts`、`web/shared/ui/{router,components,context,format}.tsx|ts`、`web/shared/ui/app.css`、`web/user/{main.tsx,App.tsx,vite.config.ts,index.html}`、`web/user/pages/*.tsx`、`tools/{api-routes,contracts,build-web-types,build-web-assets}.js`、`package.json`、`tsconfig.json`、`vitest.config.ts`、`server/internal/contracttest/{contract,seed_test,harness_test}.go`
+**测试**：`web/test/{client,mock,world,scope,pages,types}.test.ts(x)` 69 条通过（`npm test`）；`server/testdata/contracts/rest/` 77 条 REST 契约全绿、`go test ./... -count=1` 20 包全 ok；`npm run build` 通过（`web/user/dist/` 309 KB JS / 11.7 KB CSS）

@@ -24,7 +24,7 @@
 | F16 | 导出与统计：`export-data` 有序分页与 `seq_ok`、`stats` | F09 | 已完成 | `feat(server):实现导出分页与当日统计` |
 | F17 | 管理端 API：metrics、通道额度、工具与成本、model-calls、用户、批次任务全量视图、邀请码、提示词、域名规则、缓存、预算配置、审计 | F13 | 部分 | `feat(admin):实现管理端驾驶舱与运营治理接口`（实时指标 WS、group_by、预览调模型未实现） |
 | F18 | `MSFV-knowledge`：容器、`rag` schema、embedding、检索、入库校验与内部 HTTP 接口 | F12 | 部分 | `feat(knowledge):实现 rag 入库校验与向量检索服务`（embedding 端点待核实、清理任务未实现） |
-| F19 | 用户端前端：React 19 + Vite，`web/shared/api/client.ts`、演示/真实模式、账户/Key/积分/批次/任务页面 | F16 | 未开始 | |
+| F19 | 用户端前端：React 19 + Vite，`web/shared/api/client.ts`、演示/真实模式、账户/Key/积分/批次/任务页面 | F16 | 已完成 | `feat(web):实现用户端前端与契约生成器`（真实后端 E2E 未跑，偏好的读取接口待补） |
 | F20 | 管理端前端：数据驾驶舱与运营治理页面 | F17 F19 | 未开始 | |
 | F21 | 拓展端：Chrome MV3（background/content/sidepanel/copilot/xlsx），作业平台 DOM 适配与回填 | F14 | 未开始 | |
 | F22 | 部署：`compose/docker-compose.yml`、Dockerfile、migrate 一次性服务、静态产物托管 | F13 F19 F20 | 部分 | `chore(deploy):新增镜像与 compose 编排`（静态托管与镜像联调未完成） |
