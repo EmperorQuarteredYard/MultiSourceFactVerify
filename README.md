@@ -2,7 +2,7 @@
 
 接收一条待查证陈述，调用大模型与检索工具取证，判定真伪并给出可回溯的网页证据、查证说明与改写结果。产品面向 To C 用户，包含用户端、管理端、Chrome 拓展三个前端，服务端 `MSFV-server` 与知识库 `MSFV-knowledge` 两个后端。
 
-> **当前状态（2026-12-10）**：代码库已清空，仓库只保留设计文档；所有功能「未实现」。进度以 [`docs/feat.md`](docs/feat.md) 为准，接手先看 [`docs/handoff.md`](docs/handoff.md)。
+> **当前状态（2026-12-10）**：`server/` 的服务端主链路已实现（F01–F15，含核验协程池、WS、MCP），测试全绿；管理端 API、`MSFV-knowledge`、三端前端与部署仍未实现。进度以 [`docs/feat.md`](docs/feat.md) 为准，功能索引见 [`docs/feature-list.md`](docs/feature-list.md)，接手先看 [`docs/handoff.md`](docs/handoff.md)。
 
 ## 1. 架构
 

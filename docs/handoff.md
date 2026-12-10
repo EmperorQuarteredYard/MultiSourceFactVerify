@@ -4,8 +4,9 @@
 
 ## 1. 当前状态（2026-12-10）
 
-- **代码库已清空**：`server/`、`web/`、`extension/`、`compose/`、`tools/` 均不存在；最近提交 `fd4d0e5 refactor(*):清理了大部分文件`。
-- 当前仓库只有设计文档、`README.md`、`CLAUDE.md`。所有功能均为「未实现」。
+- `server/` 已按 F01–F15 重建：配置 / 错误码 / 迁移 / 契约测试基建 / 账号与 Key / 积分 / 批次与任务 / 重试 / 反馈 / 导出 / 核验引擎与协程池 / WS / MCP 均已有可运行实现，`go test ./... -count=1` 全绿（含 `contracttest`、`enginetest`、`wstest` 真起临时 PG + Redis）。
+- 进度与逐项「代码 / 测试」记录见 `docs/feat.md`；功能索引与状态见 `docs/feature-list.md`。
+- **尚未实现**：管理端 API（F17）、`MSFV-knowledge` 服务（F18）、用户端 / 管理端前端（F19/F20）、拓展端（F21）、`compose/` 与 Dockerfile（F22）；核验引擎的抓取失效判定 Agent、行情 / 天气上游仍为占位。
 - 目标态：客户层（拓展端 / 用户端 / 管理端，不建容器）→ 服务层 `MSFV-server`（gin 单进程）→ 基础层（大模型、搜索、`MSFV-knowledge`、PostgreSQL 17 + pgvector、Redis）。
 - 拍板结果：`discuss/solution.md`（`discuss/` 被 `.gitignore` 排除）；设计决策摘要见 `docs/design/11-设计决策记录.md`。
 
@@ -24,12 +25,12 @@
 
 ## 3. 下一步（按依赖顺序）
 
-1. 按 `docs/design/00–08` 重建 `server/` 骨架：`cmd/server`、`controller`、`service`、`repository`、`LLM`、`agentTool`、`domain`、`msvcErrors`、`dto`、`jwt`、`utils`。
-2. 建 `server/testdata/contracts/` 契约样本（唯一来源），再写 `internal/testcase` / `contracttest`。
-3. 按 `docs/design/06-API接口/` 实现 REST / WS / MCP，先做账号、批次、任务入库、核验主链路。
-4. 重建 `web/` 与 `extension/`；请求层统一 `web/shared/api/client.ts`。
-5. 按 `docs/design/07` §5 接入 `MSFV-knowledge`（`rag` schema 由它独占，`MSFV-server` 只走内部 HTTP）。
-6. 每完成一项，在 `docs/feat.md` 追加带时间戳的条目，并写清 **代码** / **测试** 两行。
+1. F17 管理端 API：`/admin/v1/*`（metrics、通道额度、工具与成本、model-calls、用户、批次任务全量视图、邀请码、提示词版本、域名规则、缓存、预算配置、审计与 `detail` 下发）。
+2. F18 `MSFV-knowledge`：容器、`rag` schema 读写、embedding（Qwen3 Embedding 8B，端点与维度待核实）、检索与入库校验、内部 HTTP 接口（`web_fetch` L2/L3 与 `RAG_search` 已预留调用）。
+3. F19/F20 用户端与管理端前端（React 19 + Vite，统一 `web/shared/api/client.ts`，契约生成 TS 类型）。
+4. F21 拓展端（Chrome MV3，侧边栏核心 loop 与作业平台 DOM 适配）。
+5. F22 `compose/docker-compose.yml` + Dockerfile + `migrate` 一次性服务 + 静态产物托管。
+6. 每完成一项，在 `docs/feat.md` 追加带时间戳的条目，并写清 **代码** / **测试** 两行；同步 `docs/feature-list.md` 状态。
 
 ## 4. 当前阻塞 / 未确认
 
