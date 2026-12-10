@@ -1,0 +1,14 @@
+# 备份增强（F26）：为 PostgreSQL 打开 WAL 归档，归档目录落在宿主 backups/wal。
+# 用法：docker compose -f compose/docker-compose.yml -f compose/docker-compose.backup.yml up -d
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=300
+      - -c
+      - archive_command=test ! -f /var/lib/postgresql/wal-archive/%f && cp %p /var/lib/postgresql/wal-archive/%f
+    volumes:
+      - ../backups/wal:/var/lib/postgresql/wal-archive
