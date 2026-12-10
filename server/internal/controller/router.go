@@ -4,10 +4,18 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"msfv/internal/controller/user"
+	wshub "msfv/internal/controller/ws"
+	"msfv/internal/service"
 )
 
 // registerRoutes 是唯一路由表（02 §2.2）。
 func (e *Engine) registerRoutes(r *gin.Engine) {
+	hub := service.NewEventHub(e.Repo)
+	if e.Hub != nil {
+		hub = e.Hub
+	}
+	r.GET("/ws", wshub.NewGateway(e.Svc, hub).Handle)
+
 	r.GET("/healthz", e.healthz)
 
 	auth := user.NewAuthController(e.Base, e.Svc)

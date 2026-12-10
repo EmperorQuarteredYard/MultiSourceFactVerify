@@ -67,11 +67,13 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 
 	svc := service.New(cfg, repo)
 	proc := service.NewEngine(svc)
+	hub := service.NewEventHub(repo)
+	proc.SetPublisher(hub)
 	svc.SetEnqueuer(proc)
 	proc.Start(ctx)
 	defer proc.Stop()
 
-	engine := controller.NewEngineWithService(cfg, repo, svc)
+	engine := controller.NewEngineWithHub(cfg, repo, svc, hub)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           engine,

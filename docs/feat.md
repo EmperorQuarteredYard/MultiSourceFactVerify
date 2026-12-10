@@ -178,3 +178,15 @@
 
 **代码**：`server/internal/service/{engine,engine_process,engine_settle,service}.go`、`server/internal/repository/{cache/queue,ops,billing,result,task}.go`、`server/cmd/server/main.go`、`server/internal/controller/engine.go`、`server/internal/service/{batch_ops,batch_stage,retry}.go`
 **测试**：`server/internal/enginetest/engine_test.go`（端到端扣费 / 余额不足阻断；`go test ./... -count=1` 全绿）
+
+## 2026-12-10 08:07 F14 WebSocket 网关
+
+- `GET /ws`（coder/websocket）：首条消息必须是 `hello`（`app_key` 经 `VerifyAPIKey` 校验，失败发 `error{E_KEY_INVALID}` 后关闭）；`hello_ack` 返回 `user_id` / `authority` / `rigors` / `replay_truncated` / `selectors_version`。
+- 事件：`events:seq:{uid}` 单调递增，`events:{uid}` 保留最近 1000 条、TTL 24h；带 `last_event_id` 重连按序补发，超窗置 `replay_truncated=true`；同一用户多连接共享同一事件流并广播。
+- 上行：`ping`→`pong`、`task.submit`（逐条处理，失败逐条 `error`，不整批回滚；隐式建批次，名字冲突追加 `-2` 序号；已存在 `fact_id` 发 `task.updated` 而非重复创建）、`feedback.submit`、`task.review`（confirm+continue/stop→finish、confirm+failed→confirm_retry、skip→ignore、manual→confirm_processing）、`probe.report`（空串保留原值、非法值逐条 skipped）、`batch.stop` / `batch.resume`。
+- 下行：`hello_ack` / `task.created` / `task.updated` / `feedback.accepted` / `probe.reviewed` / `batch.state` / `batch.resumed` / `pong` / `error`；错误码遵循同一折叠表，用户端不含 `detail`。
+- 端到端验证：`internal/wstest` 用临时 PG/Redis 跑通 hello → ping → task.submit（创建任务并发布事件）→ task.review（落库 finish）。
+- 未实现：`client_msg_id` 24h 幂等表、选择器表版本下发、`/admin/v1/stream` 实时指标 WS、`batch.state` 节流。
+
+**代码**：`server/internal/service/{events,ws_service}.go`、`server/internal/controller/ws/{gateway,handlers}.go`、`server/internal/dto/ws.go`、`server/internal/controller/{router,engine}.go`、`server/cmd/server/main.go`
+**测试**：`server/internal/wstest/ws_test.go`（hello / ping / submit / review；`go test ./... -count=1` 全绿）

@@ -17,6 +17,7 @@ import (
 type Engine struct {
 	Base
 	Svc *service.Service
+	Hub *service.EventHub
 }
 
 // NewEngine 构建 gin 引擎。中间件顺序固定：
@@ -27,8 +28,13 @@ func NewEngine(cfg *config.Config, repo *repository.Repository) *gin.Engine {
 
 // NewEngineWithService 用外部装配好的 service 构建引擎（main 共享同一份 service / 队列）。
 func NewEngineWithService(cfg *config.Config, repo *repository.Repository, svc *service.Service) *gin.Engine {
+	return NewEngineWithHub(cfg, repo, svc, service.NewEventHub(repo))
+}
+
+// NewEngineWithHub 复用外部事件中心（main 里 Engine 与 WS 共享同一 hub）。
+func NewEngineWithHub(cfg *config.Config, repo *repository.Repository, svc *service.Service, hub *service.EventHub) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
-	e := &Engine{Base: Base{Cfg: cfg, Repo: repo}, Svc: svc}
+	e := &Engine{Base: Base{Cfg: cfg, Repo: repo}, Svc: svc, Hub: hub}
 	r := gin.New()
 	r.Use(middleware.Recovery(), middleware.Trace(), middleware.CORS(), middleware.CredentialExtractor())
 	r.NoRoute(e.noRoute)
