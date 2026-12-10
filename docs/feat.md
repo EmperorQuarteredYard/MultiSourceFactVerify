@@ -217,3 +217,17 @@
 
 **代码**：`server/internal/repository/{admin,admin_ops}.go`、`server/internal/service/{admin,admin_users,admin_invites,admin_prompts,admin_rules,admin_tasks}.go`、`server/internal/dto/admin.go`、`server/internal/controller/admin/{admin,batches,invites,prompts,rules}.go`、`server/internal/controller/router.go`
 **测试**：`server/testdata/contracts/rest/admin.*.json`（非管理员 403 / 指标 / 用户掩码 / 赠送积分 / 注册策略 / 预算 / 邀请码 / 任务全量视图 / 审计；`go test ./... -count=1` 全绿，69 条 REST 契约）
+
+## 2026-12-10 08:38 F18 MSFV-knowledge 服务
+
+- 新 Go 模块 `knowledge/`（`msfv-knowledge`）：独占 `rag` schema，通过内部 HTTP 提供页面查询、入库、检索与 probe 校验写入（D06）。
+- 入库前校验：`fetch_status=ok` + 非空正文 + `verify_source ∈ {server_fetch, client_probe}`；TTL 钳制为「抓取日次日 ≤ expires_at ≤ 次月同日」。
+- `POST /internal/rag/ingest`：upsert `rag.web_pages`；配置了 embedding 时同时写 `rag.retrieval_vectors`（`kind+text_hash` 唯一）与 `vector_page_links`，向量化失败**不影响页面入库**。
+- `POST /internal/rag/probe`：仅接受拓展端回传的 `client_probe`；受 `RAG_VERIFY_ENABLED` 控制。
+- `GET /internal/rag/page?url_norm=`：仅返回未过期页面，供 `web_fetch` L2。
+- `POST /internal/rag/search`：embedding 后按 pgvector 余弦距离召回（`LIMIT 5`，按 `url_norm` 去重），异步更新命中计数；embedding 未配置或失败时返回空列表而不是 5xx。
+- Embedding 客户端按 OpenAI 兼容 `/embeddings` 实现，端点 / Key / 模型 / 维度全部来自环境变量；维度与 `vector(1024)` 不一致时报错（不静默截断）。
+- 未实现 / 未确认：Embedding 端点路径与输出维度仍待用真实 Key 核实（`docs/handoff.md` §4）；页面过期清理、`search_query` 向量与待校验队列未实现；无真实数据库集成测试（仅纯函数与 HTTP 客户端单测）。
+
+**代码**：`knowledge/cmd/knowledge/main.go`、`knowledge/internal/rag/{validate,store}.go`、`knowledge/internal/embed/client.go`、`knowledge/go.mod`、`knowledge/Dockerfile`
+**测试**：`knowledge/internal/rag/validate_test.go`（入库校验 / TTL 钳制）、`knowledge/internal/embed/client_test.go`（向量解析 / 维度不符 / 未配置；`cd knowledge && go test ./... -count=1` 通过）
