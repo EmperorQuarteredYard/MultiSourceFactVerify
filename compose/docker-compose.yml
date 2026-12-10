@@ -15,6 +15,7 @@ services:
       timeout: 3s
       retries: 20
     mem_limit: 768m
+    restart: unless-stopped
 
   redis:
     image: redis:7
@@ -25,6 +26,7 @@ services:
       timeout: 3s
       retries: 20
     mem_limit: 128m
+    restart: unless-stopped
 
   migrate:
     build: ../server
@@ -51,8 +53,15 @@ services:
     ports: ["18080:18080"]
     depends_on:
       migrate: { condition: service_completed_successfully }
-      knowledge: { condition: service_started }
+      knowledge: { condition: service_healthy }
     mem_limit: 384m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:18080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
 
   knowledge:
     build: ../knowledge
@@ -67,6 +76,13 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8081/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
 
 volumes:
   pgdata:
