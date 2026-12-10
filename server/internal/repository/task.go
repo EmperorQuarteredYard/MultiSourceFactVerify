@@ -159,3 +159,21 @@ func (t *Tasks) SoftDelete(ctx context.Context, id int64, at time.Time) error {
 	return t.db.WithContext(ctx).Model(&AnnotationTask{}).Where("id = ?", id).
 		Updates(map[string]any{"deleted_at": at, "updated_at": at}).Error
 }
+
+// ByID 按内部主键读取未删除任务（worker 用）。
+func (t *Tasks) ByID(ctx context.Context, id int64) (*AnnotationTask, error) {
+	var m AnnotationTask
+	if err := t.db.WithContext(ctx).Where("id = ? AND deleted_at IS NULL", id).First(&m).Error; err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+// IDsByStatus 返回批次下指定状态的当前版本任务 id。
+func (t *Tasks) IDsByStatus(ctx context.Context, ownerID int64, batchID, status string) ([]int64, error) {
+	var ids []int64
+	err := t.db.WithContext(ctx).Model(&AnnotationTask{}).
+		Where("owner_id = ? AND batch_id = ? AND status = ? AND deleted_at IS NULL", ownerID, batchID, status).
+		Pluck("id", &ids).Error
+	return ids, err
+}

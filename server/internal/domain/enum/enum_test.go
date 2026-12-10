@@ -43,10 +43,10 @@ func TestStateForStatus(t *testing.T) {
 func TestValidWorkflow(t *testing.T) {
 	cases := map[string]string{
 		"":       "pending",
-		"待处理":   "pending",
+		"待处理":    "pending",
 		"忽略":     "ignore",
 		"ignore": "ignore",
-		"已复核":   "已复核",
+		"已复核":    "已复核",
 	}
 	for in, want := range cases {
 		if got := ValidWorkflow(in); got != want {

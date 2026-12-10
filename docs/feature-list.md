@@ -18,7 +18,7 @@
 | F10 | 重试与重新核查：双层配额、`retry`、`recheck`、计费口径 | F09 | 已完成 | `feat(server):实现双层重试配额与重新核查` |
 | F11 | 反馈与说明重排：`POST /feedback`、`domain/explain` 拼装、`unrelated` 剔除与 version+1 | F09 | 已完成 | `feat(server):实现证据反馈与说明重排` |
 | F12 | 核验引擎：`LLM` 流式（TTFT/TTAFT/token/s）、`agentTool` 注册表与预算、`search/fetch/RAG`、解析与权威性 | F10 | 部分 | `feat(verify):实现模型流式通道、工具层与输出解析`（失效判定 Agent、行情/天气上游未实现） |
-| F13 | 核验调度：Redis 队列 + 进程内协程池、状态机流转、扣费事务、事件发布 | F12 | 未开始 | |
+| F13 | 核验调度：Redis 队列 + 进程内协程池、状态机流转、扣费事务、事件发布 | F12 | 部分 | `feat(server):实现核验协程池与扣费事务`（事件发布待 F14） |
 | F14 | WebSocket 网关：hello/鉴权、事件序号与重放、`task.submit`/`review`/`probe.report`/`batch.*` | F13 | 未开始 | |
 | F15 | MCP Server：`initialize`、`tools/list`、`verify_fact`/`create_batch`/`get_batch`/`get_task`/`retry_task` | F13 | 未开始 | |
 | F16 | 导出与统计：`export-data` 有序分页与 `seq_ok`、`stats` | F09 | 已完成 | `feat(server):实现导出分页与当日统计` |

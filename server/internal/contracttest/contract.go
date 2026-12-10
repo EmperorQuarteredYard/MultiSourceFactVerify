@@ -6,13 +6,13 @@ import "time"
 
 // Contract 是契约样本的结构。
 type Contract struct {
-	ID       string `json:"id"`
-	Doc      string `json:"doc"`
-	Seed     *Seed  `json:"seed,omitempty"`
-	Setup    []Step `json:"setup,omitempty"`
+	ID        string `json:"id"`
+	Doc       string `json:"doc"`
+	Seed      *Seed  `json:"seed,omitempty"`
+	Setup     []Step `json:"setup,omitempty"`
 	AfterSeed []Step `json:"after_seed,omitempty"`
-	Request  Step   `json:"request"`
-	Expected Expect `json:"expected"`
+	Request   Step   `json:"request"`
+	Expected  Expect `json:"expected"`
 }
 
 // Seed 是独立声明的种子数据（禁止从期望响应体反推）。

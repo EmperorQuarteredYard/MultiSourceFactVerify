@@ -16,6 +16,7 @@ import (
 	"msfv/internal/config"
 	"msfv/internal/controller"
 	"msfv/internal/repository"
+	"msfv/internal/service"
 	"msfv/internal/utils"
 )
 
@@ -64,7 +65,13 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 	}
 	defer repo.Close()
 
-	engine := controller.NewEngine(cfg, repo)
+	svc := service.New(cfg, repo)
+	proc := service.NewEngine(svc)
+	svc.SetEnqueuer(proc)
+	proc.Start(ctx)
+	defer proc.Stop()
+
+	engine := controller.NewEngineWithService(cfg, repo, svc)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           engine,

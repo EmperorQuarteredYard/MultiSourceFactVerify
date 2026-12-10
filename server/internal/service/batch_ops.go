@@ -95,6 +95,11 @@ func (s *Service) IntakeTasks(ctx context.Context, actor Actor, ref string, in d
 	if err != nil {
 		return dto.IntakeResponse{}, err
 	}
+	ids := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.ID)
+	}
+	s.enqueue(ctx, ids...)
 	return dto.IntakeResponse{
 		BatchID: b.BatchID, BatchName: b.BatchName, AcceptedRows: n, SkippedRows: 0,
 		TotalRows: n, RejectedRows: []dto.RejectedRow{},

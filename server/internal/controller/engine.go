@@ -22,8 +22,13 @@ type Engine struct {
 // NewEngine 构建 gin 引擎。中间件顺序固定：
 // recovery → trace → cors → credential（ratelimit / idempotency 在业务分组内再挂）。
 func NewEngine(cfg *config.Config, repo *repository.Repository) *gin.Engine {
+	return NewEngineWithService(cfg, repo, service.New(cfg, repo))
+}
+
+// NewEngineWithService 用外部装配好的 service 构建引擎（main 共享同一份 service / 队列）。
+func NewEngineWithService(cfg *config.Config, repo *repository.Repository, svc *service.Service) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
-	e := &Engine{Base: Base{Cfg: cfg, Repo: repo}, Svc: service.New(cfg, repo)}
+	e := &Engine{Base: Base{Cfg: cfg, Repo: repo}, Svc: svc}
 	r := gin.New()
 	r.Use(middleware.Recovery(), middleware.Trace(), middleware.CORS(), middleware.CredentialExtractor())
 	r.NoRoute(e.noRoute)

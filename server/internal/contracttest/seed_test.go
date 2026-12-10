@@ -122,7 +122,7 @@ func applySeedResults(repo *repository.Repository, s *Seed) error {
 			evidences = append(evidences, repository.EvidenceLink{
 				FactPointSeq: 1, ContentSeq: i + 1,
 				ContentID: "ct_1_" + fmt.Sprintf("%02d", i+1),
-				URL: ev.Link, URLHash: utils.URLHash(norm), URLNorm: norm, Domain: utils.DomainOf(ev.Link),
+				URL:       ev.Link, URLHash: utils.URLHash(norm), URLNorm: norm, Domain: utils.DomainOf(ev.Link),
 				Argument: ev.Argument, RawKeyTextJSON: datatypes.JSON(keys), Authority: ev.Authority,
 				AuthorityBasis: "model", Feedback: fb, FeedbackSource: src,
 				PageState: "unchecked", HitResult: "n/a",

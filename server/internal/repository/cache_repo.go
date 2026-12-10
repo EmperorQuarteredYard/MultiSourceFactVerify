@@ -11,3 +11,8 @@ type Cache struct {
 func (r *Repository) Cache() *Cache {
 	return &Cache{APIKeys: cache.NewAPIKeyCache(r.Redis)}
 }
+
+// VerifyQueue 返回核验队列。
+func (r *Repository) VerifyQueue() *cache.VerifyQueue {
+	return cache.NewVerifyQueue(r.Redis)
+}

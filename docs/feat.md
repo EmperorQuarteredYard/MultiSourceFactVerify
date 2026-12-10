@@ -165,3 +165,16 @@
 
 **代码**：`server/internal/LLM/{types,sse,openai,anthropic,router}.go`、`server/internal/agentTool/{tool,registry,web_search,web_fetch,rag_search,stubs,rediscache}.go`、`server/internal/domain/budget/budget.go`、`server/internal/service/verify/{prompt,parse,loop}.go`、`server/prompts/defaults.json`
 **测试**：`server/internal/LLM/llm_test.go`（SSE 拼装与 TTAFT）、`server/internal/agentTool/registry_test.go`（预算触顶 / 截断 / 缓存 / 内网拒绝）、`server/internal/domain/budget/budget_test.go`、`server/internal/service/verify/parse_test.go` + `server/testdata/contracts/parse/*.json`（合法 / 缺命中片段 / authority null / 非法枚举 / 改写缺文本 / lite 扁平 / 黑白名单）
+
+## 2026-12-10 08:04 F13 核验调度、扣费事务与端到端链路
+
+- Redis 队列 `verify:queue`（LPUSH/BRPOP）+ 进程内有界协程池（`MAX_VERIFY_CONCURRENCY`），随 `cmd/server` 启停；入库、人工重试、重新核查、批次恢复后自动入队（`Service.SetEnqueuer`）。
+- 调度前预检（短事务）：先锁用户行查余额，余额 < 单价 → 任务 `verify_blocked` + 批次 `paused`（`E_QUOTA_EXCEEDED`），**不发起模型调用**；否则置 `verify_processing`。
+- 失败分类：`user_action` → blocked + 暂停批次；`transient` → 2s/8s/30s 退避自动重试至 3 次（状态 `verify_retry_wait` → 重新入队）；`model` → 自动重试 1 次；其余 → `verify_failed`；全部写 `error_events`。
+- 结算（同一事务）：用户行锁 → `consume_records` 先以 `(task_id, attempt)` 幂等插入，只有首次插入才扣减余额并写 `credit_ledger` → 覆盖当前版本（旧结果与证据删除）→ 写 `verify_results` / `evidence_links` / `task_cost_logs` → 任务转 `confirm_queued`；结算时余额不足则转 `verify_blocked` + 暂停批次、不扣费。
+- 归因日志：每轮流式请求写 `model_call_logs`（`turn_index`、TTFT/TTAFT、token/s、token 数、provider/model/prompt_version/server_version），每次工具调用写 `tool_call_logs`（含缓存命中与 RAG 层级）；成本只记 `tool_cost_micros`（模型价格表未落地，`model_cost_micros` 暂为 0）。
+- 端到端验证：`internal/enginetest` 用临时 PG/Redis + 假 OpenAI SSE 通道跑通「入队 → 流式 → 解析 → 扣费 5 分 → confirm_queued」，并验证余额为 0 时任务 blocked、批次 paused 且**零模型调用**。
+- 未实现：事件 Publisher 目前为空实现（F14 WS 接入）；批次全部终态自动 `finished` 未实现；`prompt_versions` 未参与装配（使用 `server/prompts/defaults.json`）；`raw_key_text` 缺失后的「交付后再重试一次」未实现。
+
+**代码**：`server/internal/service/{engine,engine_process,engine_settle,service}.go`、`server/internal/repository/{cache/queue,ops,billing,result,task}.go`、`server/cmd/server/main.go`、`server/internal/controller/engine.go`、`server/internal/service/{batch_ops,batch_stage,retry}.go`
+**测试**：`server/internal/enginetest/engine_test.go`（端到端扣费 / 余额不足阻断；`go test ./... -count=1` 全绿）

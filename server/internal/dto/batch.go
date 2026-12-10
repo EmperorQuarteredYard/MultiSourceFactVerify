@@ -25,15 +25,15 @@ type BatchCountsView struct {
 
 // BatchView 是批次列表项。
 type BatchView struct {
-	BatchID        string           `json:"batch_id"`
-	BatchName      string           `json:"batch_name"`
-	Stage          string           `json:"stage"`
-	Rigor          string           `json:"rigor"`
-	Progress       float64          `json:"progress"`
-	Counts         BatchCountsView  `json:"counts"`
-	SubmittedToday int64            `json:"submitted_today"`
-	CreatedAt      time.Time        `json:"created_at"`
-	FinishedAt     *time.Time       `json:"finished_at"`
+	BatchID        string          `json:"batch_id"`
+	BatchName      string          `json:"batch_name"`
+	Stage          string          `json:"stage"`
+	Rigor          string          `json:"rigor"`
+	Progress       float64         `json:"progress"`
+	Counts         BatchCountsView `json:"counts"`
+	SubmittedToday int64           `json:"submitted_today"`
+	CreatedAt      time.Time       `json:"created_at"`
+	FinishedAt     *time.Time      `json:"finished_at"`
 }
 
 // BatchDetail 是批次详情。

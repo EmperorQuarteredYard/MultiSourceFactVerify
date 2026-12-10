@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -23,6 +24,8 @@ type Service struct {
 	JWT   *jwt.Manager
 	Cfg   *config.Config
 	Clock utils.Clock
+
+	enqueuer Enqueuer
 }
 
 // New 装配 service。
@@ -32,6 +35,18 @@ func New(cfg *config.Config, repo *repository.Repository) *Service {
 		JWT:   jwt.New(cfg.JWTSecret, cfg.JWTSecretPrev, cfg.AccessTTL, cfg.RefreshTTL),
 		Cfg:   cfg,
 		Clock: utils.RealClock{},
+	}
+}
+
+// SetEnqueuer 注入核验队列（main 在构造 Engine 后调用）。
+func (s *Service) SetEnqueuer(e Enqueuer) { s.enqueuer = e }
+
+func (s *Service) enqueue(ctx context.Context, ids ...int64) {
+	if s.enqueuer == nil || len(ids) == 0 {
+		return
+	}
+	if err := s.enqueuer.EnqueueVerify(ctx, ids...); err != nil {
+		slog.Warn("核验入队失败", "err", err)
 	}
 }
 

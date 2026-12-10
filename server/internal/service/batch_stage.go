@@ -103,6 +103,11 @@ func (s *Service) ResumeBatch(ctx context.Context, actor Actor, ref string) (dto
 	if err != nil {
 		return dto.StageResponse{}, msvcErrors.Wrap(msvcErrors.EInternal, err, "")
 	}
+	if requeued > 0 {
+		if ids, e2 := s.Repo.Tasks().IDsByStatus(ctx, actor.UserID, b.BatchID, "verify_queued"); e2 == nil {
+			s.enqueue(ctx, ids...)
+		}
+	}
 	return dto.StageResponse{BatchID: b.BatchID, Stage: enum.BatchRunning, Requeued: requeued}, nil
 }
 

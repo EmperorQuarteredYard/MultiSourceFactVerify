@@ -84,6 +84,11 @@ func (s *Service) RetryTask(ctx context.Context, actor Actor, taskID, reason str
 			Target: "task:" + task.PublicID, CreatedAt: s.now(),
 		})
 	})
+	if err == nil && out.TaskID != "" {
+		if t, e2 := s.Repo.Tasks().ByPublicID(ctx, out.TaskID); e2 == nil {
+			s.enqueue(ctx, t.ID)
+		}
+	}
 	return out, err
 }
 

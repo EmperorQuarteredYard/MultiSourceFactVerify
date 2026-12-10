@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // Billing 是积分流水与消费明细的数据访问。
@@ -143,4 +144,24 @@ SELECT COALESCE(MAX(remaining * price), 0) AS value, COUNT(*) AS n FROM (
 		return 0, false, err
 	}
 	return row.Value, row.N > 0, nil
+}
+
+// AppendLedger 写一条流水。
+func (b *Billing) AppendLedger(ctx context.Context, m *CreditLedger) error {
+	return b.db.WithContext(ctx).Create(m).Error
+}
+
+// CreateConsumeIfAbsent 幂等写扣费记录；已存在返回 inserted=false。
+func (b *Billing) CreateConsumeIfAbsent(ctx context.Context, m *ConsumeRecord) (bool, error) {
+	res := b.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(m)
+	if res.Error != nil {
+		// GORM 的 Create 在冲突且 DoNothing 时 RowsAffected=0。
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
+}
+
+// AppendCostLog 写任务成本汇总。
+func (b *Billing) AppendCostLog(ctx context.Context, m *TaskCostLog) error {
+	return b.db.WithContext(ctx).Create(m).Error
 }
