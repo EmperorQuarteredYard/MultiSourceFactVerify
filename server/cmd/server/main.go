@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 
 	"msfv/internal/config"
 	"msfv/internal/controller"
+	"msfv/internal/ops"
 	"msfv/internal/repository"
 	"msfv/internal/service"
 	"msfv/internal/utils"
@@ -52,10 +54,39 @@ func main() {
 			os.Exit(1)
 		}
 		logger.Info("迁移完成")
+	case "create-admin":
+		if err := runCreateAdmin(ctx, cfg, os.Args[2:]); err != nil {
+			logger.Error("创建管理员失败", "err", err)
+			os.Exit(1)
+		}
 	default:
-		fmt.Fprintf(os.Stderr, "未知子命令 %q（可用：server / migrate / version）\n", cmd)
+		fmt.Fprintf(os.Stderr, "未知子命令 %q（可用：server / migrate / create-admin / version）\n", cmd)
 		os.Exit(2)
 	}
+}
+
+// runCreateAdmin 创建或提升管理员账号（初始管理员由运维脚本创建，05 §2）。
+func runCreateAdmin(ctx context.Context, cfg *config.Config, args []string) error {
+	fs := flag.NewFlagSet("create-admin", flag.ExitOnError)
+	email := fs.String("email", "", "管理员邮箱")
+	password := fs.String("password", "", "管理员密码（8–128 位，含字母与数字）")
+	authority := fs.String("authority", "cobuilder", "basic / cobuilder")
+	_ = fs.Parse(args)
+
+	repo, err := repository.Open(ctx, cfg.DatabaseURL, cfg.RedisURL)
+	if err != nil {
+		return err
+	}
+	defer repo.Close()
+
+	user, created, err := ops.EnsureAdmin(ctx, repo, ops.CreateAdminInput{
+		Email: *email, Password: *password, Authority: *authority,
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Println("create-admin:", user.Email, user.PublicID, user.Authority, "created:", created)
+	return nil
 }
 
 func runServer(ctx context.Context, cfg *config.Config) error {
