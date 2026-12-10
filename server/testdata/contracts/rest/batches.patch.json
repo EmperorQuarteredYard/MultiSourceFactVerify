@@ -1,0 +1,23 @@
+{
+  "id": "rest.batches.patch",
+  "doc": "PATCH 批次改名并切档，返回完整详情",
+  "seed": { "users": [{ "email": "batch8@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "batch8@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "b8", "batch_name": "批次八" } }
+  ],
+  "request": {
+    "method": "PATCH", "path": "$BASE_URL$/api/v1/batches/b8",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "batch_name": "批次八改名", "rigor": "norm" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "batch_id": "b8", "batch_name": "批次八改名", "stage": "running", "rigor": "norm",
+    "progress": 0, "submitted_today": 0, "finished_at": null,
+    "queue_length": 20, "preload_size": 3, "last_pause_reason": null,
+    "counts": { "total": 0, "verify": 0, "confirm": 0, "finish": 0, "ignore": 0, "blocked": 0, "failed": 0 } } } }
+}

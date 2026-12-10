@@ -1,0 +1,31 @@
+{
+  "id": "rest.credits.consume.rows",
+  "doc": "消费明细带 summary，行内含标注任务标识与档位",
+  "seed": {
+    "users": [{ "email": "credits9@example.com", "password": "Passw0rd!" }],
+    "consume_records": [
+      { "email": "credits9@example.com", "batch_id": "c9", "fact_id": "N0001", "rigor": "full", "units": 5 }
+    ]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "credits9@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "c9", "batch_name": "消费批次九" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/c9/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } }
+  ],
+  "request": {
+    "method": "GET", "path": "$BASE_URL$/api/v1/credits/consume?batch_id=c9",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "items": [{ "id": "<number>", "task_id": "at_<string>", "batch_id": "c9", "fact_id": "N0001",
+                "rigor": "full", "units": 5, "attempt": 0, "api_key_id": null,
+                "created_at": "<iso8601>" }],
+    "next_cursor": null, "total": null,
+    "summary": { "units": 5, "annotation_tasks": 1 } } } }
+}

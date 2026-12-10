@@ -23,7 +23,8 @@
   "request": {
     "method": "PATCH", "path": "$BASE_URL$/api/v1/tasks/$TASK$",
     "headers": { "Authorization": "Bearer $ACCESS$" },
-    "body": { "adoption_status": "adopt", "rewritten_claim": "", "explanation": "人工确认" }
+    "body": { "adoption_status": "adopt", "rewritten_claim": "", "explanation": "人工确认",
+              "evidence_links": [{ "content_id": "ct_1_01" }] }
   },
   "expected": { "status": 200, "body": { "code": "OK", "data": {
     "adoption_status": "adopt", "rewritten_claim": "", "explanation": "人工确认",

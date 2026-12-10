@@ -29,8 +29,10 @@
   },
   "expected": { "status": 200, "body": { "code": "OK", "data": {
     "items": [
-      { "task_id": "at_<string>", "attempt": 0, "current": true, "adoption_status": "adopt" },
-      { "task_id": "av_<string>", "attempt": 1, "current": false, "adoption_status": "undetermined" }
+      { "task_id": "at_<string>", "attempt": 0, "current": true, "adoption_status": "adopt",
+        "status_snapshot": "confirm_queued", "provider": null, "created_at": "<iso8601>" },
+      { "task_id": "av_<string>", "attempt": 1, "current": false, "adoption_status": "undetermined",
+        "status_snapshot": "confirm_queued", "provider": null, "created_at": "<iso8601>" }
     ],
     "next_cursor": null, "total": null } } }
 }

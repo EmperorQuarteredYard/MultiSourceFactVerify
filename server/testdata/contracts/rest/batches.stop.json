@@ -1,0 +1,19 @@
+{
+  "id": "rest.batches.stop",
+  "doc": "停止运行中的批次进入 cancelling",
+  "seed": { "users": [{ "email": "batch9@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "batch9@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "b9", "batch_name": "批次九" } }
+  ],
+  "request": {
+    "method": "POST", "path": "$BASE_URL$/api/v1/batches/b9/stop",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 202, "body": { "code": "OK", "data": {
+    "batch_id": "b9", "stage": "cancelling", "requeued": 0 } } }
+}

@@ -1,0 +1,42 @@
+{
+  "id": "rest.tasks.edit.finish",
+  "doc": "已完成的任务需 confirm 才能编辑，编辑后回到 confirm_queued",
+  "seed": {
+    "users": [{ "email": "edit3@example.com", "password": "Passw0rd!" }],
+    "results": [{ "email": "edit3@example.com", "batch_id": "e3", "fact_id": "N0001",
+                  "adoption_status": "adopt", "explanation": "模型说明", "status": "finish",
+                  "evidences": [{ "link": "https://example.gov.cn/a", "argument": "论证 A", "authority": true }] }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "edit3@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "e3", "batch_name": "编辑批次三" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/e3/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } },
+    { "method": "GET", "path": "$BASE_URL$/api/v1/tasks?batch_id=e3&fact_id=N0001",
+      "headers": { "Authorization": "Bearer $ACCESS$" }, "store": { "TASK": "data.task_id" } }
+  ],
+  "request": {
+    "method": "PATCH", "path": "$BASE_URL$/api/v1/tasks/$TASK$",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "explanation": "人工复核", "confirm": true,
+              "evidence_links": [{ "content_id": "ct_1_01" },
+                                 { "link": "https://example.com/new", "raw_key_text": ["新"], "authority": false }] }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "task_id": "at_<string>", "batch_id": "e3", "fact_id": "N0001", "row_seq": 1,
+    "task_text": "陈述", "stage": "confirm", "status": "confirm_queued",
+    "adoption_status": "adopt", "rewritten_claim": "", "explanation": "人工复核",
+    "evidence_links": [
+      { "content_id": "ct_1_01", "link": "https://example.gov.cn/a",
+        "raw_key_text": [], "authority": true, "feedback": "unreviewed" },
+      { "content_id": "ct_m_01", "link": "https://example.com/new",
+        "raw_key_text": ["新"], "authority": false, "feedback": "unreviewed" }
+    ],
+    "attempt": 0, "version": 1,
+    "created_at": "<iso8601>", "updated_at": "<iso8601>" } } }
+}

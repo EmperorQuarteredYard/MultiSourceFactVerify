@@ -23,6 +23,28 @@ type Seed struct {
 	Results      []SeedResult   `json:"results,omitempty"`
 	RetryUsage   []SeedRetry    `json:"retry_usage,omitempty"`
 	APIKeys      []SeedAPIKey   `json:"api_keys,omitempty"`
+	CreditLedger []SeedLedger   `json:"credit_ledger,omitempty"`
+	ConsumeRows  []SeedConsume  `json:"consume_records,omitempty"`
+}
+
+// SeedLedger 声明一条积分流水（余额仍以 users.credit_balance 为权威）。
+type SeedLedger struct {
+	Email        string `json:"email"`
+	Type         string `json:"type"`
+	Delta        int64  `json:"delta"`
+	BalanceAfter int64  `json:"balance_after"`
+	RefType      string `json:"ref_type"`
+	RefID        string `json:"ref_id"`
+}
+
+// SeedConsume 声明一条消费明细；按 (batch_id, fact_id) 找到已入库的标注任务。
+type SeedConsume struct {
+	Email   string `json:"email"`
+	BatchID string `json:"batch_id"`
+	FactID  string `json:"fact_id"`
+	Rigor   string `json:"rigor,omitempty"`
+	Units   int    `json:"units"`
+	Attempt int    `json:"attempt,omitempty"`
 }
 
 // SeedAPIKey 给已存在用户挂一把 API Key（明文直接写在契约里，仅测试用）。

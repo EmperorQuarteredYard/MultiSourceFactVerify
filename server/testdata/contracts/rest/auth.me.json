@@ -13,6 +13,7 @@
   },
   "expected": { "status": 200, "body": { "code": "OK", "data": {
     "user_id": "u_<string>", "email": "me***@example.com", "authority": "cobuilder",
+    "registered_via": "public",
     "role": "user", "rigors": ["full", "norm", "lite"], "default_rigor": "full",
     "credit_balance": 128, "created_at": "<iso8601>", "upgraded_at": null } } }
 }

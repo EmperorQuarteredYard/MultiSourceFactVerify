@@ -21,7 +21,8 @@
     "headers": { "Authorization": "Bearer $ACCESS$" }
   },
   "expected": { "status": 200, "body": { "code": "OK", "data": {
-    "batch_id": "b7", "batch_name": "批次七", "stage": "running", "progress": 0,
+    "batch_id": "b7", "batch_name": "批次七", "stage": "running", "rigor": "full", "progress": 0,
+    "created_at": "<iso8601>", "finished_at": null,
     "queue_length": 20, "preload_size": 3, "last_pause_reason": null,
     "counts": { "total": 2, "verify": 2, "confirm": 0, "finish": 0, "ignore": 0, "blocked": 0, "failed": 0 },
     "submitted_today": 2 } } }

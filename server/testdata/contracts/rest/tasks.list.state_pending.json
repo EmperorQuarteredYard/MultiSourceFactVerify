@@ -22,6 +22,10 @@
     "headers": { "Authorization": "Bearer $ACCESS$" }
   },
   "expected": { "status": 200, "body": { "code": "OK", "data": {
-    "items": [{ "fact_id": "N0001", "status": "confirm_queued", "adoption_status": "adopt" }],
+    "items": [{ "task_id": "at_<string>", "batch_id": "t2", "fact_id": "N0001", "row_seq": 1,
+                "task_text": "陈述", "stage": "confirm", "status": "confirm_queued",
+                "adoption_status": "adopt", "rewritten_claim": "", "explanation": "事实正确。",
+                "evidence_links": [], "attempt": 0, "version": 1,
+                "created_at": "<iso8601>", "updated_at": "<iso8601>" }],
     "next_cursor": null } } }
 }

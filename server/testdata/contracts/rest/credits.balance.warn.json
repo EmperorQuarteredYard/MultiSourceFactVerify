@@ -12,5 +12,7 @@
     "headers": { "Authorization": "Bearer $ACCESS$" }
   },
   "expected": { "status": 200, "body": { "code": "OK", "data": {
-    "balance": 30, "low_level": "warn", "estimated_remaining_tasks": 6 } } }
+    "balance": 30, "low_level": "warn", "estimated_remaining_tasks": 6,
+    "thresholds": { "warn": 50, "critical_estimated": null },
+    "computed_at": "<iso8601>" } } }
 }

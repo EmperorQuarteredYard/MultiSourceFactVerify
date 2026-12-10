@@ -77,6 +77,19 @@ func applySeed(repo *repository.Repository, s *Seed) error {
 			return err
 		}
 	}
+	for _, lg := range s.CreditLedger {
+		var user repository.User
+		if err := repo.DB.WithContext(ctx).Where("email = ?", lg.Email).First(&user).Error; err != nil {
+			return err
+		}
+		row := &repository.CreditLedger{
+			UserID: user.ID, Type: lg.Type, Delta: lg.Delta, BalanceAfter: lg.BalanceAfter,
+			RefType: lg.RefType, RefID: lg.RefID, CreatedAt: utils.RealClock{}.Now(),
+		}
+		if err := repo.DB.WithContext(ctx).Create(row).Error; err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -178,6 +191,29 @@ func applySeedResults(repo *repository.Repository, s *Seed) error {
 					"manual_retry_count": sr.ManualRetries}).Error; err != nil {
 				return err
 			}
+		}
+	}
+	for _, cr := range s.ConsumeRows {
+		var user repository.User
+		if err := repo.DB.WithContext(ctx).Where("email = ?", cr.Email).First(&user).Error; err != nil {
+			return err
+		}
+		var task repository.AnnotationTask
+		if err := repo.DB.WithContext(ctx).
+			Where("owner_id = ? AND batch_id = ? AND fact_id = ? AND deleted_at IS NULL", user.ID, cr.BatchID, cr.FactID).
+			First(&task).Error; err != nil {
+			return err
+		}
+		rigor := cr.Rigor
+		if rigor == "" {
+			rigor = enum.RigorFull
+		}
+		row := &repository.ConsumeRecord{
+			UserID: user.ID, BatchID: cr.BatchID, AnnotationTaskID: task.ID,
+			Attempt: cr.Attempt, Rigor: rigor, Units: cr.Units, CreatedAt: utils.RealClock{}.Now(),
+		}
+		if err := repo.DB.WithContext(ctx).Create(row).Error; err != nil {
+			return err
 		}
 	}
 	return nil

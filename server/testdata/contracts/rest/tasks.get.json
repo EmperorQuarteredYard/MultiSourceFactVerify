@@ -1,0 +1,40 @@
+{
+  "id": "rest.tasks.get",
+  "doc": "按 task_id 查详情：返回用户可见字段，不含 argument",
+  "seed": {
+    "users": [{ "email": "task6@example.com", "password": "Passw0rd!" }],
+    "results": [{
+      "email": "task6@example.com", "batch_id": "g1", "fact_id": "N0001",
+      "adoption_status": "adopt", "explanation": "来源原文与陈述一致。",
+      "evidences": [
+        { "link": "https://example.gov.cn/a", "argument": "论证 A", "raw_key_text": ["2024"], "authority": true }
+      ]
+    }]
+  },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "task6@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "batch_id": "g1", "batch_name": "任务批次六" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/batches/g1/tasks",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "tasks": [{ "row_seq": 1, "fact_id": "N0001", "task_text": "陈述" }] } },
+    { "method": "GET", "path": "$BASE_URL$/api/v1/tasks?batch_id=g1&fact_id=N0001",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "store": { "TASK": "data.task_id" } }
+  ],
+  "request": {
+    "method": "GET", "path": "$BASE_URL$/api/v1/tasks/$TASK$",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "task_id": "at_<string>", "batch_id": "g1", "fact_id": "N0001", "row_seq": 1,
+    "task_text": "陈述", "stage": "confirm", "status": "confirm_queued",
+    "adoption_status": "adopt", "rewritten_claim": "", "explanation": "来源原文与陈述一致。",
+    "evidence_links": [{ "content_id": "ct_1_01", "link": "https://example.gov.cn/a",
+                          "raw_key_text": ["2024"], "authority": true, "feedback": "unreviewed" }],
+    "attempt": 0, "version": 1,
+    "created_at": "<iso8601>", "updated_at": "<iso8601>" } } }
+}

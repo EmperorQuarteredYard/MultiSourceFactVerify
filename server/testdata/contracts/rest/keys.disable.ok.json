@@ -1,0 +1,21 @@
+{
+  "id": "rest.keys.disable.ok",
+  "doc": "禁用 Key 成功返回 key_id 与 disabled 状态（完整 key 不再下发）",
+  "seed": { "users": [{ "email": "keys5@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "keys5@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } },
+    { "method": "POST", "path": "$BASE_URL$/api/v1/keys",
+      "headers": { "Authorization": "Bearer $ACCESS$" },
+      "body": { "note": "待禁用" },
+      "store": { "KEY_ID": "data.key_id" } }
+  ],
+  "request": {
+    "method": "PATCH", "path": "$BASE_URL$/api/v1/keys/$KEY_ID$",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "status": "disabled" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "key_id": "<string>", "status": "disabled" } } }
+}

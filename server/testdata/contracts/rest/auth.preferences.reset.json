@@ -1,0 +1,19 @@
+{
+  "id": "rest.auth.preferences.reset",
+  "doc": "把低额度提醒阈值显式置 null 表示恢复系统计算",
+  "seed": { "users": [{ "email": "prefs2@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "prefs2@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "PATCH", "path": "$BASE_URL$/api/v1/me/preferences",
+    "headers": { "Authorization": "Bearer $ACCESS$" },
+    "body": { "default_rigor": "norm", "low_credit_warn_absolute": null, "low_credit_alert_enabled": false }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "data": {
+    "default_rigor": "norm",
+    "low_credit_warn_absolute": null,
+    "low_credit_alert_enabled": false } } }
+}
