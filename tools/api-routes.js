@@ -14,6 +14,7 @@ export const ROUTES = [
   { method: 'POST', path: '/api/v1/auth/password/reset', name: 'AuthPasswordReset' },
   { method: 'POST', path: '/api/v1/auth/password/change', name: 'AuthPasswordChange' },
   { method: 'GET', path: '/api/v1/me', name: 'Me' },
+  { method: 'DELETE', path: '/api/v1/me', name: 'MeDelete' },
   { method: 'PATCH', path: '/api/v1/me/preferences', name: 'MePreferences' },
   { method: 'POST', path: '/api/v1/me/invite-upgrade', name: 'MeInviteUpgrade' },
 
@@ -68,6 +69,7 @@ export const ROUTES = [
   { method: 'GET', path: '/admin/v1/users', name: 'AdminUsers' },
   { method: 'GET', path: '/admin/v1/users/:user_id', name: 'AdminUserDetail' },
   { method: 'PATCH', path: '/admin/v1/users/:user_id', name: 'AdminUserPatch' },
+  { method: 'POST', path: '/admin/v1/users/:user_id/password-reset', name: 'AdminUserPasswordReset' },
   { method: 'GET', path: '/admin/v1/batches', name: 'AdminBatches' },
   { method: 'GET', path: '/admin/v1/tasks', name: 'AdminTasks' },
   { method: 'GET', path: '/admin/v1/tasks/:task_id', name: 'AdminTaskDetail' },

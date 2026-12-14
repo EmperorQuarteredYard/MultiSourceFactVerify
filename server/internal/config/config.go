@@ -26,7 +26,6 @@ type Config struct {
 
 	// 基础层
 	KnowledgeURL string
-	StaticDirs   []string
 
 	// 模型通道
 	OpenCodeAPIKey  string
@@ -53,6 +52,11 @@ type Config struct {
 	// 令牌
 	AccessTTL  time.Duration
 	RefreshTTL time.Duration
+
+	// 登录 / 注册限流（D30）
+	AuthRateLimitWindow  time.Duration
+	AuthRateLimitAccount int
+	AuthRateLimitIP      int
 }
 
 // Load 读取 .env（若存在）与环境变量，返回配置。
@@ -74,34 +78,36 @@ func Load() (*Config, error) {
 		return ""
 	}
 	cfg := &Config{
-		Env:               envOr(get("MSFV_ENV", "ENV"), "dev"),
-		Addr:              envOr(get("MSFV_ADDR", "HTTP_ADDR"), ":18080"),
-		DatabaseURL:       get("MSFV_DATABASE_URL", "DATABASE_URL"),
-		RedisURL:          get("MSFV_REDIS_URL", "REDIS_URL"),
-		JWTSecret:         get("MSFV_JWT_SECRET", "JWT_SECRET"),
-		JWTSecretPrev:     get("MSFV_JWT_SECRET_PREVIOUS", "JWT_SECRET_PREVIOUS"),
-		ServerVersion:     envOr(get("MSFV_SERVER_VERSION", "SERVER_VERSION"), "dev"),
-		LogLevel:          envOr(get("MSFV_LOG_LEVEL", "LOG_LEVEL"), "info"),
-		KnowledgeURL:      envOr(get("MSFV_KNOWLEDGE_URL", "KNOWLEDGE_URL"), "http://127.0.0.1:8081"),
-		StaticDirs:        splitNonEmpty(get("MSFV_STATIC_DIR", "STATIC_DIR")),
-		OpenCodeAPIKey:    get("OPENCODE_API_KEY"),
-		OpenCodeBaseURL:   envOr(get("OPENCODE_BASE_URL"), "https://opencode.ai/zen/go/v1"),
-		OpenCodeModel:     envOr(get("OPENCODE_MODEL"), "deepseek-v4.1-flash"),
-		DeepSeekAPIKey:    get("DEEPSEEK_API_KEY"),
-		DeepSeekBaseURL:   envOr(get("DEEPSEEK_BASE_URL"), "https://api.deepseek.com/anthropic"),
-		DeepSeekModel:     envOr(get("DEEPSEEK_MODEL"), "deepseek-flash"),
-		SearchKey:         get("DS_WEBSEARCH_KEY"),
-		SearchBaseURL:     envOr(get("SEARCH_BASE_URL"), "https://api.deepseek.com/v1/tools/search"),
-		FetchBaseURL:      envOr(get("FETCH_BASE_URL"), "https://api.deepseek.com/v1/tools/fetch"),
-		ToolSearchPrice:   envFloat(get("TOOL_SEARCH_YUAN_PER_CALL"), 0.005),
-		ToolFetchPrice:    envFloat(get("TOOL_FETCH_YUAN_PER_CALL"), 0.005),
-		VerifyConcurrency: envInt(get("MAX_VERIFY_CONCURRENCY"), 4),
-		RetryQuotaRatio:   envFloat(get("RETRY_QUOTA_RATIO"), 0.5),
-		RetryQuotaBase:    envInt(get("RETRY_QUOTA_BASE"), 10),
-		RetryQuotaDays:    envInt(get("RETRY_QUOTA_WINDOW_DAYS"), 3),
-		MaxManualRetry:    envInt(get("MAX_MANUAL_RETRY"), 3),
-		AccessTTL:         durationOr(get("ACCESS_TOKEN_TTL"), 15*time.Minute),
-		RefreshTTL:        durationOr(get("REFRESH_TOKEN_TTL"), 30*24*time.Hour),
+		Env:                  envOr(get("MSFV_ENV", "ENV"), "dev"),
+		Addr:                 envOr(get("MSFV_ADDR", "HTTP_ADDR"), ":18080"),
+		DatabaseURL:          get("MSFV_DATABASE_URL", "DATABASE_URL"),
+		RedisURL:             get("MSFV_REDIS_URL", "REDIS_URL"),
+		JWTSecret:            get("MSFV_JWT_SECRET", "JWT_SECRET"),
+		JWTSecretPrev:        get("MSFV_JWT_SECRET_PREVIOUS", "JWT_SECRET_PREVIOUS"),
+		ServerVersion:        envOr(get("MSFV_SERVER_VERSION", "SERVER_VERSION"), "dev"),
+		LogLevel:             envOr(get("MSFV_LOG_LEVEL", "LOG_LEVEL"), "info"),
+		KnowledgeURL:         envOr(get("MSFV_KNOWLEDGE_URL", "KNOWLEDGE_URL"), "http://127.0.0.1:8081"),
+		OpenCodeAPIKey:       get("OPENCODE_API_KEY"),
+		OpenCodeBaseURL:      envOr(get("OPENCODE_BASE_URL"), "https://opencode.ai/zen/go/v1"),
+		OpenCodeModel:        envOr(get("OPENCODE_MODEL"), "deepseek-v4.1-flash"),
+		DeepSeekAPIKey:       get("DEEPSEEK_API_KEY"),
+		DeepSeekBaseURL:      envOr(get("DEEPSEEK_BASE_URL"), "https://api.deepseek.com/anthropic"),
+		DeepSeekModel:        envOr(get("DEEPSEEK_MODEL"), "deepseek-flash"),
+		SearchKey:            get("DS_WEBSEARCH_KEY"),
+		SearchBaseURL:        envOr(get("SEARCH_BASE_URL"), "https://api.deepseek.com/v1/tools/search"),
+		FetchBaseURL:         envOr(get("FETCH_BASE_URL"), "https://api.deepseek.com/v1/tools/fetch"),
+		ToolSearchPrice:      envFloat(get("TOOL_SEARCH_YUAN_PER_CALL"), 0.005),
+		ToolFetchPrice:       envFloat(get("TOOL_FETCH_YUAN_PER_CALL"), 0.005),
+		VerifyConcurrency:    envInt(get("MAX_VERIFY_CONCURRENCY"), 4),
+		RetryQuotaRatio:      envFloat(get("RETRY_QUOTA_RATIO"), 0.5),
+		RetryQuotaBase:       envInt(get("RETRY_QUOTA_BASE"), 10),
+		RetryQuotaDays:       envInt(get("RETRY_QUOTA_WINDOW_DAYS"), 3),
+		MaxManualRetry:       envInt(get("MAX_MANUAL_RETRY"), 3),
+		AccessTTL:            durationOr(get("ACCESS_TOKEN_TTL"), 15*time.Minute),
+		RefreshTTL:           durationOr(get("REFRESH_TOKEN_TTL"), 30*24*time.Hour),
+		AuthRateLimitWindow:  durationOr(get("AUTH_RATE_LIMIT_WINDOW"), 15*time.Minute),
+		AuthRateLimitAccount: envInt(get("AUTH_RATE_LIMIT_ACCOUNT"), 5),
+		AuthRateLimitIP:      envInt(get("AUTH_RATE_LIMIT_IP"), 20),
 	}
 	if cfg.DatabaseURL == "" {
 		return nil, fmt.Errorf("config: DATABASE_URL 未设置")
@@ -189,18 +195,4 @@ func durationOr(v string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
-}
-
-func splitNonEmpty(v string) []string {
-	if strings.TrimSpace(v) == "" {
-		return nil
-	}
-	parts := strings.Split(v, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
 }

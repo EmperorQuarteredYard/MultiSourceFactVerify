@@ -36,6 +36,7 @@ export function createApi(client: Client) {
     },
     me: {
       get: () => call('GET /api/v1/me'),
+      deleteAccount: () => call('DELETE /api/v1/me'),
       preferences: (body: ApiBody['PATCH /api/v1/me/preferences']) =>
         call('PATCH /api/v1/me/preferences', { body }),
       inviteUpgrade: (invite_code: string) =>

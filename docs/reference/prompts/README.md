@@ -1,4 +1,4 @@
-# ValidateRules
+# 提示词参考（ValidateRules）
 
 事实核验 Agent 的提示词，来自另一个项目的迁移。**本项目以 `docs/design/07-关键业务逻辑.md` §2 为准**；本目录用作内容来源与写法参考。
 

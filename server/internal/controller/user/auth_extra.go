@@ -47,6 +47,20 @@ func (h *AuthController) InviteUpgrade(c *gin.Context) {
 	h.WriteOK(c, http.StatusOK, "升级成功", out)
 }
 
+// DeleteMe DELETE /me（账号注销，D34）。
+func (h *AuthController) DeleteMe(c *gin.Context) {
+	actor, ok := h.actorJWT(c)
+	if !ok {
+		return
+	}
+	out, err := h.Svc.DeleteAccount(c.Request.Context(), actor)
+	if err != nil {
+		h.WriteErr(c, err)
+		return
+	}
+	h.WriteOK(c, http.StatusOK, "已注销", out)
+}
+
 // ForgotPassword POST /auth/password/forgot（恒定成功）。
 func (h *AuthController) ForgotPassword(c *gin.Context) {
 	var in dto.ForgotPasswordRequest
@@ -58,7 +72,7 @@ func (h *AuthController) ForgotPassword(c *gin.Context) {
 		h.WriteErr(c, err)
 		return
 	}
-	h.WriteOK(c, http.StatusOK, "如果该邮箱已注册，我们已发送重置邮件", nil)
+	h.WriteOK(c, http.StatusOK, "如果该邮箱已注册，重置请求已提交", nil)
 }
 
 // ResetPassword POST /auth/password/reset。

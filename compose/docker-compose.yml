@@ -49,6 +49,9 @@ services:
       KNOWLEDGE_URL: http://knowledge:8081
       GOMEMLIMIT: 320MiB
       MAX_VERIFY_CONCURRENCY: ${MAX_VERIFY_CONCURRENCY:-4}
+      AUTH_RATE_LIMIT_WINDOW: ${AUTH_RATE_LIMIT_WINDOW:-15m}
+      AUTH_RATE_LIMIT_ACCOUNT: ${AUTH_RATE_LIMIT_ACCOUNT:-5}
+      AUTH_RATE_LIMIT_IP: ${AUTH_RATE_LIMIT_IP:-20}
       JWT_SECRET: ${JWT_SECRET:-dev-insecure-secret-change-me}
     ports: ["18080:18080"]
     depends_on:

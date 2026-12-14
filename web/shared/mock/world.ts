@@ -163,6 +163,7 @@ export class DemoWorld {
 
     // ---- 我的账号
     if (method === 'GET' && path === '/api/v1/me') return ok(this.meView());
+    if (method === 'DELETE' && path === '/api/v1/me') return ok({ deleted: true });
     if (method === 'PATCH' && path === '/api/v1/me/preferences') {
       if (b.default_rigor && !this.rigors().includes(b.default_rigor)) {
         return fail(403, 'E_FORBIDDEN', '当前等级不可使用该档位');

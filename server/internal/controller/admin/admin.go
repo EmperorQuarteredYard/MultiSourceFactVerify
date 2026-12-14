@@ -184,6 +184,27 @@ func (h *Controller) CostSummary(c *gin.Context) {
 	h.WriteOK(c, http.StatusOK, "成功", out)
 }
 
+// ResetPassword POST /admin/v1/users/{user_id}/password-reset（D31）。
+func (h *Controller) ResetPassword(c *gin.Context) {
+	actor, ok := h.actor(c)
+	if !ok {
+		return
+	}
+	var in struct {
+		NewPassword string `json:"new_password" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&in); err != nil {
+		h.WriteErr(c, msvcErrors.New(msvcErrors.EValidation).WithField("new_password", "必填"))
+		return
+	}
+	out, err := h.Svc.AdminResetPassword(c.Request.Context(), actor, c.Param("user_id"), in.NewPassword)
+	if err != nil {
+		h.WriteErr(c, err)
+		return
+	}
+	h.WriteOK(c, http.StatusOK, "密码已重置", out)
+}
+
 // GrantCredits POST /admin/v1/credits/grant。
 func (h *Controller) GrantCredits(c *gin.Context) {
 	actor, ok := h.actor(c)

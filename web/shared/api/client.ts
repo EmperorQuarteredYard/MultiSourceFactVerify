@@ -56,11 +56,30 @@ export type CallOptions<K extends keyof ApiData> = {
   signal?: AbortSignal;
 };
 
-/** 解析 `?api=live&apiBase=...`；缺省为演示模式（04 §9）。 */
-export function resolveClientConfig(search: string, origin = ''): { mode: Mode; baseUrl: string } {
+function viteEnv(): Record<string, string | boolean | undefined> {
+  const meta = import.meta as ImportMeta & { env?: Record<string, string | boolean | undefined> };
+  return meta.env ?? {};
+}
+
+/** 构建期默认模式：`VITE_API_MODE` 显式覆盖；生产构建默认 live，开发 / 测试默认 demo（D28）。 */
+export function defaultClientMode(): Mode {
+  const env = viteEnv();
+  if (env.VITE_API_MODE === 'live') return 'live';
+  if (env.VITE_API_MODE === 'demo') return 'demo';
+  return env.PROD ? 'live' : 'demo';
+}
+
+/** 解析 `?api=live|demo&apiBase=...`；缺省按构建环境（04 §9、D28）。 */
+export function resolveClientConfig(
+  search: string,
+  origin = '',
+  defaultMode: Mode = defaultClientMode(),
+): { mode: Mode; baseUrl: string } {
   const q = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
-  const mode: Mode = q.get('api') === 'live' ? 'live' : 'demo';
-  const raw = q.get('apiBase') ?? (mode === 'live' ? origin : '');
+  const api = q.get('api');
+  const mode: Mode = api === 'live' ? 'live' : api === 'demo' ? 'demo' : defaultMode;
+  const envBase = viteEnv().VITE_API_BASE;
+  const raw = q.get('apiBase') ?? (mode === 'live' ? (typeof envBase === 'string' && envBase ? envBase : origin) : '');
   return { mode, baseUrl: raw.replace(/\/+$/, '') };
 }
 

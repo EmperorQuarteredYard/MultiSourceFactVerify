@@ -8,6 +8,7 @@ import (
 
 	"msfv/internal/LLM"
 	"msfv/internal/agentTool"
+	"msfv/internal/config"
 	"msfv/internal/domain/budget"
 	"msfv/internal/domain/enum"
 	"msfv/internal/domain/pricing"
@@ -71,6 +72,16 @@ func (q *verifyQueue) Dequeue(ctx context.Context, d time.Duration) (int64, bool
 	return q.repo.VerifyQueue().Dequeue(ctx, d)
 }
 
+// newToolRegistry 注册已确认上游的工具。
+// get_stock_data / get_weather 只有占位代码，上游确认前不注册给模型（D32）。
+func newToolRegistry(cfg *config.Config, cache *agentTool.RedisCache) *agentTool.Registry {
+	return agentTool.NewRegistry(
+		agentTool.NewWebSearch(cfg.SearchBaseURL, cfg.SearchKey, cache),
+		agentTool.NewWebFetch(cfg.FetchBaseURL, cfg.SearchKey, cfg.KnowledgeURL, cache),
+		agentTool.NewRAGSearch(cfg.KnowledgeURL),
+	)
+}
+
 // NewEngine 装配模型通道、工具注册表与 loop。
 func NewEngine(svc *Service) *Engine {
 	cfg := svc.Cfg
@@ -83,13 +94,7 @@ func NewEngine(svc *Service) *Engine {
 		secondary,
 	)
 	cache := agentTool.NewRedisCache(svc.Repo.Redis)
-	tools := agentTool.NewRegistry(
-		agentTool.NewWebSearch(cfg.SearchBaseURL, cfg.SearchKey, cache),
-		agentTool.NewWebFetch(cfg.FetchBaseURL, cfg.SearchKey, cfg.KnowledgeURL, cache),
-		agentTool.NewRAGSearch(cfg.KnowledgeURL),
-		agentTool.NewGetStockData(),
-		agentTool.NewGetWeather(),
-	)
+	tools := newToolRegistry(cfg, cache)
 	e := &Engine{Svc: svc, Prompt: verify.DefaultPrompt(), Workers: cfg.VerifyConcurrency,
 		Queue: &verifyQueue{repo: svc.Repo}}
 	tools.Auditor = e

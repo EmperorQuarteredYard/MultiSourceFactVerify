@@ -77,7 +77,7 @@ go test ./... -count=1        # 默认并行即可全绿；没有任何 skip（D
 
 ### 2.4 真实链路评估（未实现）
 
-用 `docs/Examples/example.xlsx` 的样本集回放，与人工标注比对准确率。
+用 `docs/examples/示例数据-115条.xlsx` 的样本集回放，与人工标注比对准确率（D35）。
 **当前状态：未实现**，需要真实 key 与人工标注样本；不属于 CI 门禁，按批次手动跑并记录到 `docs/feat.md`。
 
 ## 3. 契约样本集
@@ -286,18 +286,18 @@ production
 
 ### 8.1 组成
 
-目标机为腾讯云 2核 2GB / 50GB / 4Mbps，客户层不占容器。
+目标机为腾讯云 2核 2GB / 50GB / 4Mbps，客户层不占容器。API 域名解析到境内主机，按境内合规要求完成 ICP 备案后再对外提供 80/443 服务（D39）；备案完成前只做本地 / 内测。
 
 ```yaml
 services:
   migrate:          # 一次性：msfv-server migrate；成功后 server 才启动
-  server:           # MSFV-server：REST + WS + MCP + 静态站点托管；18080
+  server:           # MSFV-server：REST + WS + MCP；18080
   knowledge:        # MSFV-knowledge：证据清洗 / 向量化 / 检索
   postgres:         # pgvector/pgvector:pg17；业务表 + rag schema
   redis:            # 必需：缓存、幂等、事件重放与队列
 ```
 
-- **`MSFV-server` 单体镜像**：REST / WS / MCP 与核验协程池同进程；**客户层静态产物在构建阶段打进镜像或挂载只读卷**，不另起 web 容器。
+- **`MSFV-server` 单体镜像**：REST / WS / MCP 与核验协程池同进程；**客户层静态产物由 Vercel 托管（D26），不打进镜像也不挂载只读卷**，镜像只含后端二进制与运行期资源。
 - **`redis` 为必需依赖**：`REDIS_URL` 缺失或不可达时服务 fail-fast；不再提供进程内内存降级（D24）。
 - **内存配额固定写进 compose**：`postgres.mem_limit=768m`、`server.mem_limit=384m`（`GOMEMLIMIT=320MiB`）、`knowledge.mem_limit=256m`、`redis.mem_limit=128m`。
 - **迁移用 `entrypoint` 而非启动时自动迁移**：`msfv-server migrate` 独立执行，失败即停止发布。
@@ -373,6 +373,8 @@ go test ./... -count=1
 | `MSFV-knowledge` 数据 | 与 `pgvector` 同库，随 PG 备份；向量可由原文与 `model` 列重建 |
 
 **恢复演练每季度一次**，验证从备份恢复到可用状态。
+
+> 首发不做备份异地副本与异地保留期（D36）：只保留同盘备份，接受单盘损坏风险；异地副本后置。
 
 ## 9. 测试纪律
 

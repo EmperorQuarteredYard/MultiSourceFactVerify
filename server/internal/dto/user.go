@@ -82,6 +82,11 @@ type InviteUpgradeResponse struct {
 	Rigors    []string `json:"rigors"`
 }
 
+// DeleteAccountResponse 是 DELETE /me 的响应（D34）。
+type DeleteAccountResponse struct {
+	Deleted bool `json:"deleted"`
+}
+
 // LogoutResponse 是登出结果。
 type LogoutResponse struct {
 	Revoked int64 `json:"revoked"`

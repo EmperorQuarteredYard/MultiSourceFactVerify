@@ -13,7 +13,7 @@ export interface ExtConfig {
 }
 
 export const DEFAULT_CONFIG: ExtConfig = {
-  apiBase: 'http://127.0.0.1:18080',
+  apiBase: 'https://api.msfv.liushang.cyou',
   appKey: '',
   source: 'page',
   rigor: 'full',

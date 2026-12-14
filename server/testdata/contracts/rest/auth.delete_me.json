@@ -1,0 +1,15 @@
+{
+  "id": "rest.auth.delete_me",
+  "doc": "注销账号：撤销令牌、禁用 Key、标记删除（D34）",
+  "seed": { "users": [{ "email": "delete-me@example.com", "password": "Passw0rd!" }] },
+  "setup": [
+    { "method": "POST", "path": "$BASE_URL$/api/v1/auth/login",
+      "body": { "email": "delete-me@example.com", "password": "Passw0rd!" },
+      "store": { "ACCESS": "data.access_token" } }
+  ],
+  "request": {
+    "method": "DELETE", "path": "$BASE_URL$/api/v1/me",
+    "headers": { "Authorization": "Bearer $ACCESS$" }
+  },
+  "expected": { "status": 200, "body": { "code": "OK", "message": "已注销", "data": { "deleted": true } } }
+}

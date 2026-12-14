@@ -6,6 +6,8 @@ import (
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+
+	"msfv/internal/domain/enum"
 )
 
 // Users 是用户表的读写封装。
@@ -68,6 +70,13 @@ func (u *Users) UpdatePreferences(ctx context.Context, id int64, rigor string, w
 func (u *Users) UpgradeAuthority(ctx context.Context, id int64, authority string, at time.Time) error {
 	return u.db.WithContext(ctx).Model(&User{}).Where("id = ?", id).Updates(map[string]any{
 		"authority": authority, "upgraded_at": at, "updated_at": at,
+	}).Error
+}
+
+// SoftDelete 标记账号注销：status = deleted，deleted_at 置为当前时间（D34）。
+func (u *Users) SoftDelete(ctx context.Context, id int64, at time.Time) error {
+	return u.db.WithContext(ctx).Model(&User{}).Where("id = ?", id).Updates(map[string]any{
+		"status": enum.StatusDeleted, "deleted_at": at, "updated_at": at,
 	}).Error
 }
 

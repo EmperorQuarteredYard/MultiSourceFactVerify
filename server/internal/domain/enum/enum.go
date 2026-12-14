@@ -12,6 +12,7 @@ const (
 	RoleAdmin           = "admin"
 	StatusActive        = "active"
 	StatusSuspended     = "suspended"
+	StatusDeleted       = "deleted"
 	RegisteredViaInvite = "invite"
 	RegisteredViaPublic = "public"
 )

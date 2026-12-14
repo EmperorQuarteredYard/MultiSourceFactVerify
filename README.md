@@ -1,8 +1,10 @@
 # 多源事实核验系统
 
-接收一条待查证陈述，调用大模型与检索工具取证，判定真伪并给出可回溯的网页证据、查证说明与改写结果。产品面向 To C 用户，包含用户端、管理端、Chrome 拓展三个前端，服务端 `MSFV-server` 与知识库 `MSFV-knowledge` 两个后端。
+接收一条待查证陈述，调用大模型与检索工具取证，判定真伪并给出可回溯的网页证据、查证说明与改写结果。产品定位为**辅助工具**，不替代人工复核；首发为**邀请制内测**。包含用户端、管理端、Chrome 拓展三个前端，服务端 `MSFV-server` 与知识库 `MSFV-knowledge` 两个后端。
 
-> **当前状态（2026-12-10）**：`server/` 的服务端主链路已实现（F01–F15，含核验协程池、WS、MCP），测试全绿；管理端 API、`MSFV-knowledge`、三端前端与部署仍未实现。进度以 [`docs/feat.md`](docs/feat.md) 为准，功能索引见 [`docs/feature-list.md`](docs/feature-list.md)，接手先看 [`docs/handoff.md`](docs/handoff.md)。
+> 本项目为个人学习与求职展示项目；API 域名解析到境内主机，对外提供服务前需完成 ICP 备案（D39）。
+
+> **当前状态（2026-12-12）**：F01–F28 已完成或部分落地（服务端主链路、知识库、三端前端、部署骨架、备份与 CI）；F24 静态站点托管未开始（改由 Vercel 托管，D26），F28 CI 尚未在 GitHub 实跑。进度以 [`docs/feat.md`](docs/feat.md) 为准，功能索引见 [`docs/feature-list.md`](docs/feature-list.md)，接手先看 [`docs/handoff.md`](docs/handoff.md)。
 
 ## 1. 架构
 
@@ -15,14 +17,14 @@
         ▼                          ▼                  ▼                  ▼
 服务层：MSFV-server（gin 单进程）
   controller → service → repository / LLM / agentTool
-  内置 REST / WS / MCP、核验协程池、静态站点托管
+  内置 REST / WS / MCP、核验协程池
         │                          │                  │
         ▼                          ▼                  ▼
 基础层：PostgreSQL 17 + pgvector   Redis 7   MSFV-knowledge   OpenCode Go / DeepSeek / DeepSeek Search·Fetch
 ```
 
 - **服务层是单进程**：REST、WS、MCP 与后台核验调度在同一 Go 进程内，通过有界协程池消费 Redis 队列。
-- **客户层不占容器**：用户端与管理端构建为静态产物，由 `MSFV-server` 静态路由托管；拓展端是 Chrome MV3 插件。
+- **客户层不占容器**：用户端与管理端构建为静态产物，部署到 Vercel（D26）；拓展端是 Chrome MV3 插件。
 - **服务端不感知导入载体**：批次与标注任务入库接口只接收结构化数据，不关心来自页面 DOM 还是 xlsx；xlsx 的解析与生成全部在客户端完成。
 - **天然 MCP Server**：API Key 鉴权与统一 service 层让外部智能体可以直接调用事实核验、批次与任务查询。
 
@@ -91,13 +93,13 @@ annotation_batch（标注批次）
 
 | 服务 | 说明 | 内存上限 |
 |---|---|---|
-| `server` | `MSFV-server`：REST / WS / MCP / 静态站点 / 核验协程池 | 384m（`GOMEMLIMIT=320MiB`） |
+| `server` | `MSFV-server`：REST / WS / MCP / 核验协程池 | 384m（`GOMEMLIMIT=320MiB`） |
 | `postgres` | PostgreSQL 17 + pgvector：业务表 + `rag` schema | 768m |
 | `knowledge` | `MSFV-knowledge`：证据校验、向量化、RAG 检索 | 256m |
 | `redis` | 缓存、幂等、事件重放、队列 | 128m |
 | `migrate` | 一次性：`msfv-server migrate`，成功后 `server` 才启动 | — |
 
-- 客户层静态产物在构建阶段打进镜像或挂载只读卷，不另起 Web 容器。
+- 客户层静态产物由 Vercel 托管（D26），不打进镜像也不挂载只读卷。
 - TLS 由宿主机 Caddy/Nginx 反代终止（`443 → 18080`）；`MSFV-server` 不直接监听 443。
 - `server/.env` 被 `.gitignore` 排除，不得提交。
 

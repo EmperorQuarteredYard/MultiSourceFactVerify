@@ -76,6 +76,29 @@ func (s *Service) Logout(ctx context.Context, bearer string) (dto.LogoutResponse
 	return dto.LogoutResponse{Revoked: n}, nil
 }
 
+// DeleteAccount 注销账号：撤销令牌、禁用 Key、标记删除（D34）。
+func (s *Service) DeleteAccount(ctx context.Context, actor Actor) (dto.DeleteAccountResponse, error) {
+	err := s.Repo.Tx(ctx, func(tx *repository.Tx) error {
+		if _, err := tx.Users().LockByID(ctx, actor.UserID); err != nil {
+			return msvcErrors.New(msvcErrors.EUnauthorized)
+		}
+		if _, err := tx.Tokens().RevokeAllForUser(ctx, actor.UserID, s.now()); err != nil {
+			return msvcErrors.Wrap(msvcErrors.EInternal, err, "")
+		}
+		if err := tx.APIKeys().DisableAllForUser(ctx, actor.UserID); err != nil {
+			return msvcErrors.Wrap(msvcErrors.EInternal, err, "")
+		}
+		if err := tx.Users().SoftDelete(ctx, actor.UserID, s.now()); err != nil {
+			return msvcErrors.Wrap(msvcErrors.EInternal, err, "")
+		}
+		return nil
+	})
+	if err != nil {
+		return dto.DeleteAccountResponse{}, err
+	}
+	return dto.DeleteAccountResponse{Deleted: true}, nil
+}
+
 // SignupPolicy 读取运行期注册策略（system_config）。
 func (s *Service) SignupPolicy(ctx context.Context) (dto.SignupPolicyResponse, error) {
 	enabled := false

@@ -351,3 +351,76 @@
 
 **代码**：`.github/workflows/ci.yml`
 **测试**：YAML 解析通过；本地等价步骤全绿（`go test ./...`、`npm test`、`npm --prefix extension test`、三端构建、`leak:scan`、`pack-extension`、`docker compose build`）
+
+## 2026-12-14 10:30 F29 生产构建默认 live、demo 显式
+
+- `web/shared/api/client.ts`：新增 `defaultClientMode()`，按构建期 `VITE_API_MODE` 覆盖；未设置时生产构建（`import.meta.env.PROD`）默认 `live`，开发 / 测试默认 `demo`；`?api=demo` 显式进入演示，`?api=live` 保持兼容。
+- `VITE_API_BASE` 作为真实模式下的默认 base URL（未设置时回退同源）。
+
+**代码**：`web/shared/api/client.ts`（`defaultClientMode` / `resolveClientConfig`）
+**测试**：`web/test/client.test.ts` 12 条通过（新增「`?api=demo` 显式」与「传入默认模式」两条）
+
+## 2026-12-14 10:31 F30 登录 / 注册限流
+
+- `server/internal/config/config.go`：新增 `AUTH_RATE_LIMIT_WINDOW` / `AUTH_RATE_LIMIT_ACCOUNT` / `AUTH_RATE_LIMIT_IP`，默认 15m / 5 / 20。
+- `server/internal/repository/cache/ratelimit.go`：Redis ZSET 滑窗 Lua 脚本，返回是否放行与建议 `Retry-After`。
+- `server/internal/controller/middleware/ratelimit.go`：账号键取请求体 `email`（读取后恢复 body），IP 键仅回环时信任 `X-Forwarded-For`；命中返回 `429 E_RATE_LIMIT` + `Retry-After`。
+- `server/internal/controller/router.go`：挂到 `/auth/register`、`/auth/login`、`/auth/password/forgot|reset|change`；`compose/docker-compose.yml` 注入三个默认值。
+
+**代码**：`server/internal/config/config.go`、`server/internal/repository/cache/ratelimit.go`、`server/internal/controller/middleware/ratelimit.go`、`server/internal/controller/router.go`、`compose/docker-compose.yml`
+**测试**：`server/internal/controller/middleware/ratelimit_test.go`（body 恢复、IP 取值、关闭时 no-op）与 `server/internal/contracttest/ratelimit_test.go`（滑窗放行/拒绝、Retry-After 范围、HTTP 第 3 次返回 `429 E_RATE_LIMIT`）通过
+
+## 2026-12-14 10:31 F31 管理员重置密码（内测 D31）
+
+- `POST /admin/v1/users/{user_id}/password-reset`：管理员直接设置新密码，复用密码强度校验；撤销该用户全部 refresh 家族并写审计 `password_reset_admin`。
+- `POST /auth/password/forgot` 文案改为「重置请求已提交」，内测期不投递邮件；`ResetPassword` 接口保留。
+
+**代码**：`server/internal/controller/admin/admin.go`、`server/internal/controller/router.go`、`server/internal/service/admin_users.go`、`server/internal/dto/admin.go`、`server/internal/controller/user/auth_extra.go`、`server/testdata/contracts/rest/admin.reset_password.json`、`tools/api-routes.js`
+**测试**：`go test ./internal/contracttest` 中 `TestRESTContracts/admin.reset_password` 通过（只校验响应；旧密码失效未单独断言）
+
+## 2026-12-14 10:32 F33 账号注销与隐私 / 协议页面（D34）
+
+- `DELETE /me`：JWT 专用；事务内撤销全部 refresh 家族、禁用全部 API Key、写 `users.deleted_at` 并置 `status = deleted`；已结算流水与审计保留。
+- 迁移 `0002_users_deleted_at.sql`；`users` 模型与仓库补 `deleted_at` / `SoftDelete`；用户状态枚举补 `deleted`。
+- 前端：新增 `/privacy`、`/terms` 页面（未登录可访问），设置页加「注销账号」二次确认，手册补 AI 辅助判断、注销与协议链接；演示世界支持 `DELETE /me`。
+
+**代码**：`server/migrations/0002_users_deleted_at.sql`、`server/internal/repository/{models_user.go,user.go}`、`server/internal/service/auth_extra.go`、`server/internal/controller/user/{auth.go,auth_extra.go}`、`server/internal/controller/router.go`、`server/internal/dto/user.go`、`server/testdata/contracts/rest/auth.delete_me.json`、`web/user/pages/{Legal.tsx,Settings.tsx,Manual.tsx}`、`web/user/App.tsx`、`web/shared/api/endpoints.ts`、`web/shared/mock/world.ts`、`tools/api-routes.js`
+**测试**：`contracttest/auth.delete_me` 通过；`web/test/pages.test.tsx` 10 条通过（含注销流程与隐私/协议页）。**部分**：30 天后的物理清理任务尚未实现
+
+## 2026-12-14 10:32 补全 F12：未确认上游工具不注册（D32）
+
+- `server/internal/service/engine.go`：抽出 `newToolRegistry`，只注册 `web_search` / `web_fetch` / `RAG_search`；`get_stock_data` / `get_weather` 保留 `stubs.go` 代码但不再注册。
+
+**代码**：`server/internal/service/engine.go`（`newToolRegistry`）
+**测试**：`server/internal/service/engine_tools_test.go` 通过（已确认工具存在、未确认工具缺席）
+
+## 2026-12-14 10:32 拓展默认后端地址改为生产 API 域名（D29）
+
+- `extension/sidepanel/config.ts` 的 `DEFAULT_CONFIG.apiBase` 从 `http://127.0.0.1:18080` 改为 `https://api.msfv.liushang.cyou`。
+
+**代码**：`extension/sidepanel/config.ts`
+**测试**：常量默认值变更，无行为分支；未新增单测，由真机联调（E01）验收
+
+## 2026-12-14 10:33 清理静态托管残留配置（D26）
+
+- `Config.StaticDirs` 与 `MSFV_STATIC_DIR` / `STATIC_DIR` 读取逻辑已无使用点，删除；服务端不再承载前端静态路由。
+
+**代码**：`server/internal/config/config.go`
+**测试**：`go test ./internal/config ./internal/controller/...` 通过（`go build ./...` 通过）
+
+## 2026-12-14 10:40 F24 Vercel 配置与部署说明（部分）
+
+- 新增 `web/user/vercel.json`、`web/admin/vercel.json`：Root Directory 分别为 `web/user` / `web/admin`，安装与构建命令回到仓库根执行，输出 `dist`，SPA 回退到 `index.html`。
+- 新增 `docs/deploy/vercel.md`：两个项目的设置、`VITE_API_MODE=live` / `VITE_API_BASE`、预览环境策略、域名与验收清单。
+
+**代码**：`web/user/vercel.json`、`web/admin/vercel.json`、`docs/deploy/vercel.md`
+**测试**：JSON 解析通过；`npm run build` 与 `npm run build:admin` 通过；**未在 Vercel 实际部署**（无项目凭据）
+
+## 2026-12-14 10:39 F34 免责声明与协议页（部分）
+
+- 标注任务详情页新增常驻提示「结论由模型与检索辅助生成，可能存在错误，请以来源原文为准并自行复核」。
+- 使用手册补充「AI 辅助判断」「账号注销」「政策与协议」三节；`/privacy`、`/terms` 未登录可访问。
+- 准确率样本回放评估仍未实现（样本在 `docs/examples/示例数据-115条.xlsx`）。
+
+**代码**：`web/user/pages/{TaskDetail.tsx,Manual.tsx,Legal.tsx}`、`web/user/App.tsx`
+**测试**：`web/test/pages.test.tsx` 10 条通过（含详情页免责提示、隐私/协议页、注销流程）

@@ -74,6 +74,7 @@ describe('用户端页面（演示模式）', () => {
     renderApp('#/tasks/at_demo0001');
     expect(await screen.findByRole('heading', { name: /标注任务 N0001/ })).toBeTruthy();
     expect(screen.getByText('证据链接（2）')).toBeTruthy();
+    expect(screen.getByText(/请以来源原文为准/)).toBeTruthy();
     expect(screen.getByText('人工编辑')).toBeTruthy();
     expect((await screen.findAllByText(/改写/)).length).toBeGreaterThan(0);
   });
@@ -83,6 +84,25 @@ describe('用户端页面（演示模式）', () => {
     expect(await screen.findByText('积分流水')).toBeTruthy();
     expect(screen.getByText('消费明细')).toBeTruthy();
     expect(screen.getByText(/充值接口会返回/)).toBeTruthy();
+  });
+
+  it('设置页可以注销账号并回到登录页', async () => {
+    const user = userEvent.setup();
+    renderApp('#/settings');
+    await user.click(await screen.findByRole('button', { name: '注销账号' }));
+    await user.click(screen.getByRole('button', { name: '确认注销' }));
+    expect(await screen.findByText('把一条陈述，变成可复核的结论。')).toBeTruthy();
+  });
+
+  it('隐私政策与用户协议在未登录时也可访问', () => {
+    renderApp('#/privacy', { loggedIn: false });
+    expect(screen.getByRole('heading', { name: '隐私政策' })).toBeTruthy();
+    expect(screen.getByText(/30 天/)).toBeTruthy();
+    cleanup();
+
+    renderApp('#/terms', { loggedIn: false });
+    expect(screen.getByRole('heading', { name: '用户协议' })).toBeTruthy();
+    expect(screen.getByText(/辅助工具/)).toBeTruthy();
   });
 
   it('设置页与手册页可访问', async () => {

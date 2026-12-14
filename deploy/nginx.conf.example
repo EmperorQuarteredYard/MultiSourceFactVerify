@@ -29,17 +29,17 @@ http {
 
     server {
         listen 80;
-        server_name msfv.example.com;
+        server_name api.msfv.liushang.cyou;
         return 301 https://$host$request_uri;
     }
 
     server {
         listen 443 ssl;
         http2 on;
-        server_name msfv.example.com;
+        server_name api.msfv.liushang.cyou;
 
-        ssl_certificate     /etc/letsencrypt/live/msfv.example.com/fullchain.pem;
-        ssl_certificate_key /etc/letsencrypt/live/msfv.example.com/privkey.pem;
+        ssl_certificate     /etc/letsencrypt/live/api.msfv.liushang.cyou/fullchain.pem;
+        ssl_certificate_key /etc/letsencrypt/live/api.msfv.liushang.cyou/privkey.pem;
         ssl_protocols TLSv1.2 TLSv1.3;
 
         client_max_body_size 8m;
@@ -51,8 +51,8 @@ http {
         add_header X-Content-Type-Options nosniff always;
         add_header Referrer-Policy strict-origin-when-cross-origin always;
 
-        # 管理端（页面与 /admin/v1）：仅办公网 / 固定出口 IP。
-        location /admin/ {
+        # 管理端 API（/admin/v1）：仅办公网 / 固定出口 IP；页面由 Vercel 托管（D26）。
+        location /admin/v1/ {
             allow 203.0.113.0/24;
             allow 198.51.100.10;
             deny  all;

@@ -33,6 +33,12 @@ type GrantCreditsRequest struct {
 }
 
 // GrantCreditsResponse 是赠送结果。
+// AdminResetPasswordResponse 是管理员重置密码的响应（D31）。
+type AdminResetPasswordResponse struct {
+	UserID string `json:"user_id"`
+	Reset  bool   `json:"reset"`
+}
+
 type GrantCreditsResponse struct {
 	UserID       string `json:"user_id"`
 	Credits      int64  `json:"credits"`

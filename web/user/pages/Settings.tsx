@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAction, useApiQuery, useApp, useSession } from '../../shared/ui/context';
-import { Badge, Banner, Card, DefinitionList, ErrorNote, Field } from '../../shared/ui/components';
+import { Badge, Banner, Card, ConfirmButton, DefinitionList, ErrorNote, Field } from '../../shared/ui/components';
 import { formatDateTime } from '../../shared/ui/format';
 import { RIGOR_LABELS, rigorsFor, type Rigor } from '../../shared/domain/labels';
 import { navigate } from '../../shared/ui/router';
@@ -21,6 +21,7 @@ export function SettingsPage() {
   const prefs = useAction();
   const upgrade = useAction();
   const password = useAction();
+  const remove = useAction();
   const rigors = rigorsFor(me?.authority, me?.rigors);
 
   return (
@@ -154,9 +155,30 @@ export function SettingsPage() {
                 : `当前连真实后端：${app.baseUrl || '同源'}。`}
             </p>
             <p className="field-hint">
-              切换方式：在地址后加 <span className="mono">?api=live&amp;apiBase=http://127.0.0.1:18080</span>；
-              去掉参数即回到演示模式。
+              生产构建默认连接真实后端；需要演示时在地址后加 <span className="mono">?api=demo</span>。
+              开发环境可用 <span className="mono">?api=live&amp;apiBase=http://127.0.0.1:18080</span>。
             </p>
+          </Card>
+
+          <Card title="注销账号">
+            <p className="muted" style={{ marginTop: 0 }}>
+              注销后账号立即不可登录，全部令牌与 API Key 立即失效；业务数据在 30 天后清理。
+              已结算的积分流水与审计记录按对账需要保留。
+            </p>
+            <ConfirmButton
+              confirmLabel="确认注销"
+              disabled={remove.pending}
+              onConfirm={async () => {
+                await remove.run(async () => {
+                  await app.api.me.deleteAccount();
+                  app.session.clear();
+                  navigate('/');
+                });
+              }}
+            >
+              注销账号
+            </ConfirmButton>
+            {remove.error && <ErrorNote>{remove.error}</ErrorNote>}
           </Card>
         </div>
       </div>

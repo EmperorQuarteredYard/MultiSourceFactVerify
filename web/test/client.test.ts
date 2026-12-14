@@ -23,6 +23,20 @@ describe('resolveClientConfig', () => {
     expect(resolveClientConfig('', 'http://127.0.0.1:5173')).toEqual({ mode: 'demo', baseUrl: '' });
   });
 
+  it('?api=demo 显式进入演示，即使默认是 live', () => {
+    expect(resolveClientConfig('?api=demo', 'http://localhost:5173', 'live')).toEqual({
+      mode: 'demo',
+      baseUrl: '',
+    });
+  });
+
+  it('无参数时使用传入的默认模式', () => {
+    expect(resolveClientConfig('', 'http://localhost:5173', 'live')).toEqual({
+      mode: 'live',
+      baseUrl: 'http://localhost:5173',
+    });
+  });
+
   it('?api=live 使用同源，apiBase 覆盖并去掉尾斜杠', () => {
     expect(resolveClientConfig('?api=live', 'http://localhost:5173')).toEqual({
       mode: 'live',

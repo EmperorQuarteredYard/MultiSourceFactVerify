@@ -5,8 +5,10 @@ import (
 
 	"msfv/internal/controller/admin"
 	"msfv/internal/controller/mcp"
+	"msfv/internal/controller/middleware"
 	"msfv/internal/controller/user"
 	wshub "msfv/internal/controller/ws"
+	"msfv/internal/repository/cache"
 	"msfv/internal/service"
 )
 
@@ -43,6 +45,7 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 		ag.GET("/users", adminCtl.Users)
 		ag.GET("/users/:user_id", adminCtl.UserDetail)
 		ag.PATCH("/users/:user_id", adminCtl.PatchUser)
+		ag.POST("/users/:user_id/password-reset", adminCtl.ResetPassword)
 		ag.GET("/batches", adminCtl.Batches)
 		ag.GET("/tasks", adminCtl.Tasks)
 		ag.GET("/tasks/:task_id", adminCtl.TaskDetail)
@@ -67,18 +70,24 @@ func (e *Engine) registerRoutes(r *gin.Engine) {
 		ag.GET("/audit", adminCtl.Audit)
 	}
 
+	authLimit := middleware.AuthRateLimit(
+		cache.NewRateLimiter(e.Repo.Redis),
+		e.Cfg.AuthRateLimitWindow, e.Cfg.AuthRateLimitAccount, e.Cfg.AuthRateLimitIP,
+	)
+
 	api := r.Group("/api/v1")
 	{
-		api.POST("/auth/register", auth.Register)
-		api.POST("/auth/login", auth.Login)
+		api.POST("/auth/register", authLimit("register"), auth.Register)
+		api.POST("/auth/login", authLimit("login"), auth.Login)
 		api.POST("/auth/refresh", auth.Refresh)
 		api.POST("/auth/logout", auth.Logout)
 		api.GET("/auth/signup-policy", auth.SignupPolicy)
-		api.POST("/auth/password/forgot", auth.ForgotPassword)
-		api.POST("/auth/password/reset", auth.ResetPassword)
-		api.POST("/auth/password/change", auth.ChangePassword)
+		api.POST("/auth/password/forgot", authLimit("forgot"), auth.ForgotPassword)
+		api.POST("/auth/password/reset", authLimit("reset"), auth.ResetPassword)
+		api.POST("/auth/password/change", authLimit("change"), auth.ChangePassword)
 
 		api.GET("/me", auth.Me)
+		api.DELETE("/me", auth.DeleteMe)
 		api.PATCH("/me/preferences", auth.Preferences)
 		api.POST("/me/invite-upgrade", auth.InviteUpgrade)
 

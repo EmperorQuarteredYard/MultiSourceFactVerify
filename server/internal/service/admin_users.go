@@ -114,6 +114,39 @@ func (s *Service) AdminPatchUser(ctx context.Context, actor Actor, userID string
 	return nil
 }
 
+// AdminResetPassword 管理员直接重置用户密码（D31）：撤销该用户全部 refresh 家族并写审计。
+func (s *Service) AdminResetPassword(ctx context.Context, actor Actor, userID, newPassword string) (dto.AdminResetPasswordResponse, error) {
+	if err := s.requireAdmin(actor); err != nil {
+		return dto.AdminResetPasswordResponse{}, err
+	}
+	if err := validatePassword(newPassword); err != nil {
+		return dto.AdminResetPasswordResponse{}, err
+	}
+	hash, err := HashPassword(newPassword)
+	if err != nil {
+		return dto.AdminResetPasswordResponse{}, msvcErrors.Wrap(msvcErrors.EInternal, err, "")
+	}
+	var out dto.AdminResetPasswordResponse
+	err = s.Repo.Tx(ctx, func(tx *repository.Tx) error {
+		u, err := tx.Users().ByPublicID(ctx, userID)
+		if err != nil {
+			return msvcErrors.New(msvcErrors.ENotFound)
+		}
+		if err := tx.Users().UpdatePasswordHash(ctx, u.ID, hash); err != nil {
+			return msvcErrors.Wrap(msvcErrors.EInternal, err, "")
+		}
+		if _, err := tx.Tokens().RevokeAllForUser(ctx, u.ID, s.now()); err != nil {
+			return msvcErrors.Wrap(msvcErrors.EInternal, err, "")
+		}
+		out = dto.AdminResetPasswordResponse{UserID: u.PublicID, Reset: true}
+		return s.Repo.AddAudit(ctx, &repository.AuditLog{
+			ActorType: "admin", ActorID: actor.PublicID, Action: "password_reset_admin",
+			Target: "user:" + u.PublicID, CreatedAt: s.now(),
+		})
+	})
+	return out, err
+}
+
 // AdminGrantCredits 赠送积分并写流水与审计。
 func (s *Service) AdminGrantCredits(ctx context.Context, actor Actor, in dto.GrantCreditsRequest) (dto.GrantCreditsResponse, error) {
 	if err := s.requireAdmin(actor); err != nil {

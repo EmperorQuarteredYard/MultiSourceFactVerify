@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAction, useApiQuery, useApp } from '../../shared/ui/context';
-import { Badge, Card, ConfirmButton, DataTable, DefinitionList, ErrorNote, Field, Loading, Stamp } from '../../shared/ui/components';
+import { Badge, Banner, Card, ConfirmButton, DataTable, DefinitionList, ErrorNote, Field, Loading, Stamp } from '../../shared/ui/components';
 import { formatDateTime } from '../../shared/ui/format';
 import { ADOPTION_LABELS, adoptionLabel, feedbackLabel, statusLabel } from '../../shared/domain/labels';
 import { navigate } from '../../shared/ui/router';
@@ -95,6 +95,8 @@ export function TaskDetailPage({ taskId }: { taskId: string }) {
       {(feedback.error || retry.error || recheck.error || remove.error) && (
         <ErrorNote>{feedback.error ?? retry.error ?? recheck.error ?? remove.error}</ErrorNote>
       )}
+
+      <Banner kind="info">结论由模型与检索辅助生成，可能存在错误，请以来源原文为准并自行复核。</Banner>
 
       <div className="split">
         <div className="stack">

@@ -12,6 +12,7 @@ import { KeysPage } from './pages/Keys';
 import { CreditsPage } from './pages/Credits';
 import { SettingsPage } from './pages/Settings';
 import { ManualPage } from './pages/Manual';
+import { LegalPage, type LegalKind } from './pages/Legal';
 
 interface NavItem {
   path: string;
@@ -58,6 +59,9 @@ export function App() {
     [loggedIn, session.me?.user_id],
   );
 
+  const segs = route.path.split('/').filter(Boolean);
+  const legal = segs[0] === 'privacy' || segs[0] === 'terms' ? (segs[0] as LegalKind) : null;
+
   if (!loggedIn) {
     return (
       <div className="app app-auth">
@@ -70,14 +74,13 @@ export function App() {
             <span className="topbar-item">{app.mode === 'demo' ? '演示模式' : `真实后端 · ${app.baseUrl || '同源'}`}</span>
           </header>
           <div className="content">
-            <LoginPage onDone={() => navigate('/')} />
+            {legal ? <LegalPage kind={legal} /> : <LoginPage onDone={() => navigate('/')} />}
           </div>
         </main>
       </div>
     );
   }
 
-  const segs = route.path.split('/').filter(Boolean);
   let page = <OverviewPage balance={balance} />;
   if (segs[0] === 'batches') {
     page = segs[1] ? <BatchDetailPage batchRef={safeDecode(segs[1])} /> : <BatchesPage />;
@@ -91,6 +94,8 @@ export function App() {
     page = <SettingsPage />;
   } else if (segs[0] === 'manual') {
     page = <ManualPage />;
+  } else if (legal) {
+    page = <LegalPage kind={legal} />;
   }
 
   const lowLevel = balance.data?.low_level ?? 'none';
@@ -123,6 +128,9 @@ export function App() {
           ) : (
             <span className="mono">{app.baseUrl || '同源'} · 真实后端</span>
           )}
+          <span className="rail-legal">
+            <a href="#/privacy">隐私政策</a> · <a href="#/terms">用户协议</a>
+          </span>
         </div>
       </aside>
 

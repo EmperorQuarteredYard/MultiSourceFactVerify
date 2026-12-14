@@ -21,6 +21,7 @@ type User struct {
 	LowCreditWarnAbsolute *int       `gorm:"column:low_credit_warn_absolute"`
 	LowCreditAlertEnabled bool       `gorm:"column:low_credit_alert_enabled"`
 	UpgradedAt            *time.Time `gorm:"column:upgraded_at"`
+	DeletedAt             *time.Time `gorm:"column:deleted_at"`
 	CreatedAt             time.Time  `gorm:"column:created_at"`
 	UpdatedAt             time.Time  `gorm:"column:updated_at"`
 }

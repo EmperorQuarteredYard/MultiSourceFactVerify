@@ -31,6 +31,16 @@ func bindJSON(c *gin.Context, v any) bool {
 	return true
 }
 
+func (h *AuthController) actorJWT(c *gin.Context) (service.Actor, bool) {
+	cred := middleware.FromContext(c)
+	actor, err := h.Svc.VerifyJWT(c.Request.Context(), service.Credential{Bearer: cred.Bearer, APIKey: cred.APIKey})
+	if err != nil {
+		h.WriteErr(c, err)
+		return service.Actor{}, false
+	}
+	return actor, true
+}
+
 func (h *AuthController) actor(c *gin.Context) (service.Actor, bool) {
 	cred := middleware.FromContext(c)
 	actor, err := h.Svc.Verify(c.Request.Context(), service.Credential{Bearer: cred.Bearer, APIKey: cred.APIKey}, false)
